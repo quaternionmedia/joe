@@ -928,12 +928,15 @@ is the newest window, and `last_observation` the newest observation with the
 hub's answer: `accepted` (`true`, `false`, or `null` for one not sent), the
 `status` and the hub's `detail`.
 
-### `POST /api/workshop/start` and `POST /api/workshop/stop`
+### `POST /api/workshop/start`
 
-`start` begins following the hub and listening while a job runs, on the settings
-as they stand, and answers the state; one already started is left as it is.
-`422` for a setting joe cannot read. `stop` ends both; the listener also stops
-with the API. `JOE_WORKSHOP_START=1` starts it with the API.
+Begins following the hub and listening while a job runs, on the settings as they
+stand, and answers the state; one already started is left as it is. `422` for a
+setting joe cannot read. `JOE_WORKSHOP_START=1` starts it with the API.
+
+### `POST /api/workshop/stop`
+
+Ends both threads and answers the state. The listener also stops with the API.
 
 ### What is posted
 
