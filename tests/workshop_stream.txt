@@ -1,0 +1,26 @@
+event: surfaces
+data: {"following": ["jobs", "machine_status"]}
+
+: still here
+
+id: 41
+event: change
+data: {"format": "apothecary.surface-change/1", "seq": 41, "surface": "jobs", "frame": "none", "key": "20261116T120300000-ttyUSB0", "at": "2026-11-16T12:03:00+00:00", "body": {"id": "20261116T120300000-ttyUSB0", "kind": "print", "machine": {"kind": "printer", "port": "/dev/ttyUSB0", "identity": null, "path": "garage/printer_1"}, "site": "garage", "part": null, "input": {"name": "benchy.gcode", "size": 812345, "sha256": null, "file_id": null}, "started_at": "2026-11-16T12:03:00+00:00", "finished_at": null, "outcome": "running", "reason": null, "progress": 0.0, "detail": {"lines_sent": 0, "lines_total": 5000}}}
+
+id: 42
+event: change
+data: {"format": "apothecary.surface-change/1", "seq": 42, "surface": "machine_status", "frame": "bed_mm", "key": "/dev/ttyUSB0", "at": "2026-11-16T12:03:05+00:00", "body": {"state": "printing", "bed": 60.0, "tool": 210.0}}
+
+: still here
+
+id: 43
+event: change
+data: {"format": "apothecary.surface-change/1", "seq": 43, "surface": "jobs", "frame": "none", "key": "20261116T120300000-ttyUSB0", "at": "2026-11-16T12:09:00+00:00", "body": {"id": "20261116T120300000-ttyUSB0", "kind": "print", "machine": {"kind": "printer", "port": "/dev/ttyUSB0", "identity": null, "path": "garage/printer_1"}, "site": "garage", "part": null, "input": {"name": "benchy.gcode", "size": 812345, "sha256": null, "file_id": null}, "started_at": "2026-11-16T12:03:00+00:00", "finished_at": null, "outcome": "running", "reason": null, "progress": 0.4, "detail": {"lines_sent": 2000, "lines_total": 5000}}}
+
+event: missed
+data: {"missed": 3}
+
+id: 47
+event: change
+data: {"format": "apothecary.surface-change/1", "seq": 47, "surface": "jobs", "frame": "none", "key": "20261116T120300000-ttyUSB0", "at": "2026-11-16T12:21:30+00:00", "body": {"id": "20261116T120300000-ttyUSB0", "kind": "print", "machine": {"kind": "printer", "port": "/dev/ttyUSB0", "identity": null, "path": "garage/printer_1"}, "site": "garage", "part": null, "input": {"name": "benchy.gcode", "size": 812345, "sha256": null, "file_id": null}, "started_at": "2026-11-16T12:03:00+00:00", "finished_at": "2026-11-16T12:21:30+00:00", "outcome": "done", "reason": null, "progress": 1.0, "detail": {"lines_sent": 5000, "lines_total": 5000}}}
+
