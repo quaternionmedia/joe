@@ -165,11 +165,13 @@ export class WorkshopPanel {
     const measures = heard.heard || {};
     for (const key of ['rms_db', 'peak_db', 'dominant_hz', 'onsets']) {
       const value = measures[key];
-      row(LABELS[key], value === null || value === undefined ? 'none' : `${value} ${UNITS[key]}`,
+      const shown = value === null || value === undefined ? 'none'
+        : `${key.endsWith('_db') ? value.toFixed(1) : value} ${UNITS[key]}`;
+      row(LABELS[key], shown,
           key === 'rms_db' && heard.change_db ? sign(heard.change_db.rms_db) : '');
     }
     for (const [band, db] of Object.entries(measures.band_db || {})) {
-      row(`${band} band`, `${db} dBFS`, heard.change_db ? sign(heard.change_db.band_db[band]) : '');
+      row(`${band} band`, `${db.toFixed(1)} dBFS`, heard.change_db ? sign(heard.change_db.band_db[band]) : '');
     }
     table.querySelector('tbody').replaceChildren(...rows);
     this._say('workshop-said', heard.said || '');
