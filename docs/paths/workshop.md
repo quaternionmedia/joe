@@ -11,7 +11,7 @@ exposes; [api.md](../api.md#listening-to-the-workshop) has the routes.
 This lane's checks are Python tests, and one spec for the window:
 
 ```bash
-uv run pytest tests/test_workshop.py tests/test_access.py
+uv run pytest tests/test_workshop.py tests/test_listener.py tests/test_access.py
 npx playwright test --grep @workshop
 ```
 
@@ -33,7 +33,7 @@ npx playwright test --grep @workshop
    starting, as any setting it cannot read does.
 
    - test: tests/test_workshop.py::test_the_hub_is_this_machine_s_unless_its_name_is_listed
-   - test: tests/test_workshop.py::test_a_workshop_setting_joe_cannot_read_stops_it_starting
+   - test: tests/test_listener.py::test_a_workshop_setting_joe_cannot_read_stops_it_starting
 
 3. The sound is joe's microphone (`JOE_WORKSHOP_SOURCE=microphone`, the
    default), or a recording played through as if live
@@ -41,14 +41,14 @@ npx playwright test --grep @workshop
    own capability and stays off until `JOE_ALLOW_MICROPHONE=1`: with it off, the
    listener says so in its state, plainly, and listens to nothing.
 
-   - test: tests/test_workshop.py::test_a_microphone_that_is_off_is_said_and_never_listened_through
+   - test: tests/test_listener.py::test_a_microphone_that_is_off_is_said_and_never_listened_through
    - test: tests/test_workshop.py::test_a_recording_is_played_through_in_windows_and_looped
 
 4. `POST /api/workshop/start` starts the listener (`JOE_WORKSHOP_START=1`
    starts it with the API); `POST /api/workshop/stop` stops it, and it stops
    with the API.
 
-   - test: tests/test_workshop.py::test_the_listener_stops_cleanly
+   - test: tests/test_listener.py::test_the_listener_stops_cleanly
 
 ## 2. A job starts on the hub
 
@@ -65,8 +65,8 @@ npx playwright test --grep @workshop
    doubles to half a minute. A hub that is not there is a line in joe's state,
    not an error.
 
-   - test: tests/test_workshop.py::test_a_missed_event_has_the_jobs_read_again
-   - test: tests/test_workshop.py::test_a_stream_that_drops_is_followed_again_from_its_last_id
+   - test: tests/test_listener.py::test_a_missed_event_has_the_jobs_read_again
+   - test: tests/test_listener.py::test_a_stream_that_drops_is_followed_again_from_its_last_id
 
 ## 3. joe listens
 
@@ -76,14 +76,14 @@ npx playwright test --grep @workshop
    bands in dBFS, and the count of onsets. No job running, nothing is taken.
 
    - test: tests/test_workshop.py::test_the_measures_of_a_signal_with_a_known_level_change
-   - test: tests/test_workshop.py::test_nothing_is_heard_while_no_job_runs
+   - test: tests/test_listener.py::test_nothing_is_heard_while_no_job_runs
 
 2. The first three windows of a job are its baseline. After them each window
    says how far its level and its bands are from it, in dB, in a sentence of
    what was heard -- "level rose 9 dB over the job's baseline at 12:03:10" --
    and nothing about what that would mean.
 
-   - test: tests/test_workshop.py::test_a_level_change_over_the_baseline_is_said_plainly
+   - test: tests/test_listener.py::test_a_level_change_over_the_baseline_is_said_plainly
 
 ## 4. joe tells the hub
 
@@ -92,8 +92,8 @@ npx playwright test --grep @workshop
    `none`, keyed by the job's id; when the job ends, one summary. Each stays
    under the hub's 16 KB.
 
-   - test: tests/test_workshop.py::test_each_window_of_a_running_job_is_posted_and_a_summary_when_it_ends
-   - test: tests/test_workshop.py::test_the_observation_is_exactly_this
+   - test: tests/test_listener.py::test_each_window_of_a_running_job_is_posted_and_a_summary_when_it_ends
+   - test: tests/test_listener.py::test_the_observation_is_exactly_this
 
 2. A hub that answers `403` (joe is not in its table), `404` (it has no such
    surface) or `422` (it did not take the body) is not asked again for the same
@@ -101,12 +101,12 @@ npx playwright test --grep @workshop
    three `422`s in a row. A hub that cannot be reached loses that one
    observation, and the next window tries again.
 
-   - test: tests/test_workshop.py::test_a_hub_that_refuses_is_asked_no_more_and_the_state_says_why
+   - test: tests/test_listener.py::test_a_hub_that_refuses_is_asked_no_more_and_the_state_says_why
 
 3. The only requests joe ever makes of the hub are `GET /surfaces...` and `POST
    /surfaces/contributed`; none reaches a machine.
 
-   - test: tests/test_workshop.py::test_nothing_but_surfaces_is_ever_asked_of_the_hub
+   - test: tests/test_listener.py::test_nothing_but_surfaces_is_ever_asked_of_the_hub
 
 ## 5. See what joe heard
 
@@ -114,7 +114,7 @@ npx playwright test --grep @workshop
    the jobs it hears, why it is not listening if it is not, the latest
    measures and the last observation with whether the hub took it.
 
-   - test: tests/test_workshop.py::test_the_state_route_serves_the_listener
+   - test: tests/test_listener.py::test_the_state_route_serves_the_listener
 
 2. The **Workshop** window (▦ **Panels** menu) shows the same: the job heard,
    its measures, and the last observation.
