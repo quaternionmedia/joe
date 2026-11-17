@@ -102,9 +102,15 @@ those answers, and runs one take through the real API and the real pipeline;
 | --- | --- | --- |
 | `JOE_API_URL` | `vite.config.js` | Where the dev server sends `/api`; `http://localhost:8000` unless set |
 | `QMCP_URL` | `vite.config.js` | Where the dev server sends `/v1`, qmcp's API; `http://localhost:3141` unless set |
-| `JOE_ALLOW_` and a capability's name | `Modules/Access.py` | `1` turns that capability of the API on and `0` off: `JOE_ALLOW_MEDIA`, `_MICROPHONE`, `_TRANSCRIPTS`, `_LIBRARY`, `_FAMILY` (`docs/security.md`) |
+| `JOE_ALLOW_` and a capability's name | `Modules/Access.py` | `1` turns that capability of the API on and `0` off: `JOE_ALLOW_MEDIA`, `_MICROPHONE`, `_TRANSCRIPTS`, `_LIBRARY`, `_FAMILY`, `_WORKSHOP` (`docs/security.md`) |
 | `JOE_ALLOWED_HOSTS` | `Modules/Access.py` | Host names joe answers to besides loopback names, IP addresses and `host.docker.internal` |
 | `JOE_ALLOWED_ORIGINS` | `Modules/Access.py` | Pages, besides joe's own, that may send state-changing requests and read the answers |
+| `JOE_WORKSHOP_HUB` | `Modules/Workshop.py` | Where the workshop listener finds apothecary, the hub whose jobs it listens to; `http://127.0.0.1:6283` unless set, and on this machine's loopback unless the name is in `JOE_WORKSHOP_HOSTS` |
+| `JOE_WORKSHOP_HOSTS` | `Modules/Workshop.py` | Host names, beyond loopback, the listener may call as the hub, comma-separated and without a port |
+| `JOE_WORKSHOP_SOURCE` | `Modules/Workshop.py` | What the listener hears: `microphone`, which needs `JOE_ALLOW_MICROPHONE=1` as well, or `file` |
+| `JOE_WORKSHOP_FILE` | `Modules/Workshop.py` | The recording `JOE_WORKSHOP_SOURCE=file` plays through as if live |
+| `JOE_WORKSHOP_WINDOW` | `Modules/Workshop.py` | Seconds of sound measured and posted at a time, 2 to 60; ten unless set |
+| `JOE_WORKSHOP_START` | `Modules/Workshop.py` | `1` starts the listener with the API |
 | `JOE_FFMPEG` | `Modules/Media.py` | The ffmpeg binary, when it is not the one on `PATH` |
 | `JOE_MEDIA_DIR` | `Modules/Media.py` | Where uploads to the media API are kept; `Data/Media/` unless set |
 | `JOE_MEDIA_TTL` | `Modules/Media.py` | Seconds an upload is kept after its last use |
