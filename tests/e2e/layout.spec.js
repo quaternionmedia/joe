@@ -244,8 +244,8 @@ test('the Panels menu lists every window, says which are closed, and opens one',
   await page.getByTestId('panels-button').click();
 
   const items = page.locator('#panels-menu [data-panel]');
-  await expect(items.locator('.pm-name')).toHaveText(['Visualiser', 'Library', 'Results', 'Transcript', 'Voice']);
-  await expect(page.locator('#panels-menu [data-panel].closed')).toHaveCount(3);
+  await expect(items.locator('.pm-name')).toHaveText(['Visualiser', 'Library', 'Results', 'Transcript', 'Voice', 'Workshop']);
+  await expect(page.locator('#panels-menu [data-panel].closed')).toHaveCount(4);
   await expect(page.locator('#panels-menu [data-panel="library"]')).not.toHaveClass(/closed/);
   await page.locator('#panels-menu [data-panel="transcript"]').click();
   await expect(page.locator('#panels-menu')).toBeHidden();

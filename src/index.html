@@ -81,6 +81,23 @@
       </div>
     </div>
 
+    <!-- The Workshop window: joe listening to a hub's jobs -->
+    <section id="workshop-panel" data-testid="workshop-panel" aria-label="Workshop listener">
+      <div class="workshop-header">
+        <h2>Workshop</h2>
+        <button type="button" data-testid="workshop-toggle">Start listening</button>
+      </div>
+      <p class="workshop-line" data-testid="workshop-following"></p>
+      <p class="workshop-line" data-testid="workshop-listening"></p>
+      <ul class="workshop-jobs" data-testid="workshop-jobs"></ul>
+      <table class="workshop-measures" data-testid="workshop-measures" hidden>
+        <caption data-testid="workshop-heard-job"></caption>
+        <tbody></tbody>
+      </table>
+      <p class="workshop-said" data-testid="workshop-said"></p>
+      <p class="workshop-line" data-testid="workshop-observation"></p>
+    </section>
+
     <!-- ─── Voice conversation: a spoken exchange, live ────────────────── -->
     <section id="voice-panel" data-testid="voice-panel" data-state="idle"
              aria-label="Voice conversation">

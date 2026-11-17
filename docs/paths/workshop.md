@@ -120,3 +120,8 @@ npx playwright test --grep @workshop
    its measures, and the last observation.
 
    - spec: the Workshop window says which job joe hears, what it measured, and whether the hub took the last observation
+
+3. While the capability is off, the window says so and links
+   [security.md](../security.md), which names the setting.
+
+   - spec: the Workshop window says the listener is off and links the security notes

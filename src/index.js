@@ -16,6 +16,7 @@ import { TranscriptPane } from './components/TranscriptPane.js';
 import { takeWords }      from './components/takeWords.js';
 import { Capabilities, adaptHint, markOff } from './components/Capabilities.js';
 import { PanelKeys }    from './components/PanelKeys.js';
+import { WorkshopPanel } from './components/WorkshopPanel.js';
 import { setlist }      from './config/setlists.js';
 import { Workspace }    from './layout/workspace.js';
 import { PanelsMenu }   from './layout/PanelsMenu.js';
@@ -60,6 +61,9 @@ const capturePanel = new CapturePanel(
   workspace.window('library'),
 );
 capturePanel.mount();
+
+// ─── Workshop: joe listening to a hub's jobs ─────────────────────────────────
+new WorkshopPanel(document.getElementById('workshop-panel'), { window: workspace.window('workshop') }).mount();
 
 // ─── Voice conversation ──────────────────────────────────────────────────────
 const voicePanel = new VoicePanel(document.getElementById('voice-panel'), { window: workspace.window('voice') });
