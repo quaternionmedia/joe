@@ -14,7 +14,7 @@ what checks it, on lines of its own:
 | [The music page](music-page.md) | A person at joe's page: starting joe, analysing a recording, recording live, arranging the windows | `npx playwright test --grep @music-page` |
 | [The voice loop](voice-loop.md) | A person talking with qmcp through joe, and reading back what was heard | `npx playwright test --grep @voice-loop` |
 | [joe as a server](server.md) | A program: alfred through the media API, vox and qmcp through the voice routes, scripts through the library, a family's hub through the family routes | `uv run pytest tests/` |
-| [Listening to the workshop](workshop.md) | joe beside apothecary: it hears a job's sound and tells the hub what it heard, driving nothing | `uv run pytest tests/test_workshop.py`, `npx playwright test --grep @workshop` |
+| [Listening to the workshop](workshop.md) | joe beside apothecary: it hears a job's sound and tells the hub what it heard, driving nothing | `uv run pytest tests/test_workshop.py tests/test_listener.py`, `npx playwright test --grep @workshop` |
 
 Every page spec carries the tag of the lane it belongs to:
 

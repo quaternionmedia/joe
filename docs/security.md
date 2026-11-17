@@ -41,12 +41,27 @@ naming the setting, before judging anything it was asked.
 | `transcripts` | `JOE_ALLOW_TRANSCRIPTS` | off | What was said and heard: the conversation as it happens, the take being transcribed, every take kept | can read every conversation joe has heard, as it happens and from the start |
 | `library` | `JOE_ALLOW_LIBRARY` | off | `Data/Audio/`: listing, serving and taking recordings, transcribing them and `Data/Voice/`'s by name, and running the pipeline on them | can download every recording in `Data/Audio/`, transcribe any in `Data/Voice/`, add files, and run the pipeline |
 | `family` | `JOE_ALLOW_FAMILY` | off | `/family`: a hub's cue taken -- a take synthesized into `Data/Audio/` and run through the pipeline -- and what the last cue came to | can have this machine synthesize takes into `Data/Audio/` and run the pipeline on them, and read the last cue and what it came to |
+| `workshop` | `JOE_ALLOW_WORKSHOP` | off | `/api/workshop`: follows a hub's jobs, listens to this machine's sound while one runs and tells the hub what it heard -- monitoring and analysis only, no machine is driven | can start joe listening to the workshop, stop it, and read what it heard and the hub it reports to; what it hears is posted to a hub on this machine |
 
 `1`, `true`, `yes` and `on` turn one on; `0`, `false`, `no`, `off` and empty
 turn it off. A `JOE_ALLOW_` setting joe cannot read, or one naming no
 capability (`JOE_ALLOW_MICROPONE=1`), is printed and **the server does not
 start**: a misspelt setting is never quietly off. `GET /api/health` says
 which capabilities are on.
+
+**The workshop listener calls out, and only to the hub.** joe's host rules
+above are about who may ask joe; they say nothing of whom joe asks. The
+listener calls `JOE_WORKSHOP_HUB` (`http://127.0.0.1:6283`, apothecary's
+address, unless it says another), and that host must be this machine's
+loopback -- `localhost`, `127.0.0.0/8`, `::1` -- or a name listed in
+`JOE_WORKSHOP_HOSTS`, comma-separated and without a port. A hub address that
+is neither, or is not an origin, stops joe starting. Redirects are not
+followed. It sends the hub exactly two kinds of request, `GET /surfaces...` and
+`POST /surfaces/contributed`, and refuses to send any other before a byte
+leaves; it sends no machine a command. `JOE_WORKSHOP_SOURCE` (`microphone`, or
+`file` with `JOE_WORKSHOP_FILE`), `JOE_WORKSHOP_WINDOW` (2 to 60 seconds, ten
+by default) and `JOE_WORKSHOP_START=1` (start with the API) are read the same
+way.
 
 Two more settings widen what joe answers to
 ([Requests from a browser](#requests-from-a-browser)):
@@ -84,6 +99,7 @@ joe: off  microphone   records from this machine's microphone when asked, and ta
 joe: off  transcripts  serves what was said and heard: the conversation as it happens, the take being transcribed, and every take kept (JOE_ALLOW_TRANSCRIPTS=1 turns it on)
 joe: off  library      Data/Audio/: lists, serves and takes recordings, transcribes them and Data/Voice/'s by name, and runs the pipeline on them (JOE_ALLOW_LIBRARY=1 turns it on)
 joe: off  family       /family: takes a hub's cue -- a take synthesized into Data/Audio/ and run through the pipeline -- and says what the last cue came to (JOE_ALLOW_FAMILY=1 turns it on)
+joe: off  workshop     /api/workshop: follows a hub's jobs, listens to this machine's sound while one runs and tells the hub what it heard -- monitoring and analysis only, no machine is driven (JOE_ALLOW_WORKSHOP=1 turns it on)
 ```
 
 and, for each capability on, a line such as
@@ -111,6 +127,7 @@ joe: !!! WARNING: answering 192.168.1.20, which is not this machine's loopback. 
 | **vox's voice loop**, against a running joe: `vox doctor`, `vox self-report` (live) | `GET /api/health`, `GET /api/voice/devices`, `POST /api/voice/listen` | `JOE_ALLOW_MICROPHONE=1` |
 | `vox loop`, `vox self-report FILE` | `POST /api/voice/transcribe?filename=`, on a file it writes where joe resolves names (`--echo-dir`, joe's `Data/Voice/` or `Data/Audio/`) | `JOE_ALLOW_LIBRARY=1` |
 | **A family's hub**: one that fires cues at joe's API alone | `POST /family/cue`, and `GET /family/state`, `/family/events` and `/family/identity` | `JOE_ALLOW_FAMILY=1`. A cue's take is written into `Data/Audio/` and run through the pipeline, and nothing of the library is handed out |
+| **apothecary, the family's hub, as joe listens to its workshop** | joe asks the hub: `GET /surfaces/jobs`, `GET /surfaces/events?names=jobs`, and posts `POST /surfaces/contributed`. The hub asks joe nothing but `GET /api/workshop`, if it wants to | `JOE_ALLOW_WORKSHOP=1`, and `JOE_ALLOW_MICROPHONE=1` for the sound: the workshop listener does not turn the microphone on, and says in its state that it listens to nothing while it is off. The hub's member table must list `joe` |
 | ...and the performing family's demo, which starts joe with `joe serve` and checks it with `joe check` | joe's page through Vite as well: the library, the pipeline and its results | `joe serve`, which turns every one on, as `joe dev` does, and tells the API to take requests from the page on the port it was given; `--allow` names fewer |
 | **joe's own page** (`joe dev`) | **Library**, **Process**, **Results → Fetch Latest**, playing a recording: `library`. **joe's mic** capture: `microphone` (and `library` to play it back). The voice panel and the transcript pane: `transcripts`. Answering by key or button, holding the talk key, striking a word: `microphone` | `uv run joe dev`, which turns every one on; `--allow` names fewer. With one off, its button is greyed, its tooltip naming the setting; the Library, the transcript pane and Results say it is off and link this page; the first-run hint keeps the steps that work |
 
@@ -207,6 +224,8 @@ apart: the binding and the capabilities are its whole access control.
 | `GET /family/state` | `family` | The last cue taken, the latest take's file name and note count, and whether one is running |
 | `GET /family/events` | `family` | That state at every change, as server-sent events |
 | `GET /family/identity` | `family` | What this joe is: its family, the contract it keeps, its version, and the running process's id and instance |
+| `GET /api/workshop` | `workshop` | The listener's state: the hub it follows, the jobs it hears, what it measured and the last observation it posted |
+| `POST /api/workshop/start`, `/api/workshop/stop` | `workshop` | Starts or stops joe following the hub and listening while a job runs |
 
 `tests/test_access.py` holds every route to this table: a route added
 without a capability fails it.

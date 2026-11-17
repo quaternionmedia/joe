@@ -1,0 +1,467 @@
+"""joe listening to the workshop: apothecary's jobs followed, a window heard
+while a job runs, and what was heard told back to the hub.
+
+None of these needs apothecary, a microphone or a device. The hub is a stand-in
+transport that answers as apothecary's docs/surfaces.md says it does and records
+every request made of it; the sound is a synthesised sine whose level each window
+is told; the clock moves only as a window is taken (`tests/workshop_fixtures.py`).
+"""
+
+import json
+import threading
+import time
+from datetime import datetime
+
+import pytest
+from fastapi.testclient import TestClient
+
+import api
+from Modules import Access, Family, Heard, Listener, Workshop
+from tests.workshop_fixtures import (HUB, JOB, SETTINGS, STREAM, WINDOW, Endless, FakeHub, Clock,
+                                     _listener_that_hears_nothing, ended, job, listener, running, tone)
+
+
+def test_a_workshop_setting_joe_cannot_read_stops_it_starting(monkeypatch, tmp_path):
+    bad = {
+        "JOE_WORKSHOP_HUB": "http://192.168.1.20:6283",
+        "JOE_WORKSHOP_SOURCE": "radio",
+        "JOE_WORKSHOP_WINDOW": "0",
+        "JOE_WORKSHOP_START": "maybe",
+        "JOE_WORKSHOP_HOSTS": "http://shop.lan",
+    }
+    found = Access.problems(bad)
+    assert len(found) == 5
+    assert any("JOE_WORKSHOP_HUB" in p and "JOE_WORKSHOP_HOSTS" in p for p in found)
+    assert any("JOE_WORKSHOP_SOURCE='radio'" in p for p in found)
+    assert any("JOE_WORKSHOP_WINDOW='0'" in p for p in found)
+    assert any("JOE_WORKSHOP_START='maybe'" in p for p in found)
+    assert any("not a host name" in p for p in found)
+    assert any("needs JOE_WORKSHOP_FILE" in p for p in Access.problems({"JOE_WORKSHOP_SOURCE": "file"}))
+    assert any("is not a file" in p for p in Access.problems(
+        {"JOE_WORKSHOP_SOURCE": "file", "JOE_WORKSHOP_FILE": str(tmp_path / "nope.wav")}))
+    assert Access.problems({"JOE_WORKSHOP_WINDOW": "10", "JOE_WORKSHOP_SOURCE": "microphone"}) == []
+
+    monkeypatch.setenv("JOE_WORKSHOP_WINDOW", "0")
+    with pytest.raises(RuntimeError, match="will not start"):
+        with TestClient(api.app):
+            pass
+
+
+def test_a_missed_event_has_the_jobs_read_again():
+    hub = FakeHub(stream="event: missed\ndata: {\"missed\": 12}\n\n",
+                  jobs=[job()])
+    hub.snapshots = [[job()], [job(1.0, "done")]]
+    heard, _ = listener(hub)
+
+    heard.follow_once()
+
+    assert hub.requests == [("GET", "/surfaces/jobs"), ("GET", "/surfaces/events"),
+                            ("GET", "/surfaces/jobs")]
+    assert heard.fold.missed == 12 and heard.fold.stale is False
+    # The change it missed was the job's end, and the second read found it.
+    assert heard.fold.running() == []
+    assert [j["id"] for j in heard._ended] == [JOB]
+
+
+def test_a_stream_that_drops_is_followed_again_from_its_last_id():
+    hub = FakeHub()
+    heard, _ = listener(hub)
+
+    assert heard.follow_once() is True
+    heard.follow_once()
+
+    events = [h for (m, p), h in zip(hub.requests, hub.headers) if p == "/surfaces/events"]
+    assert "last-event-id" not in events[0]
+    assert events[1]["last-event-id"] == "47"
+    # The jobs are read as each stream opens, and again at the `missed` in it.
+    assert hub.requests.count(("GET", "/surfaces/jobs")) == 4
+
+
+def test_a_hub_that_is_not_there_is_waited_for_with_a_doubling_wait():
+    hub = FakeHub()
+    hub.unreachable = True
+    heard, _ = listener(hub)
+    heard._backoff = (1.0, 30.0)
+    waits = []
+
+    class Waits(threading.Event):
+        def wait(self, timeout=None):
+            waits.append(timeout)
+            if len(waits) == 7:
+                self.set()
+            return self.is_set()
+
+    heard._stop = Waits()
+    heard._follow()
+
+    assert waits == [1.0, 2.0, 4.0, 8.0, 16.0, 30.0, 30.0]
+    state = heard.state()
+    assert "did not answer" in state["following"]["error"]
+    assert state["following"]["connected"] is False and state["following"]["reconnects"] == 7
+    assert hub.requests == [("GET", "/surfaces/jobs")] * 7
+
+
+def test_a_level_change_over_the_baseline_is_said_plainly():
+    hub = FakeHub()
+    heard, source = listener(hub, levels=[-40, -40, -40, -31, -39, -50])
+    running(heard, JOB)
+
+    said = []
+    for _ in range(6):
+        assert heard.step() == "heard"
+        said.append(heard.state()["heard"]["said"])
+
+    assert said[0] == "building the job's baseline, window 1 of 3: level -40.0 dBFS at 12:03:02"
+    assert said[2].startswith("building the job's baseline, window 3 of 3")
+    # The ninth decibel, at the fourth window's end -- and the band it is in.
+    assert said[3] == ("level rose 9 dB over the job's baseline at 12:03:08; "
+                       "the mid band rose 9 dB")
+    assert said[4] == "level within 6 dB of the job's baseline at 12:03:10"
+    assert said[5] == "level fell 10 dB under the job's baseline at 12:03:12; the mid band fell 10 dB"
+    state = heard.state()["heard"]
+    assert state["change_db"]["rms_db"] == pytest.approx(-10.0, abs=0.05)
+    assert state["baseline"]["rms_db"] == pytest.approx(-40.0, abs=0.05)
+    assert state["baseline"]["windows"] == 3
+    assert "fault" not in " ".join(said) and "wrong" not in " ".join(said)
+
+
+def test_nothing_is_heard_while_no_job_runs():
+    hub = FakeHub()
+    heard, source = listener(hub)
+
+    assert heard.step() == "idle"
+    ended(heard)  # a job the hub says is over is no job running
+    assert heard.step() == "idle"
+
+    assert source.reads == 0
+    assert hub.posts_made() == []
+    state = heard.state()
+    assert state["listening"] == {"on": False, "why": "no job is running on the hub"}
+    assert state["heard"] is None and state["posting"]["counts"]["windows"] == 0
+
+
+def test_a_window_is_never_posted_for_a_job_that_is_not_running():
+    hub = FakeHub()
+    heard, _ = listener(hub)
+    running(heard, JOB)
+    heard.step()
+    posts = len(hub.posted)
+
+    ended(heard)
+    window = Heard.window_body(job(), "synthesized", heard._clock(), heard._clock(), 9,
+                               Heard.measure(tone(-40.0)), Heard.Course(JOB), None)
+    heard._post(window, heard._clock())
+
+    assert len(hub.posted) == posts
+
+
+def test_a_microphone_that_is_off_is_said_and_never_listened_through(monkeypatch):
+    from Modules import Voice
+
+    monkeypatch.setenv("JOE_ALLOW_MICROPHONE", "0")
+    monkeypatch.setattr(Voice, "_capture", lambda *a, **k: pytest.fail("opened a microphone"))
+    hub = FakeHub()
+    heard = Listener.Listener(SETTINGS, hub=hub.hub(), source=Heard.Microphone(), clock=Clock())
+    running(heard, JOB)
+
+    assert heard.step() == "off"
+
+    state = heard.state()
+    assert state["listening"] == {"on": False, "why": Access.refusal("microphone")}
+    assert "JOE_ALLOW_MICROPHONE=1" in state["listening"]["why"]
+    assert hub.posts_made() == [] and state["heard"] is None
+
+    # With it on, a window is what Voice's own capture hands back, at joe's rate.
+    monkeypatch.setenv("JOE_ALLOW_MICROPHONE", "1")
+    taken = []
+
+    def capture(seconds, device, target_rate):
+        taken.append((seconds, device, target_rate))
+        return tone(-40.0, seconds), 0
+
+    monkeypatch.setattr(Voice, "_capture", capture)
+    assert heard.step() == "heard"
+    assert taken == [(WINDOW, None, Heard.RATE)]
+    assert heard.state()["listening"] == {"on": True, "why": None}
+
+    # A microphone that fails to open is a reason, in the same words as the voice routes use.
+    def broken(*args, **kwargs):
+        raise Voice.NoMicrophoneError("no device")
+
+    monkeypatch.setattr(Voice, "_capture", broken)
+    assert heard.step() == "off"
+    assert heard.state()["listening"]["why"] == "no microphone could be recorded from: no device"
+
+
+def test_each_window_of_a_running_job_is_posted_and_a_summary_when_it_ends():
+    hub = FakeHub()
+    heard, _ = listener(hub, levels=[-40, -40, -40, -31])
+    running(heard, JOB)
+
+    for _ in range(4):
+        assert heard.step() == "heard"
+    ended(heard)
+    assert heard.step() == "idle"
+
+    assert [p["body"]["kind"] for p in hub.posted] == ["window"] * 4 + ["summary"]
+    for post in hub.posted:
+        assert (post["by"], post["surface"], post["frame"], post["key"]) == (
+            "joe", "jobs", "none", JOB)
+        assert post["body"]["job"] == JOB
+        assert len(json.dumps(post).encode()) < 4096 < Workshop.BODY_LIMIT
+        datetime.fromisoformat(post["at"])
+    summary = hub.posted[-1]["body"]
+    assert summary["heard"]["windows"] == 4
+    assert summary["heard"]["rms_db"]["max"] == pytest.approx(-31.0, abs=0.05)
+    assert summary["heard"]["furthest_from_baseline"]["rms_db"] == pytest.approx(9.0, abs=0.05)
+    assert summary["ended"]["outcome"] == "done"
+    assert heard.state()["posting"]["counts"] == {
+        "windows": 4, "posted": 5, "accepted": 5, "refused": 0, "failed": 0}
+    # And that is all: a job heard is summarised once.
+    assert heard.step() == "idle" and len(hub.posted) == 5
+
+
+def test_every_running_job_is_told_the_same_window_under_its_own_key():
+    hub = FakeHub()
+    heard, _ = listener(hub)
+    running(heard, "job-a", "job-b")
+
+    heard.step()
+
+    assert sorted(p["key"] for p in hub.posted) == ["job-a", "job-b"]
+    assert hub.posted[0]["body"]["heard"] == hub.posted[1]["body"]["heard"]
+    assert {p["body"]["machine"]["port"] for p in hub.posted} == {"/dev/ttyUSB0", "/dev/ttyUSB1"}
+
+
+def test_a_job_that_ended_and_was_never_heard_is_not_summarised():
+    hub = FakeHub()
+    heard, _ = listener(hub)
+    running(heard, JOB)
+    ended(heard)
+    assert heard.step() == "idle"
+    assert hub.posted == []
+
+
+def test_the_observation_is_exactly_this():
+    hub = FakeHub()
+    heard, _ = listener(hub, levels=[-40, -40, -40, -31])
+    running(heard, JOB)
+    for _ in range(4):
+        heard.step()
+
+    post = hub.posted[3]
+    body = post["body"]
+    assert set(post) == {"by", "at", "surface", "frame", "key", "body"}
+    assert post["at"] == "2026-11-16T12:03:08+00:00"
+    assert set(body) == {"format", "kind", "job", "machine", "source", "window", "heard", "baseline",
+                         "change_db", "units", "said"}
+    assert body["format"] == "joe.heard/1" and body["kind"] == "window"
+    assert body["machine"] == {"kind": "printer", "port": "/dev/ttyUSB0", "path": "garage/printer_1"}
+    assert body["source"] == "synthesized"
+    assert body["window"] == {"number": 4, "from": "2026-11-16T12:03:06+00:00",
+                              "to": "2026-11-16T12:03:08+00:00", "seconds": 2.0}
+    assert set(body["heard"]) == {"rms_db", "peak_db", "dominant_hz", "band_db", "onsets"}
+    assert set(body["heard"]["band_db"]) == {"low", "mid", "high"}
+    assert set(body["baseline"]) == {"windows", "rms_db", "band_db", "dominant_hz"}
+    assert set(body["change_db"]) == {"rms_db", "band_db"}
+    assert body["change_db"]["rms_db"] == pytest.approx(9.0, abs=0.05)
+    assert body["units"] == {"rms_db": "dBFS", "peak_db": "dBFS", "dominant_hz": "Hz",
+                             "band_db": "dBFS", "onsets": "count"}
+    assert body["said"].startswith("level rose 9 dB over the job's baseline at 12:03:08")
+    # A window in its baseline has no baseline yet, and no change from one.
+    first = hub.posted[0]["body"]
+    assert first["baseline"] is None and first["change_db"] is None
+
+
+def test_the_hub_refuses_a_body_over_its_limit_and_joe_does_not_send_it():
+    hub = FakeHub()
+    with pytest.raises(ValueError, match="16384"):
+        hub.hub().contribute({"body": {"said": "x" * Workshop.BODY_LIMIT}})
+    assert hub.requests == []
+
+
+@pytest.mark.parametrize("status, stops_after", [(403, 1), (404, 1), (422, 3)])
+def test_a_hub_that_refuses_is_asked_no_more_and_the_state_says_why(status, stops_after):
+    hub = FakeHub(posts=(status,))
+    heard, _ = listener(hub)
+    running(heard, JOB)
+
+    for _ in range(6):
+        heard.step()
+
+    assert len(hub.posted) == stops_after
+    state = heard.state()
+    assert state["posting"]["on"] is False
+    assert f"the hub answered {status}" in state["posting"]["why"]
+    assert state["last_observation"]["accepted"] is None
+    assert state["last_observation"]["detail"].startswith("not posted: the hub answered")
+    assert state["posting"]["counts"]["refused"] == stops_after
+    assert state["posting"]["counts"]["windows"] == 6
+    # The listening itself goes on, and the window is still measured.
+    assert state["heard"]["window"] == 6
+    if status == 403:
+        assert "does not list joe" in state["posting"]["why"]
+        assert "joe is not a member" in state["posting"]["why"]
+
+
+def test_the_refusal_of_the_last_post_is_in_the_state():
+    hub = FakeHub(posts=(403,))
+    heard, _ = listener(hub)
+    running(heard, JOB)
+    heard.step()
+
+    last = heard.state()["last_observation"]
+    assert (last["accepted"], last["status"]) == (False, 403)
+    assert last["detail"] == "joe is not a member of this hub's family"
+    assert last["body"]["job"] == JOB
+
+
+def test_a_422_that_is_followed_by_a_taken_one_does_not_stop_posting():
+    hub = FakeHub(posts=(422, 422, 201, 422, 422, 201))
+    heard, _ = listener(hub)
+    running(heard, JOB)
+    for _ in range(6):
+        heard.step()
+    assert len(hub.posted) == 6 and heard.state()["posting"]["on"] is True
+
+
+def test_a_hub_that_cannot_be_reached_loses_that_observation_and_the_next_window_tries():
+    hub = FakeHub()
+    heard, _ = listener(hub)
+    running(heard, JOB)
+    heard.step()
+    hub.unreachable = True
+    heard.step()
+    hub.unreachable = False
+    heard.step()
+
+    counts = heard.state()["posting"]["counts"]
+    assert counts == {"windows": 3, "posted": 3, "accepted": 2, "refused": 0, "failed": 1}
+    assert heard.state()["posting"]["on"] is True
+    assert len(hub.posted) == 2  # the stand-in never saw the one that was not reached
+
+
+def test_a_hub_that_fails_is_a_failure_not_a_refusal():
+    hub = FakeHub(posts=(500,))
+    heard, _ = listener(hub)
+    running(heard, JOB)
+    for _ in range(3):
+        heard.step()
+    state = heard.state()
+    assert len(hub.posted) == 3 and state["posting"]["on"] is True
+    assert state["posting"]["counts"]["failed"] == 3 and state["posting"]["counts"]["refused"] == 0
+
+
+def test_nothing_but_surfaces_is_ever_asked_of_the_hub():
+    hub = FakeHub(stream=STREAM.split("id: 42")[0], jobs=[job()])
+    heard, _ = listener(hub, levels=[-40, -40, -40, -31])
+    heard.follow_once()
+    assert [j["id"] for j in heard.fold.running()] == [JOB]
+    for _ in range(4):
+        assert heard.step() == "heard"
+    ended(heard)
+    heard.step()
+
+    assert len(hub.posted) == 5
+    assert set(hub.requests) == {("GET", "/surfaces/jobs"), ("GET", "/surfaces/events"),
+                                 ("POST", "/surfaces/contributed")}
+
+    # Anything else is refused before a byte is sent.
+    for method, path in (("POST", "/surfaces/jobs"), ("GET", "/machines/printer_1/command"),
+                         ("POST", "/printers/send"), ("DELETE", "/surfaces/contributed"),
+                         ("GET", "/surfaces/../machines"), ("POST", "/surfaces/contributed/x")):
+        with pytest.raises(Workshop.NotAskedOfAHub):
+            Workshop._asked(method, path)
+    before = len(hub.requests)
+    with pytest.raises(Workshop.NotAskedOfAHub):
+        hub.hub().read("../machines")
+    assert len(hub.requests) == before
+
+
+def test_no_verb_and_no_route_is_added_to_the_family():
+    assert Family.VERBS == ("take",)
+    family = sorted(route.path for route in api.app.routes if route.path.startswith("/family"))
+    assert family == ["/family/cue", "/family/events", "/family/identity", "/family/state"]
+
+
+def test_the_listener_stops_cleanly():
+    hub = Endless(jobs=[job()])
+    heard, _ = listener(hub)
+    heard.source.read = lambda seconds, stop=None: (stop.wait(0.01), tone(-40.0, seconds))[1]
+
+    heard.start()
+    deadline = time.monotonic() + 10
+    while time.monotonic() < deadline and not heard.state()["following"]["connected"]:
+        time.sleep(0.01)
+    threads = list(heard._threads)
+    assert heard.state()["started"] and len(threads) == 2 and all(t.daemon for t in threads)
+    assert heard.state()["following"]["connected"] is True
+    assert [j["id"] for j in heard.state()["jobs"]] == [JOB]
+
+    began = time.monotonic()
+    heard.stop()
+
+    assert time.monotonic() - began < 5
+    assert not any(t.is_alive() for t in threads)
+    state = heard.state()
+    assert state["started"] is False and state["following"]["connected"] is False
+    assert state["listening"] == {"on": False, "why": "stopped"}
+    heard.stop()  # a second stop is nothing
+
+
+def test_the_state_route_serves_the_listener(monkeypatch):
+    hub = FakeHub()
+    heard, _ = listener(hub, levels=[-40])
+    running(heard, JOB)
+    heard.step()
+    monkeypatch.setattr(api, "_workshop", heard)
+
+    body = TestClient(api.app).get("/api/workshop").json()
+
+    assert body["hub"] == HUB and body["source"] == "microphone" and body["window_seconds"] == WINDOW
+    assert body["jobs"][0]["id"] == JOB and body["jobs"][0]["machine"]["path"] == "garage/printer_1"
+    assert body["heard"]["window"] == 1 and body["heard"]["heard"]["rms_db"] == pytest.approx(-40, abs=0.1)
+    assert body["last_observation"]["accepted"] is True and body["last_observation"]["status"] == 201
+    assert body["posting"]["counts"]["accepted"] == 1
+    assert body["listening"] == {"on": True, "why": None}
+    json.dumps(body)
+
+
+def test_the_routes_start_and_stop_a_listener(monkeypatch):
+    make = _listener_that_hears_nothing(Endless(jobs=[]))
+    monkeypatch.setattr(api, "_make_listener", make)
+    monkeypatch.setattr(api, "_workshop", make())
+    client = TestClient(api.app)
+    try:
+        first = client.post("/api/workshop/start").json()
+        started = api._workshop
+        assert first["started"] is True
+        assert client.post("/api/workshop/start").json()["started"] is True
+        assert api._workshop is started  # started again, it is the same one
+        assert client.post("/api/workshop/stop").json()["started"] is False
+        assert not any(t.is_alive() for t in started._threads)
+    finally:
+        api._workshop.stop()
+
+
+def test_a_setting_joe_cannot_read_is_422_from_the_start_route(monkeypatch):
+    monkeypatch.setenv("JOE_WORKSHOP_WINDOW", "0")
+    monkeypatch.setattr(api, "_workshop", Listener.Listener(SETTINGS))
+
+    response = TestClient(api.app).post("/api/workshop/start")
+
+    assert response.status_code == 422 and "JOE_WORKSHOP_WINDOW" in response.json()["detail"]
+    assert api._workshop.started is False
+
+
+def test_the_listener_starts_with_the_api_when_it_is_told_to(monkeypatch):
+    make = _listener_that_hears_nothing(Endless(jobs=[]))
+    monkeypatch.setattr(api, "_make_listener", make)
+    monkeypatch.setattr(api, "_workshop", make())
+
+    with TestClient(api.app):
+        assert api._workshop.started is False  # nothing told it to
+    monkeypatch.setenv("JOE_WORKSHOP_START", "1")
+    with TestClient(api.app):
+        assert api._workshop.started is True
+    assert api._workshop.started is False  # and it stops with the API

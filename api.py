@@ -40,6 +40,9 @@ answers 403 while it is off; a fresh joe has only [media] on
     GET  /family/state              The last cue taken, the latest take's result, and whether one is running  [family]
     GET  /family/events             That state as server-sent events: at once, then at every change  [family]
     GET  /family/identity           What this joe is: its family, the contract it keeps, the running instance  [family]
+    GET  /api/workshop              The workshop listener: the hub it follows, the job it hears, what it measured, what it told the hub  [workshop]
+    POST /api/workshop/start        Start following the hub's jobs and listening while one runs  [workshop]
+    POST /api/workshop/stop         Stop listening  [workshop]
 
 Run directly, with JOE_ALLOW_<NAME>=1 in the environment for each capability
 to turn on:
@@ -72,7 +75,7 @@ from starlette.requests import ClientDisconnect
 
 from capture import AudioCapture
 
-from Modules import Access, Analysis, Cue, Family, Media
+from Modules import Access, Analysis, Cue, Family, Listener, Media, Workshop
 from Modules.Control import Control
 from Modules.Transcript import Datapoints, LiveTranscript
 from Modules.Conversation import POSTED, Conversation
@@ -97,10 +100,13 @@ async def _lifespan(_app):
         print(line, file=sys.stderr, flush=True)
     stop = threading.Event()
     threading.Thread(target=_sweep_media, args=(stop,), name="joe-media-sweep", daemon=True).start()
+    if Access.allowed("workshop") and Workshop.starts_with_the_api():
+        _start_workshop()
     try:
         yield
     finally:
         stop.set()
+        _workshop.stop()
 
 
 app = FastAPI(title="Joe API", version="0.1.0", lifespan=_lifespan)
@@ -145,8 +151,8 @@ def _needs(capability: str) -> list:
     return [Depends(allowed)]
 
 
-MEDIA, MICROPHONE, TRANSCRIPTS, LIBRARY, FAMILY = (
-    _needs(name) for name in ("media", "microphone", "transcripts", "library", "family"))
+MEDIA, MICROPHONE, TRANSCRIPTS, LIBRARY, FAMILY, WORKSHOP = (
+    _needs(name) for name in ("media", "microphone", "transcripts", "library", "family", "workshop"))
 
 # The one conversation this process has: its microphone is the only one.
 conversation = Conversation()
@@ -1210,3 +1216,59 @@ async def family_events(request: Request):
         media_type="text/event-stream",
         headers={"Cache-Control": "no-cache", **_ANY_ORIGIN},
     )
+
+
+# ─── Listening to the workshop ────────────────────────────────────────────────
+#
+# While a job runs on the hub (apothecary), joe takes this machine's sound,
+# measures it with its own analysis, and tells the hub what it heard. It
+# drives nothing and sends no machine a command: the hub is asked for its
+# surfaces and posted observations, and nothing else. Modules/Listener.py is
+# the work; docs/api.md says what is posted.
+
+_workshop = Listener.Listener(Workshop.Settings(
+    hub=Workshop.DEFAULT_HUB, source=Workshop.DEFAULT_SOURCE, file=None,
+    window=Workshop.DEFAULT_WINDOW))
+
+
+def _make_listener() -> Listener.Listener:
+    """A listener on the settings as they stand now; ValueError for one joe
+    cannot read."""
+    return Listener.Listener(Workshop.settings())
+
+
+def _start_workshop() -> Listener.Listener:
+    """The listener, started on the settings as they stand now. One already
+    started is left as it is."""
+    global _workshop
+    if not _workshop.started:
+        _workshop = _make_listener()
+    _workshop.start()
+    return _workshop
+
+
+@app.get("/api/workshop", dependencies=WORKSHOP)
+def workshop_state():
+    """The listener as it stands: whether it follows the hub, the jobs it hears,
+    why it is not listening if it is not, the latest measures, and the last
+    observation with whether the hub took it."""
+    return _workshop.state()
+
+
+@app.post("/api/workshop/start", dependencies=WORKSHOP)
+def workshop_start():
+    """Start following the hub and listening while a job runs, on the settings
+    as they stand (`JOE_WORKSHOP_HUB`, `JOE_WORKSHOP_SOURCE`, `JOE_WORKSHOP_WINDOW`).
+    A listener already started is left as it is. 422 for a setting joe cannot
+    read."""
+    try:
+        return _start_workshop().state()
+    except ValueError as error:
+        raise HTTPException(status_code=422, detail=str(error))
+
+
+@app.post("/api/workshop/stop", dependencies=WORKSHOP)
+def workshop_stop():
+    """Stop listening and following; the state says it stopped."""
+    _workshop.stop()
+    return _workshop.state()

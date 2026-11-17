@@ -1,0 +1,368 @@
+"""joe listening to the workshop: follow the hub's jobs, hear while one runs,
+tell the hub what was heard. **Monitoring and analysis only.**
+
+joe drives nothing here. It sends no command to any machine and adds no verb
+to the family contract (`Modules/Family.py` still takes `take` alone): the
+hub is asked for its surfaces, and one thing is posted to it, an observation
+(`Modules/Workshop.py`'s `Hub` refuses every other request).
+
+Two threads, neither of them the pipeline's nor a conversation's:
+
+- **follow** reads the hub's `jobs` surface, then its server-sent changes,
+  folding them into which jobs run on which machine, since when. A stream
+  that ends or fails is followed again after a wait that doubles from a
+  second to half a minute and starts over once a stream delivers anything,
+  and it opens with the last event id it saw; the jobs are read whole again
+  whenever the reader may have missed a change.
+- **listen** takes the source a window at a time while at least one job runs,
+  and none otherwise. It measures the window (`Modules/Heard.py`) and posts one
+  observation for each job that ran through the whole of it; when a job ends,
+  one more, a summary. Windows are not contiguous: a window is measured before
+  the next is taken.
+
+**What an observation says** is what was heard, in units, never what it
+means. **What joe does when the hub refuses** is in `state()` for a person to
+read, not retried: a `403` (the hub's table does not list joe) or `404` (it has
+no such surface) stops posting; a `422` is that observation's alone, and three
+in a row stop posting; a hub not reached loses that observation and the next
+window tries again. Posting stops until the listener is started again.
+
+**The microphone is a capability of its own** (`Modules/Access.py`). While it
+is off the listener follows the hub and says in its state, in the capability's
+own words, that it is listening to nothing.
+"""
+
+from __future__ import annotations
+
+import threading
+from collections.abc import Callable
+from datetime import datetime
+
+import httpx
+
+from Modules import Heard
+from Modules.Workshop import (Answer, Changes, Hub, HubError, Parser, Settings, StreamError,
+                              SURFACE, Transition)
+
+MEMBER = "joe"
+# Waits before a stream is followed again: the first, and the most.
+BACKOFF = (1.0, 30.0)
+# How long the listener waits for a job when none runs.
+IDLE = 0.5
+# `422`s in a row after which posting stops.
+UNTAKEN = 3
+
+
+def _now() -> datetime:
+    return datetime.now().astimezone()
+
+
+class Listener:
+    """The listener: `start` and `stop` it, `state` reads it. A test gives it a
+    `hub` over a stand-in transport and a `source` that plays a signal, and
+    drives `step` and `follow_once` itself."""
+
+    def __init__(self, settings: Settings, *, hub: Hub | None = None, source=None,
+                 clock: Callable[[], datetime] = _now, backoff: tuple[float, float] = BACKOFF):
+        self.settings = settings
+        self.hub = hub
+        self.source = source
+        self._clock = clock
+        self._backoff = backoff
+        self._lock = threading.RLock()
+        self._stop = threading.Event()
+        self._changed = threading.Event()
+        self._threads: list[threading.Thread] = []
+        self._stream = None
+        self._parser = Parser()
+        self.fold = Changes()
+        self._courses: dict[str, Heard.Course] = {}
+        self._ended: list[dict] = []
+        self.started = False
+        self._own = {"hub": True, "source": True}
+        # What `state` says.
+        self._following = {"connected": False, "error": None, "reconnects": 0}
+        self._listening = {"on": False, "why": "not started"}
+        self._posting = {"on": True, "why": None}
+        self._counts = {"windows": 0, "posted": 0, "accepted": 0, "refused": 0, "failed": 0}
+        self._untaken = 0
+        self._heard: dict | None = None
+        self._last: dict | None = None
+
+    # --- starting and stopping --------------------------------------------------------------
+
+    def start(self) -> None:
+        """Begin following and listening, once; a started listener is left as it is."""
+        with self._lock:
+            if self.started:
+                return
+            self._own = {"hub": self.hub is None, "source": self.source is None}
+            if self.hub is None:
+                self.hub = Hub(self.settings.hub)
+            if self.source is None:
+                self.source = (Heard.File(self.settings.file) if self.settings.source == "file"
+                               else Heard.Microphone())
+            self._stop.clear()
+            self._posting = {"on": True, "why": None}
+            self._untaken = 0
+            self._listening = {"on": False, "why": "waiting for a job on the hub"}
+            self._threads = [
+                threading.Thread(target=self._follow, name="joe-workshop-follow", daemon=True),
+                threading.Thread(target=self._listen, name="joe-workshop-listen", daemon=True),
+            ]
+            self.started = True
+        for thread in self._threads:
+            thread.start()
+
+    def stop(self, timeout: float = 5.0) -> None:
+        """End both threads and close the hub. A window being recorded from a
+        microphone ends first; the threads are daemons, so a stop that times out
+        leaves nothing holding the process open."""
+        with self._lock:
+            if not self.started:
+                return
+            self._stop.set()
+            self._changed.set()
+            stream = self._stream
+        if stream is not None:
+            stream.close()
+        for thread in self._threads:
+            thread.join(timeout)
+        with self._lock:
+            self._threads = []
+            self.started = False
+            self._following["connected"] = False
+            self._listening = {"on": False, "why": "stopped"}
+            hub = self.hub
+            if self._own["hub"]:
+                self.hub = None
+            if self._own["source"]:
+                self.source = None
+        if hub is not None:
+            hub.close()
+
+    # --- following the hub ------------------------------------------------------------------
+
+    def _read_jobs(self) -> None:
+        snapshot = self.hub.read(SURFACE)
+        with self._lock:
+            made = self.fold.seed(snapshot)
+        self._transitions(made)
+
+    def _transitions(self, made: list[Transition]) -> None:
+        with self._lock:
+            for transition in made:
+                job = transition.job
+                if transition.kind == "began":
+                    self._courses.setdefault(job["id"], Heard.Course(job["id"]))
+                else:
+                    self._ended.append(job)
+        if made:
+            self._changed.set()
+
+    def follow_once(self) -> bool:
+        """Read the jobs, open the stream after the last id seen, and read it to
+        its end. Whether it delivered anything. Raises when the hub cannot be
+        read or the stream breaks."""
+        self._read_jobs()
+        stream = self.hub.follow([SURFACE], self._parser.last_id)
+        self._parser.reset()
+        delivered = False
+        with self._lock:
+            self._stream = stream
+            self._following.update(connected=True, error=None)
+        try:
+            for line in stream.lines():
+                if self._stop.is_set():
+                    break
+                try:
+                    message = self._parser.feed(line)
+                except StreamError as error:
+                    raise HubError(str(error)) from error
+                if line.startswith(":"):
+                    delivered = True
+                if message is None:
+                    continue
+                delivered = True
+                with self._lock:
+                    made = self.fold.apply(message)
+                    stale = self.fold.stale
+                self._transitions(made)
+                if stale:
+                    self._read_jobs()
+        finally:
+            stream.close()
+            with self._lock:
+                self._stream = None
+                self._following["connected"] = False
+        return delivered
+
+    def _follow(self) -> None:
+        first, most = self._backoff
+        delay = first
+        while not self._stop.is_set():
+            try:
+                delivered = self.follow_once()
+                error = "the hub closed the stream"
+            except (HubError, httpx.HTTPError, OSError) as failure:
+                delivered, error = False, str(failure) or type(failure).__name__
+            if self._stop.is_set():
+                return
+            with self._lock:
+                self._following["error"] = error
+                self._following["reconnects"] += 1
+            if delivered:
+                delay = first
+            self._stop.wait(delay)
+            if not delivered:
+                delay = min(delay * 2, most)
+
+    # --- listening --------------------------------------------------------------------------
+
+    def _listening_is(self, on: bool, why: str | None = None) -> None:
+        with self._lock:
+            self._listening = {"on": on, "why": why}
+
+    def step(self) -> str:
+        """One turn of listening. `idle`: no job runs, so nothing was taken.
+        `off`: the source cannot be heard, and `state` says why. `heard`: one
+        window was taken, measured and posted for each job that ran through it."""
+        self._flush_summaries()
+        with self._lock:
+            began = {job["id"]: job for job in self.fold.running()}
+        if not began:
+            self._listening_is(False, "no job is running on the hub")
+            return "idle"
+        start = self._clock()
+        try:
+            samples = self.source.read(self.settings.window, self._stop)
+        except Heard.SourceOff as off:
+            self._listening_is(False, str(off))
+            return "off"
+        except Exception as failure:  # noqa: BLE001 -- said in the state, tried again next window
+            self._listening_is(False, f"the source failed: {type(failure).__name__}: {failure}")
+            return "off"
+        end = self._clock()
+        try:
+            measures = Heard.measure(samples)
+        except Exception as failure:  # noqa: BLE001 -- said in the state, tried again next window
+            self._listening_is(False, f"a window could not be measured: {failure}")
+            return "off"
+        self._listening_is(True)
+        with self._lock:
+            ran_through = [job for job_id, job in began.items() if self.fold.is_running(job_id)]
+        for job in ran_through:
+            self._heard_in(job, start, end, measures)
+        return "heard"
+
+    def _heard_in(self, job: dict, start: datetime, end: datetime, measures: dict) -> None:
+        with self._lock:
+            course = self._courses.setdefault(job["id"], Heard.Course(job["id"]))
+            change = course.add(measures, end)
+            number = len(course.windows)
+            self._counts["windows"] += 1
+            body = Heard.window_body(job, self.source.name, start, end, number, measures, course,
+                                     change)
+            self._heard = {"job": job["id"], "machine": body["machine"], "window": number,
+                           "at": end.isoformat(timespec="seconds"), "heard": measures,
+                           "baseline": course.baseline, "change_db": change, "said": body["said"]}
+        self._post(body, end)
+
+    def _flush_summaries(self) -> None:
+        with self._lock:
+            ended, self._ended = self._ended, []
+        for job in ended:
+            with self._lock:
+                course = self._courses.pop(job["id"], None)
+            if course is not None and course.windows:
+                at = self._clock()
+                self._post(Heard.summary_body(job, self.source.name, course, at), at)
+
+    def _listen(self) -> None:
+        while not self._stop.is_set():
+            result = self.step()
+            if result == "idle":
+                self._changed.wait(IDLE)
+                self._changed.clear()
+            elif result == "off":
+                self._stop.wait(self.settings.window)
+
+    # --- telling the hub --------------------------------------------------------------------
+
+    def _post(self, body: dict, at: datetime) -> None:
+        """Post one observation, and keep what became of it. Never retried."""
+        with self._lock:
+            if body["kind"] == "window" and not self.fold.is_running(body["job"]):
+                # A window is about a job that is running; once it has ended,
+                # its summary is what is left to say.
+                return
+            if not self._posting["on"]:
+                self._last = {"body": body, "at": at.isoformat(timespec="seconds"),
+                              "accepted": None, "status": None,
+                              "detail": f"not posted: {self._posting['why']}"}
+                return
+            hub = self.hub
+        observation = {"by": MEMBER, "at": at.isoformat(timespec="seconds"), "surface": SURFACE,
+                       "frame": "none", "key": body["job"], "body": body}
+        answer: Answer | None = None
+        failure: str | None = None
+        try:
+            answer = hub.contribute(observation)
+        except HubError as error:
+            failure = str(error)
+        except ValueError as error:
+            failure = str(error)
+        with self._lock:
+            self._counts["posted"] += 1
+            self._last = {"body": body, "at": observation["at"], "accepted": None, "status": None,
+                          "detail": failure}
+            if answer is None:
+                self._counts["failed"] += 1
+                return
+            self._last.update(status=answer.status, detail=answer.detail or None)
+            if answer.status == 201:
+                self._counts["accepted"] += 1
+                self._untaken = 0
+                self._last["accepted"] = True
+                return
+            self._last["accepted"] = False
+            if answer.status in (403, 404, 422):
+                self._counts["refused"] += 1
+                self._refused(answer)
+            else:
+                self._counts["failed"] += 1
+
+    def _refused(self, answer: Answer) -> None:
+        said = f"the hub answered {answer.status}" + (f": {answer.detail}" if answer.detail else "")
+        if answer.status == 403:
+            self._posting = {"on": False, "why": f"{said} -- its table of members does not list "
+                                                 f"{MEMBER}"}
+        elif answer.status == 404:
+            self._posting = {"on": False, "why": f"{said} -- it has no surface {SURFACE!r}"}
+        else:
+            self._untaken += 1
+            if self._untaken >= UNTAKEN:
+                self._posting = {"on": False, "why": f"{said} -- {UNTAKEN} observations in a row "
+                                                     f"were not taken"}
+
+    # --- what a person reads ----------------------------------------------------------------
+
+    def state(self) -> dict:
+        """The listener as a page or a person reads it, JSON all the way down."""
+        with self._lock:
+            return {
+                "started": self.started,
+                "hub": self.settings.hub,
+                "source": self.settings.source,
+                "window_seconds": self.settings.window,
+                "following": {**self._following, "last_id": self._parser.last_id,
+                              "events": self.fold.events, "missed": self.fold.missed,
+                              "ignored": self.fold.ignored},
+                "listening": dict(self._listening),
+                "posting": {**self._posting, "counts": dict(self._counts)},
+                "jobs": [{key: job[key] for key in ("id", "kind", "machine", "site", "started_at",
+                                                    "progress")}
+                         for job in self.fold.running()],
+                "heard": self._heard,
+                "last_observation": self._last,
+            }

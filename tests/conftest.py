@@ -8,7 +8,9 @@ import pytest
 # starts without them; a test of one sets it itself.
 MACHINE_SETTINGS = ("JOE_BARGE_FACTOR", "JOE_BARGE_IN", "JOE_DATAPOINTS", "JOE_INPUT_DEVICE",
                     "JOE_LANGUAGE", "JOE_MEDIA_DIR", "JOE_MEDIA_MAX_BYTES", "JOE_MEDIA_MAX_SECONDS",
-                    "JOE_MEDIA_TTL", "JOE_OUTPUT_DEVICE", "VOX_OUTPUT_DEVICE")
+                    "JOE_MEDIA_TTL", "JOE_OUTPUT_DEVICE", "VOX_OUTPUT_DEVICE",
+                    "JOE_WORKSHOP_FILE", "JOE_WORKSHOP_HOSTS", "JOE_WORKSHOP_HUB",
+                    "JOE_WORKSHOP_SOURCE", "JOE_WORKSHOP_START", "JOE_WORKSHOP_WINDOW")
 
 
 @pytest.fixture(autouse=True)
@@ -38,7 +40,7 @@ def _every_capability_on(monkeypatch):
     for name in list(os.environ):
         if name.startswith("JOE_ALLOW_"):
             monkeypatch.delenv(name)
-    for name in ("MICROPHONE", "TRANSCRIPTS", "LIBRARY", "FAMILY"):
+    for name in ("MICROPHONE", "TRANSCRIPTS", "LIBRARY", "FAMILY", "WORKSHOP"):
         monkeypatch.setenv(f"JOE_ALLOW_{name}", "1")
 
 

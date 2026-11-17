@@ -31,6 +31,7 @@ turns it on, before judging anything it was asked:
 | `transcripts` | `JOE_ALLOW_TRANSCRIPTS` | off | `GET /api/voice/conversation`, `/conversation/state`, `/history`, `/transcript`, `/takes/{take}/audio` |
 | `library` | `JOE_ALLOW_LIBRARY` | off | `/api/audio/*`, `/api/voice/transcribe`, `/api/run`, `/api/run/{filename}`, `/api/results/latest` |
 | `family` | `JOE_ALLOW_FAMILY` | off | `/family/*` ([the performing family](#the-performing-family)) |
+| `workshop` | `JOE_ALLOW_WORKSHOP` | off | `/api/workshop*` ([listening to the workshop](#listening-to-the-workshop)) |
 
 Set them in the API's environment, or start it with `uv run joe backend --allow
 microphone` (`--allow all` for every one); `uv run joe dev` turns every one on unless
@@ -876,6 +877,110 @@ vector set joe's suite replays, and `version` the API's own.
 ```bash
 curl http://localhost:8000/family/identity
 ```
+
+---
+
+## Listening to the workshop
+
+Needs `workshop` (`JOE_ALLOW_WORKSHOP=1`, `--allow workshop`). While a job runs
+on apothecary, the family's hub -- a 3D printer, a CNC router -- joe takes this
+machine's sound, measures it with its own analysis, and posts what it heard to
+the hub as observations. **joe drives nothing**: no machine is sent a command,
+and the family's verbs stay `take` alone. [security.md](security.md) says whom
+joe calls and which settings read the hub's address; the lane's page is
+[paths/workshop.md](paths/workshop.md).
+
+It asks the hub for `GET /surfaces/jobs` and `GET /surfaces/events?names=jobs`
+(`event: change`, `missed`, `surfaces`, and the `: still here` comments; a stream
+that drops is opened again with the last `id`), and posts to `POST
+/surfaces/contributed`. The sound is joe's microphone, which is the
+`microphone` capability and stays off until `JOE_ALLOW_MICROPHONE=1`, or a
+recording played through (`JOE_WORKSHOP_SOURCE=file`).
+
+### `GET /api/workshop`
+
+The listener as it stands, whether or not it is started:
+
+```json
+{
+  "started": true,
+  "hub": "http://127.0.0.1:6283",
+  "source": "microphone",
+  "window_seconds": 10.0,
+  "following": {"connected": true, "error": null, "reconnects": 0, "last_id": "47",
+                "events": 4, "missed": 0, "ignored": 0},
+  "listening": {"on": false, "why": "the microphone is off on this joe: JOE_ALLOW_MICROPHONE=1 turns it on, ..."},
+  "posting": {"on": true, "why": null,
+              "counts": {"windows": 0, "posted": 0, "accepted": 0, "refused": 0, "failed": 0}},
+  "jobs": [{"id": "20261116T120300000-ttyUSB0", "kind": "print",
+            "machine": {"kind": "printer", "port": "/dev/ttyUSB0", "path": "garage/printer_1",
+                        "identity": null},
+            "site": "garage", "started_at": "2026-11-16T12:03:00+00:00", "progress": 0.4}],
+  "heard": null,
+  "last_observation": null
+}
+```
+
+`jobs` are those running on the hub now. `listening.why` says in plain words
+why nothing is being heard: no job runs, the microphone is off, no microphone
+could be recorded from. `posting.why` says why joe has stopped posting. `heard`
+is the newest window, and `last_observation` the newest observation with the
+hub's answer: `accepted` (`true`, `false`, or `null` for one not sent), the
+`status` and the hub's `detail`.
+
+### `POST /api/workshop/start` and `POST /api/workshop/stop`
+
+`start` begins following the hub and listening while a job runs, on the settings
+as they stand, and answers the state; one already started is left as it is.
+`422` for a setting joe cannot read. `stop` ends both; the listener also stops
+with the API. `JOE_WORKSHOP_START=1` starts it with the API.
+
+### What is posted
+
+One observation for each window of each running job (`JOE_WORKSHOP_WINDOW`
+seconds, ten by default, taken one after another -- a window is measured before
+the next is recorded), and one summary when the job ends:
+
+```json
+{"by": "joe", "at": "2026-11-16T12:03:08+00:00", "surface": "jobs", "frame": "none",
+ "key": "20261116T120300000-ttyUSB0",
+ "body": {
+   "format": "joe.heard/1", "kind": "window", "job": "20261116T120300000-ttyUSB0",
+   "machine": {"kind": "printer", "port": "/dev/ttyUSB0", "path": "garage/printer_1"},
+   "source": "microphone",
+   "window": {"number": 4, "from": "2026-11-16T12:03:06+00:00",
+              "to": "2026-11-16T12:03:08+00:00", "seconds": 2.0},
+   "heard": {"rms_db": -31.0, "peak_db": -27.99, "dominant_hz": 441.4,
+             "band_db": {"low": -120.0, "mid": -31.0, "high": -120.0}, "onsets": 1},
+   "baseline": {"windows": 3, "rms_db": -40.0,
+                "band_db": {"low": -120.0, "mid": -40.0, "high": -120.0}, "dominant_hz": 441.4},
+   "change_db": {"rms_db": 9.0, "band_db": {"low": 0.0, "mid": 9.0, "high": 0.0}},
+   "units": {"rms_db": "dBFS", "peak_db": "dBFS", "dominant_hz": "Hz", "band_db": "dBFS",
+             "onsets": "count"},
+   "said": "level rose 9 dB over the job's baseline at 12:03:08; the mid band rose 9 dB"}}
+```
+
+| Measure | Unit | Is |
+| --- | --- | --- |
+| `rms_db`, `peak_db` | dBFS | the window's RMS and largest sample (`Modules/Analysis.py`'s loudness) |
+| `dominant_hz` | Hz | the strongest bin of the mean spectrum above 20 Hz (librosa's STFT); `null` for silence |
+| `band_db` | dBFS | the share of the window's mean square in `low` (20-250 Hz), `mid` (250-2000 Hz) and `high` (2000 Hz up) |
+| `onsets` | count | the onsets librosa's detector finds in the window |
+
+The first three windows of a job are its `baseline` (their mean level and
+bands, and the median `dominant_hz`); until then `baseline` and `change_db` are
+`null`. After, `change_db` is each window's distance from it, in dB. `said` is a
+sentence of what was heard -- a level or band that moved by 6 dB or more is
+named -- and **never what it means**: joe has no model of a machine's faults and
+posts none. The summary has `kind: "summary"`, `ended` (the job's outcome and
+time), and `heard` (the windows heard, the level's minimum, maximum and mean,
+the baseline, and the window furthest from it).
+
+**What the hub answers.** `201`: kept. `403`: the hub's table of members does not
+list `joe`; `404`: it has no `jobs` surface; both stop posting, and the state
+says so. `422`: the hub did not take that body; three in a row stop posting. A
+hub that cannot be reached loses that one observation. Nothing is retried, and
+posting is tried again only when the listener is started again.
 
 ---
 
