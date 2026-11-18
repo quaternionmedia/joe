@@ -63,8 +63,9 @@ leaves; it sends no machine a command. `JOE_WORKSHOP_SOURCE` (`microphone`, or
 by default) and `JOE_WORKSHOP_START=1` (start with the API) are read the same
 way.
 
-**The hub's secret for joe.** `JOE_WORKSHOP_TOKEN` is the token the hub's table
-holds for member `joe`. joe sends it as `Authorization: Bearer` with each post
+**The hub's secret for joe.** `JOE_WORKSHOP_TOKEN` is the token the hub's owner
+made for member `joe` (`apothecary family token joe`, shown once and handed
+over; the hub keeps only its hash). joe sends it as `Authorization: Bearer` with each post
 to the hub, and only to the hub it names. It is a secret: joe never logs it, and
 shows it in no route's answer, state, error or page (`GET /api/workshop` says
 only whether one is set). A value that cannot be a header (a space, a line break,

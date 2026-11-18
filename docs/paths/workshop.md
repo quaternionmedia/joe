@@ -45,7 +45,7 @@ npx playwright test --grep @workshop
    - test: tests/test_workshop.py::test_a_recording_is_played_through_in_windows_and_looped
 
 4. A hub that asks a member for its secret is given it: `JOE_WORKSHOP_TOKEN`,
-   the token from the hub's table, is sent with every post as `Authorization:
+   the token the hub's owner made for joe (`apothecary family token joe`), is sent with every post as `Authorization:
    Bearer` when it is set. It is never logged and never in the state or the
    page, and a value that cannot be a header is a setting joe cannot read.
 
@@ -135,13 +135,16 @@ npx playwright test --grep @workshop
    - test: tests/test_listener.py::test_nothing_but_surfaces_is_ever_asked_of_the_hub
 
 5. Against a hub that is not a stand-in -- apothecary's own simulated server,
-   started from a checkout with joe listed in its table -- joe sees a simulated
+   started from a checkout, which seeds joe's table and test token
+   (`simulated-joe-token`) -- joe sees a simulated
    print begin, posts a window the hub answers `201`, posts a summary when the
    print ends, and the hub's `GET /surfaces/contributed?surface=jobs&by=joe`
    shows them. This test runs only when `JOE_APOTHECARY_CHECKOUT` names the
    checkout, and is skipped, saying so, when it does not.
 
    - test: tests/test_workshop_hub.py::test_joe_listens_to_a_simulated_print_on_a_real_hub
+   - test: tests/test_workshop_hub.py::test_a_real_hub_wants_joe_s_token_and_joe_says_so_and_stops_asking
+   - test: tests/test_workshop_hub.py::test_a_real_hub_that_does_not_list_joe_refuses_it_and_joe_stops_asking
 
 ## 5. See what joe heard
 

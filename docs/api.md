@@ -990,7 +990,9 @@ the baseline, and the window furthest from it).
 **What apothecary does, as tried.** Against apothecary's own simulated server
 (`tests/test_workshop_hub.py`) the `jobs` stream says a job begins and ends, with
 the job as the change's body -- `outcome`, `progress`, `started_at`, `machine`,
-`detail.stage` -- and the same job is in `GET /surfaces/jobs`. The hub does not
+`detail.stage` (`starting`, `printing` or `running`, `paused`, `finishing`,
+`cancelling`), told at each stage change and at each whole percent of progress
+-- and the same job is in `GET /surfaces/jobs`. The hub does not
 replay from `Last-Event-ID`: a change said while joe was not connected is not
 sent again, so joe reads `/surfaces/jobs` afresh each time it connects, and that
 is what keeps its jobs right. The analysis is loaded when the listener starts
@@ -999,7 +1001,11 @@ is what keeps its jobs right. The analysis is loaded when the listener starts
 **The token.** `JOE_WORKSHOP_TOKEN`, the secret from the hub's table, is sent
 with every post as `Authorization: Bearer <token>` when it is set, and with
 nothing else. It is never logged, and is in no state, route or page. The hub's
-header for it is not yet fixed on its side; joe sends the bearer form.
+hub gives each member one, and its owner makes joe's with `apothecary family token
+joe`, shown once: `JOE_WORKSHOP_TOKEN` is that value. A hub answers `401` (with
+`WWW-Authenticate: Bearer`) for no token, a wrong one, another member's, or a member
+it holds none for. Against `apothecary serve --simulated` the published
+`simulated-joe-token` is joe's.
 
 **What the hub answers.** `201`: kept. `401`: the hub wants this member's token
 (joe says whether none was set, or the one sent was not taken). `403`: the hub's table of members does not

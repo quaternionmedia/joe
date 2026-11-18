@@ -1,9 +1,11 @@
 """joe against a hub that is not a stand-in: apothecary's own simulated server.
 
-`JOE_APOTHECARY_CHECKOUT` names a checkout of apothecary (with its own `.venv`).
-These tests start `python -m apothecary serve --simulated` from it as a child of
-the test, on a port of its own and folders of its own in a temp folder, with joe
-listed in (or left out of) the hub's table, and stop it when they end. They
+`JOE_APOTHECARY_CHECKOUT` names a checkout of apothecary (with its own `.venv`),
+one whose hub keeps member tokens. These tests start `python -m apothecary serve
+--simulated` from it as a child of the test, on a port of its own and folders of
+its own in a temp folder, and stop it when they end. That server seeds a table
+naming `alfred` and `joe` with the published test token `simulated-joe-token`;
+one test replaces the table with one that does not name joe. They
 touch no real machine and no running apothecary: the simulated printer is the
 hub's own pretend Marlin, and ports 6283 and 6289 are never used. Without the
 variable they are skipped, and a skip is not a pass.
@@ -51,15 +53,19 @@ def _free_port() -> int:
             return port
 
 
+TOKEN = "simulated-joe-token"  # the one the simulated server publishes for joe
+
+
 def _serve(tmp_path, listed: bool):
-    """apothecary's simulated server, with joe in its table or not: its url."""
+    """apothecary's simulated server, on the table it seeds or one that does not
+    name joe: its url."""
     folders = {name: tmp_path / name for name in ("state", "tools", "cache")}
     # `serve --simulated` keeps its state under $APOTHECARY_CACHE_DIR/simulated.
     table = folders["cache"] / "simulated" / "state"
     table.mkdir(parents=True)
-    if listed:
+    if not listed:
         (table / "family.json").write_text(
-            json.dumps({"members": {"joe": "http://127.0.0.1:8123"}}), encoding="utf-8")
+            json.dumps({"members": {"alfred": "http://127.0.0.1:8123"}}), encoding="utf-8")
     env = {k: v for k, v in os.environ.items()
            if not k.startswith(("APOTHECARY_", "FAKE_")) and k != "VIRTUAL_ENV"}
     env.update(APOTHECARY_STATE_DIR=str(folders["state"]), APOTHECARY_TOOLS_DIR=str(folders["tools"]),
@@ -119,7 +125,7 @@ def _print(url: str) -> str:
     return started.json()["job_id"]
 
 
-def _joe(url: str, tmp_path: Path) -> Listener.Listener:
+def _joe(url: str, tmp_path: Path, token: str | None = TOKEN) -> Listener.Listener:
     """joe's listener, as `JOE_WORKSHOP_SOURCE=file` makes it: a synthesised recording
     played through in two-second windows."""
     t = np.arange(3 * Heard.RATE) / Heard.RATE
@@ -127,7 +133,7 @@ def _joe(url: str, tmp_path: Path) -> Listener.Listener:
     soundfile.write(str(wav), (0.05 * np.sin(2 * np.pi * 440 * t)).astype(np.float32), Heard.RATE)
     return Listener.Listener(Workshop.settings({
         "JOE_WORKSHOP_HUB": url, "JOE_WORKSHOP_SOURCE": "file", "JOE_WORKSHOP_FILE": str(wav),
-        "JOE_WORKSHOP_WINDOW": "2"}))
+        "JOE_WORKSHOP_WINDOW": "2", **({"JOE_WORKSHOP_TOKEN": token} if token else {})}))
 
 
 def _wait(until, seconds=60):
@@ -171,6 +177,8 @@ def test_joe_listens_to_a_simulated_print_on_a_real_hub(hub_that_lists_joe, tmp_
     window = next(o["body"] for o in observations if o["body"]["kind"] == "window")
     assert window["heard"]["rms_db"] == pytest.approx(20 * np.log10(0.05 / np.sqrt(2)), abs=1.0)
     assert window["heard"]["dominant_hz"] == pytest.approx(440, abs=6)
+    # The hub says a job's stage on the stream (`detail.stage`), and joe puts it in what it heard.
+    assert window["stage"] in {"starting", "printing", "running"}, window["stage"]
     summary = next(o["body"] for o in observations if o["body"]["kind"] == "summary")
     assert summary["ended"]["outcome"] == "done"
     counts = state["posting"]["counts"]
@@ -195,6 +203,26 @@ def test_a_real_hub_that_does_not_list_joe_refuses_it_and_joe_stops_asking(hub_t
 
     assert state, "joe never stopped posting"
     assert "403" in state["posting"]["why"] and "no member" in state["posting"]["why"]
+    assert state["posting"]["counts"]["refused"] == 1
+    assert httpx.get(f"{url}/surfaces/contributed", params={"by": "joe"}).json()["snapshot"][
+        "observations"] == []
+
+
+@needs_a_checkout
+def test_a_real_hub_wants_joe_s_token_and_joe_says_so_and_stops_asking(hub_that_lists_joe, tmp_path):
+    url = hub_that_lists_joe
+    heard = _joe(url, tmp_path, token=None)
+    heard.start()
+    try:
+        assert _wait(lambda: heard.state()["following"]["connected"], 30)
+        assert heard.ready.wait(60), "the analysis did not load"
+        _print(url)
+        state = _wait(lambda: heard.state() if heard.state()["posting"]["on"] is False else None, 60)
+    finally:
+        heard.stop()
+
+    assert state, "joe never stopped posting"
+    assert "401" in state["posting"]["why"] and "JOE_WORKSHOP_TOKEN is not set" in state["posting"]["why"]
     assert state["posting"]["counts"]["refused"] == 1
     assert httpx.get(f"{url}/surfaces/contributed", params={"by": "joe"}).json()["snapshot"][
         "observations"] == []
