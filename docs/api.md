@@ -909,21 +909,27 @@ The listener as it stands, whether or not it is started:
   "window_seconds": 10.0,
   "following": {"connected": true, "error": null, "reconnects": 0, "last_id": "47",
                 "events": 4, "missed": 0, "ignored": 0},
-  "listening": {"on": false, "why": "the microphone is off on this joe: JOE_ALLOW_MICROPHONE=1 turns it on, ..."},
+  "token": {"set": false},
+  "listening": {"on": false, "yielded": false,
+                "why": "the microphone is off on this joe: JOE_ALLOW_MICROPHONE=1 turns it on, ..."},
   "posting": {"on": true, "why": null,
               "counts": {"windows": 0, "posted": 0, "accepted": 0, "refused": 0, "failed": 0}},
   "jobs": [{"id": "20261116T120300000-ttyUSB0", "kind": "print",
             "machine": {"kind": "printer", "port": "/dev/ttyUSB0", "path": "garage/printer_1",
                         "identity": null},
-            "site": "garage", "started_at": "2026-11-16T12:03:00+00:00", "progress": 0.4}],
+            "site": "garage", "started_at": "2026-11-16T12:03:00+00:00", "stage": "printing",
+            "progress": 0.4}],
   "heard": null,
   "last_observation": null
 }
 ```
 
-`jobs` are those running on the hub now. `listening.why` says in plain words
-why nothing is being heard: no job runs, the microphone is off, no microphone
-could be recorded from. `posting.why` says why joe has stopped posting. `heard`
+`jobs` are those running on the hub now, each with its `stage` when the hub says
+one (`null` when it does not). `token.set` says whether `JOE_WORKSHOP_TOKEN` is
+set, never what it is. `listening.why` says in plain words why nothing is being
+heard: no job runs, the microphone is off, no microphone could be recorded from,
+or the microphone is another's (`yielded` is then `true`: a voice conversation,
+the backend's own recording or a watch holds it, and joe asks again each second). `posting.why` says why joe has stopped posting. `heard`
 is the newest window, and `last_observation` the newest observation with the
 hub's answer: `accepted` (`true`, `false`, or `null` for one not sent), the
 `status` and the hub's `detail`.
@@ -950,7 +956,7 @@ the next is recorded), and one summary when the job ends:
  "body": {
    "format": "joe.heard/1", "kind": "window", "job": "20261116T120300000-ttyUSB0",
    "machine": {"kind": "printer", "port": "/dev/ttyUSB0", "path": "garage/printer_1"},
-   "source": "microphone",
+   "stage": "printing", "source": "microphone",
    "window": {"number": 4, "from": "2026-11-16T12:03:06+00:00",
               "to": "2026-11-16T12:03:08+00:00", "seconds": 2.0},
    "heard": {"rms_db": -31.0, "peak_db": -27.99, "dominant_hz": 441.4,
@@ -970,9 +976,11 @@ the next is recorded), and one summary when the job ends:
 | `band_db` | dBFS | the share of the window's mean square in `low` (20-250 Hz), `mid` (250-2000 Hz) and `high` (2000 Hz up) |
 | `onsets` | count | the onsets librosa's detector finds in the window |
 
-The first three windows of a job are its `baseline` (their mean level and
+The first three windows of a job, and of each stage of it, are its `baseline` (their mean level and
 bands, and the median `dominant_hz`); until then `baseline` and `change_db` are
-`null`. After, `change_db` is each window's distance from it, in dB. `said` is a
+`null`. `stage` is the job's stage as the hub's stream last said it, `null` for a
+hub that says none; a new stage begins a new baseline, for a stage sounds like
+itself. After, `change_db` is each window's distance from it, in dB. `said` is a
 sentence of what was heard -- a level or band that moved by 6 dB or more is
 named -- and **never what it means**: joe has no model of a machine's faults and
 posts none. The summary has `kind: "summary"`, `ended` (the job's outcome and
@@ -988,8 +996,14 @@ sent again, so joe reads `/surfaces/jobs` afresh each time it connects, and that
 is what keeps its jobs right. The analysis is loaded when the listener starts
 (`listening.why` says so until it is), because its first measure takes seconds.
 
-**What the hub answers.** `201`: kept. `403`: the hub's table of members does not
-list `joe`; `404`: it has no `jobs` surface; both stop posting, and the state
+**The token.** `JOE_WORKSHOP_TOKEN`, the secret from the hub's table, is sent
+with every post as `Authorization: Bearer <token>` when it is set, and with
+nothing else. It is never logged, and is in no state, route or page. The hub's
+header for it is not yet fixed on its side; joe sends the bearer form.
+
+**What the hub answers.** `201`: kept. `401`: the hub wants this member's token
+(joe says whether none was set, or the one sent was not taken). `403`: the hub's table of members does not
+list `joe`; `404`: it has no `jobs` surface; all three stop posting, and the state
 says so. `422`: the hub did not take that body; three in a row stop posting. A
 hub that cannot be reached loses that one observation. Nothing is retried, and
 posting is tried again only when the listener is started again.

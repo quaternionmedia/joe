@@ -121,16 +121,27 @@ class Course:
         self.job_id = job_id
         self.windows: list[dict] = []
         self.baseline: dict | None = None
+        # The job's stage as the hub last said it, and the windows heard in it:
+        # each stage's first windows are its own baseline, for a stage sounds like
+        # itself and not like the one before.
+        self.stage: str | None = None
+        self.in_stage = 0
+        self._stage_windows: list[dict] = []
         # The window that moved furthest from the baseline, for the summary.
         self.furthest: dict | None = None
 
-    def add(self, measures: dict, at: datetime) -> dict | None:
-        """Take a window; its change from the baseline, or None while the baseline
-        is still being heard (the window that completes it included)."""
+    def add(self, measures: dict, at: datetime, stage: str | None = None) -> dict | None:
+        """Take a window heard in `stage`; its change from the baseline, or None
+        while the stage's baseline is still being heard (the window that completes
+        it included). A stage that is not the last one's begins a baseline again."""
+        if stage != self.stage:
+            self.stage, self.in_stage, self._stage_windows, self.baseline = stage, 0, [], None
         index = len(self.windows) + 1
         self.windows.append(measures)
+        self._stage_windows.append(measures)
+        self.in_stage = len(self._stage_windows)
         if self.baseline is None:
-            if index == BASELINE_WINDOWS:
+            if self.in_stage == BASELINE_WINDOWS:
                 self.baseline = self._baseline()
             return None
         change = {
@@ -144,7 +155,7 @@ class Course:
         return change
 
     def _baseline(self) -> dict:
-        heard = self.windows[:BASELINE_WINDOWS]
+        heard = self._stage_windows[:BASELINE_WINDOWS]
         pitches = [w["dominant_hz"] for w in heard if w["dominant_hz"] is not None]
         return {
             "windows": len(heard),
@@ -197,13 +208,15 @@ def machine_of(job: dict) -> dict:
 
 
 def window_body(job: dict, source: str, start: datetime, end: datetime, window: int,
-                measures: dict, course: Course, change: dict | None) -> dict:
+                measures: dict, course: Course, change: dict | None,
+                stage: str | None = None) -> dict:
     """The body of the observation a window is, `joe.heard/1`."""
     return {
         "format": FORMAT,
         "kind": "window",
         "job": job["id"],
         "machine": machine_of(job),
+        "stage": stage,
         "source": source,
         "window": {"number": window, "from": start.isoformat(timespec="seconds"),
                    "to": end.isoformat(timespec="seconds"),
@@ -212,7 +225,7 @@ def window_body(job: dict, source: str, start: datetime, end: datetime, window: 
         "baseline": course.baseline,
         "change_db": change,
         "units": UNITS,
-        "said": said(measures, change, window, end),
+        "said": said(measures, change, course.in_stage, end),
     }
 
 

@@ -110,6 +110,7 @@ those answers, and runs one take through the real API and the real pipeline;
 | `JOE_WORKSHOP_SOURCE` | `Modules/Workshop.py` | What the listener hears: `microphone`, which needs `JOE_ALLOW_MICROPHONE=1` as well, or `file` |
 | `JOE_WORKSHOP_FILE` | `Modules/Workshop.py` | The recording `JOE_WORKSHOP_SOURCE=file` plays through as if live |
 | `JOE_WORKSHOP_WINDOW` | `Modules/Workshop.py` | Seconds of sound measured and posted at a time, 2 to 60; ten unless set |
+| `JOE_WORKSHOP_TOKEN` | `Modules/Workshop.py` | The secret from the hub's table for member `joe`, sent as a bearer header with each post to the hub; never logged or shown |
 | `JOE_WORKSHOP_START` | `Modules/Workshop.py` | `1` starts the listener with the API |
 | `JOE_FFMPEG` | `Modules/Media.py` | The ffmpeg binary, when it is not the one on `PATH` |
 | `JOE_MEDIA_DIR` | `Modules/Media.py` | Where uploads to the media API are kept; `Data/Media/` unless set |

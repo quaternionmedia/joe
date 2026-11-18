@@ -1231,10 +1231,27 @@ _workshop = Listener.Listener(Workshop.Settings(
     window=Workshop.DEFAULT_WINDOW))
 
 
+_HELD = ("listening", "holding", "hearing", "pausing", "transcribing")
+
+
+def _microphone_held() -> str | None:
+    """Why the microphone is another's just now -- a voice conversation, the
+    backend's own recording, a watch over a question -- or None when it is free.
+    The workshop listener yields it rather than record over them."""
+    state = conversation.snapshot()["state"]
+    if state in _HELD:
+        return f"a voice conversation is using it ({state})"
+    if _capture.is_recording:
+        return "joe's backend is recording from it"
+    if watching is not None:
+        return "a take is open over a question being asked"
+    return None
+
+
 def _make_listener() -> Listener.Listener:
     """A listener on the settings as they stand now; ValueError for one joe
     cannot read."""
-    return Listener.Listener(Workshop.settings())
+    return Listener.Listener(Workshop.settings(), yield_to=_microphone_held)
 
 
 def _start_workshop() -> Listener.Listener:

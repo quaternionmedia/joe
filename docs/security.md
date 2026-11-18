@@ -63,6 +63,16 @@ leaves; it sends no machine a command. `JOE_WORKSHOP_SOURCE` (`microphone`, or
 by default) and `JOE_WORKSHOP_START=1` (start with the API) are read the same
 way.
 
+**The hub's secret for joe.** `JOE_WORKSHOP_TOKEN` is the token the hub's table
+holds for member `joe`. joe sends it as `Authorization: Bearer` with each post
+to the hub, and only to the hub it names. It is a secret: joe never logs it, and
+shows it in no route's answer, state, error or page (`GET /api/workshop` says
+only whether one is set). A value that cannot be a header (a space, a line break,
+a character beyond ASCII) stops joe starting, and the message does not repeat it.
+Put it in the environment of the process, not on a command line another account
+can read. While the workshop listener has the microphone, it yields it to a
+voice conversation, the backend's own recording or a watch.
+
 Two more settings widen what joe answers to
 ([Requests from a browser](#requests-from-a-browser)):
 
@@ -127,7 +137,7 @@ joe: !!! WARNING: answering 192.168.1.20, which is not this machine's loopback. 
 | **vox's voice loop**, against a running joe: `vox doctor`, `vox self-report` (live) | `GET /api/health`, `GET /api/voice/devices`, `POST /api/voice/listen` | `JOE_ALLOW_MICROPHONE=1` |
 | `vox loop`, `vox self-report FILE` | `POST /api/voice/transcribe?filename=`, on a file it writes where joe resolves names (`--echo-dir`, joe's `Data/Voice/` or `Data/Audio/`) | `JOE_ALLOW_LIBRARY=1` |
 | **A family's hub**: one that fires cues at joe's API alone | `POST /family/cue`, and `GET /family/state`, `/family/events` and `/family/identity` | `JOE_ALLOW_FAMILY=1`. A cue's take is written into `Data/Audio/` and run through the pipeline, and nothing of the library is handed out |
-| **apothecary, the family's hub, as joe listens to its workshop** | joe asks the hub: `GET /surfaces/jobs`, `GET /surfaces/events?names=jobs`, and posts `POST /surfaces/contributed`. The hub asks joe nothing but `GET /api/workshop`, if it wants to | `JOE_ALLOW_WORKSHOP=1`, and `JOE_ALLOW_MICROPHONE=1` for the sound: the workshop listener does not turn the microphone on, and says in its state that it listens to nothing while it is off. The hub's member table must list `joe` |
+| **apothecary, the family's hub, as joe listens to its workshop** | joe asks the hub: `GET /surfaces/jobs`, `GET /surfaces/events?names=jobs`, and posts `POST /surfaces/contributed`. The hub asks joe nothing but `GET /api/workshop`, if it wants to | `JOE_ALLOW_WORKSHOP=1`, `JOE_WORKSHOP_TOKEN` if the hub asks for one, and `JOE_ALLOW_MICROPHONE=1` for the sound: the workshop listener does not turn the microphone on, and says in its state that it listens to nothing while it is off. The hub's member table must list `joe` |
 | ...and the performing family's demo, which starts joe with `joe serve` and checks it with `joe check` | joe's page through Vite as well: the library, the pipeline and its results | `joe serve`, which turns every one on, as `joe dev` does, and tells the API to take requests from the page on the port it was given; `--allow` names fewer |
 | **joe's own page** (`joe dev`) | **Library**, **Process**, **Results → Fetch Latest**, playing a recording: `library`. **joe's mic** capture: `microphone` (and `library` to play it back). The voice panel and the transcript pane: `transcripts`. Answering by key or button, holding the talk key, striking a word: `microphone` | `uv run joe dev`, which turns every one on; `--allow` names fewer. With one off, its button is greyed, its tooltip naming the setting; the Library, the transcript pane and Results say it is off and link this page; the first-run hint keeps the steps that work |
 

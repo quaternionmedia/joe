@@ -14,6 +14,8 @@ import numpy as np
 from Modules import Heard, Workshop
 
 STREAM = (Path(__file__).parent / "workshop_stream.txt").read_text(encoding="utf-8")
+# The same job on a hub that says its stages: in `detail` first, then as the job's own `stage`.
+STAGES = (Path(__file__).parent / "workshop_stream_stages.txt").read_text(encoding="utf-8")
 JOB = "20261116T120300000-ttyUSB0"
 HUB = "http://127.0.0.1:6283"
 WINDOW = 2.0
@@ -61,13 +63,14 @@ class FakeHub:
             if status == 201:
                 return httpx.Response(201, json={**observation, "format": "apothecary.contributed/1",
                                                  "recorded_at": "2026-11-16T12:04:00+00:00"})
-            detail = {403: "joe is not a member of this hub's family",
+            detail = {401: "this member's token is wanted",
+                      403: "joe is not a member of this hub's family",
                       404: "no surface 'jobs'", 422: "frame is not one of the four"}.get(status, "no")
             return httpx.Response(status, json={"detail": detail})
         return httpx.Response(500, text="unexpected")
 
-    def hub(self) -> Workshop.Hub:
-        return Workshop.Hub(HUB, transport=httpx.MockTransport(self))
+    def hub(self, token=None) -> Workshop.Hub:
+        return Workshop.Hub(HUB, transport=httpx.MockTransport(self), token=token)
 
     def posts_made(self) -> list[tuple[str, str]]:
         return [r for r in self.requests if r[0] == "POST"]
@@ -107,13 +110,13 @@ class Sound:
         return tone(db, seconds)
 
 
-def listener(hub: FakeHub, levels=(-40.0,), settings=SETTINGS):
+def listener(hub: FakeHub, levels=(-40.0,), settings=SETTINGS, yield_to=None):
     from Modules import Listener  # the listener's own tests alone need it
 
     clock = Clock()
     source = Sound(clock, levels)
-    return Listener.Listener(settings, hub=hub.hub(), source=source, clock=clock,
-                             backoff=(0.01, 0.04)), source
+    return Listener.Listener(settings, hub=hub.hub(token=settings.token), source=source, clock=clock,
+                             backoff=(0.01, 0.04), yield_to=yield_to), source
 
 
 def running(listening, *ids: str) -> None:

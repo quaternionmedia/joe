@@ -43,6 +43,7 @@ SOURCE_SETTING = "JOE_WORKSHOP_SOURCE"
 FILE_SETTING = "JOE_WORKSHOP_FILE"
 WINDOW_SETTING = "JOE_WORKSHOP_WINDOW"
 START_SETTING = "JOE_WORKSHOP_START"
+TOKEN_SETTING = "JOE_WORKSHOP_TOKEN"
 DEFAULT_HUB = "http://127.0.0.1:6283"
 SOURCES = ("microphone", "file")
 DEFAULT_SOURCE = "microphone"
@@ -112,6 +113,12 @@ class Settings:
     source: str
     file: Path | None
     window: float
+    # The member's secret from the hub's table. Never in a repr, a log or a state.
+    token: str | None = field(default=None, repr=False, compare=False)
+
+
+def _header_value(text: str) -> bool:
+    return text.isascii() and text.isprintable() and " " not in text
 
 
 def settings_problems(environ: Mapping[str, str] | None = None) -> list[str]:
@@ -146,6 +153,11 @@ def settings_problems(environ: Mapping[str, str] | None = None) -> list[str]:
         if not low <= window <= high:
             found.append(f"{WINDOW_SETTING}={raw!r} is not a number of seconds from {low:g} to "
                          f"{high:g}")
+    token = env.get(TOKEN_SETTING)
+    if token is not None and token.strip() and not _header_value(token.strip()):
+        # The value is not repeated: it is a secret.
+        found.append(f"{TOKEN_SETTING} is not a value joe can send in a header: no spaces, line "
+                     f"breaks or characters beyond ASCII")
     start = env.get(START_SETTING)
     if start is not None and start.strip().lower() not in _ON + _OFF:
         found.append(f"{START_SETTING}={start!r} is neither 1 nor 0")
@@ -165,6 +177,7 @@ def settings(environ: Mapping[str, str] | None = None) -> Settings:
         source=(env.get(SOURCE_SETTING) or DEFAULT_SOURCE).strip().lower(),
         file=Path(named) if named else None,
         window=float(raw) if raw is not None and raw.strip() else DEFAULT_WINDOW,
+        token=(env.get(TOKEN_SETTING) or "").strip() or None,
     )
 
 
@@ -246,9 +259,9 @@ def lines(text: str) -> Iterator[str]:
 
 @dataclass(frozen=True)
 class Transition:
-    """A job that began running, or ended, as the fold saw it."""
+    """A job that began running, ended, or changed stage while it ran, as the fold saw it."""
 
-    kind: str  # "began" or "ended"
+    kind: str  # "began", "ended" or "stage"
     job: dict
 
 
@@ -261,6 +274,10 @@ def _job(body) -> dict | None:
         return None
     machine = body.get("machine") if isinstance(body.get("machine"), dict) else {}
     progress = body.get("progress")
+    # A job's stage is its own or in its detail, as the hub says it; a hub that
+    # says none leaves it unknown.
+    detail = body.get("detail") if isinstance(body.get("detail"), dict) else {}
+    stage = body.get("stage") if isinstance(body.get("stage"), str) else detail.get("stage")
     return {
         "id": body["id"],
         "kind": body.get("kind"),
@@ -269,6 +286,7 @@ def _job(body) -> dict | None:
         "started_at": body.get("started_at"),
         "finished_at": body.get("finished_at"),
         "outcome": body["outcome"],
+        "stage": stage if isinstance(stage, str) else None,
         "progress": progress if isinstance(progress, (int, float)) and not isinstance(progress, bool)
         else None,
     }
@@ -314,6 +332,8 @@ class Changes:
             return [Transition("began", job)]
         if was and not now:
             return [Transition("ended", job)]
+        if now and was and job["stage"] != before["stage"]:
+            return [Transition("stage", job)]
         return []
 
     def _trim(self) -> None:
@@ -442,9 +462,11 @@ class Hub:
     httpx's own does, so a test needs no hub."""
 
     def __init__(self, base: str, *, transport: httpx.BaseTransport | None = None,
-                 member: str = "joe"):
+                 member: str = "joe", token: str | None = None):
         self.base = base.rstrip("/")
         self.member = member
+        # The member's secret, sent with a post alone. Kept out of every message.
+        self._token = token or None
         # No redirect is followed: the hub is where it was named, and nowhere else.
         self._client = httpx.Client(
             base_url=self.base, transport=transport, follow_redirects=False,
@@ -498,8 +520,10 @@ class Hub:
         if len(payload.encode("utf-8")) > BODY_LIMIT:
             raise ValueError(f"an observation of more than {BODY_LIMIT} bytes is one the hub refuses")
         try:
-            answer = self._client.post(path, content=payload,
-                                       headers={"Content-Type": "application/json"})
+            headers = {"Content-Type": "application/json"}
+            if self._token:
+                headers["Authorization"] = f"Bearer {self._token}"
+            answer = self._client.post(path, content=payload, headers=headers)
         except httpx.HTTPError as error:
             raise HubError(f"{self.base} did not answer: {error}") from error
         body = None

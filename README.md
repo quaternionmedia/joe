@@ -15,7 +15,7 @@
 > | The transcripts of what was said | `JOE_ALLOW_TRANSCRIPTS=1` | `--allow transcripts` |
 > | The audio library and pipeline | `JOE_ALLOW_LIBRARY=1` | `--allow library` |
 > | A hub's cues, as a member of a family | `JOE_ALLOW_FAMILY=1` | `--allow family` |
-> | Listening to the workshop while a hub's job runs, and telling the hub what was heard | `JOE_ALLOW_WORKSHOP=1` | `--allow workshop` |
+> | Listening to the workshop while a hub's job runs, and telling the hub what was heard (`JOE_WORKSHOP_TOKEN` is the hub's secret for joe, when it asks for one) | `JOE_ALLOW_WORKSHOP=1` | `--allow workshop` |
 >
 > `joe dev`, for working on joe on this machine, turns every one on unless
 > `--allow` names fewer. [docs/security.md](docs/security.md) is the threat

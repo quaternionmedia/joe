@@ -22,10 +22,20 @@ Two threads, neither of them the pipeline's nor a conversation's:
 
 **What an observation says** is what was heard, in units, never what it
 means. **What joe does when the hub refuses** is in `state()` for a person to
-read, not retried: a `403` (the hub's table does not list joe) or `404` (it has
-no such surface) stops posting; a `422` is that observation's alone, and three
+read, not retried: a `401` (the hub wants this member's token, `JOE_WORKSHOP_TOKEN`,
+which joe sends as a bearer header and never shows) or `403` (the hub's table
+does not list joe) or `404` (it has no such surface) stops posting; a `422` is that observation's alone, and three
 in a row stop posting; a hub not reached loses that observation and the next
 window tries again. Posting stops until the listener is started again.
+
+**A job's stage** (`heating`, `printing`, ...), when the hub says it on the stream,
+is in the state and in each observation, and a job's baseline begins again with
+each stage. A hub that says none is read as before: the jobs are read again on
+every connection, as the hub does not replay what was said while joe was away.
+
+**The microphone has one holder.** While a voice conversation, a backend
+recording or a watch has it (`yield_to`, which `api.py` answers), the listener
+takes no window and says so in its state, and asks again a second later.
 
 **The microphone is a capability of its own** (`Modules/Access.py`). While it
 is off the listener follows the hub and says in its state, in the capability's
@@ -41,7 +51,7 @@ from datetime import datetime
 import httpx
 
 from Modules import Heard
-from Modules.Workshop import (Answer, Changes, Hub, HubError, Parser, Settings, StreamError,
+from Modules.Workshop import (TOKEN_SETTING, Answer, Changes, Hub, HubError, Parser, Settings, StreamError,
                               SURFACE, Transition)
 
 MEMBER = "joe"
@@ -49,6 +59,8 @@ MEMBER = "joe"
 BACKOFF = (1.0, 30.0)
 # How long the listener waits for a job when none runs.
 IDLE = 0.5
+# How long the listener waits before it asks again whether the microphone is free.
+YIELD = 1.0
 # `422`s in a row after which posting stops.
 UNTAKEN = 3
 
@@ -63,12 +75,15 @@ class Listener:
     drives `step` and `follow_once` itself."""
 
     def __init__(self, settings: Settings, *, hub: Hub | None = None, source=None,
-                 clock: Callable[[], datetime] = _now, backoff: tuple[float, float] = BACKOFF):
+                 clock: Callable[[], datetime] = _now, backoff: tuple[float, float] = BACKOFF,
+                 yield_to: Callable[[], str | None] | None = None):
         self.settings = settings
         self.hub = hub
         self.source = source
         self._clock = clock
         self._backoff = backoff
+        # Says why the microphone is another's just now, or None when it is free.
+        self._yield_to = yield_to
         self._lock = threading.RLock()
         self._stop = threading.Event()
         self._changed = threading.Event()
@@ -84,7 +99,7 @@ class Listener:
         self._own = {"hub": True, "source": True}
         # What `state` says.
         self._following = {"connected": False, "error": None, "reconnects": 0}
-        self._listening = {"on": False, "why": "not started"}
+        self._listening = {"on": False, "why": "not started", "yielded": False}
         self._posting = {"on": True, "why": None}
         self._counts = {"windows": 0, "posted": 0, "accepted": 0, "refused": 0, "failed": 0}
         self._untaken = 0
@@ -100,14 +115,15 @@ class Listener:
                 return
             self._own = {"hub": self.hub is None, "source": self.source is None}
             if self.hub is None:
-                self.hub = Hub(self.settings.hub)
+                self.hub = Hub(self.settings.hub, token=self.settings.token)
             if self.source is None:
                 self.source = (Heard.File(self.settings.file) if self.settings.source == "file"
                                else Heard.Microphone())
             self._stop.clear()
             self._posting = {"on": True, "why": None}
             self._untaken = 0
-            self._listening = {"on": False, "why": "loading the analysis, then waiting for a job"}
+            self._listening = {"on": False, "why": "loading the analysis, then waiting for a job",
+                               "yielded": False}
             self.ready.clear()
             self._threads = [
                 threading.Thread(target=self._follow, name="joe-workshop-follow", daemon=True),
@@ -135,7 +151,7 @@ class Listener:
             self._threads = []
             self.started = False
             self._following["connected"] = False
-            self._listening = {"on": False, "why": "stopped"}
+            self._listening = {"on": False, "why": "stopped", "yielded": False}
             hub = self.hub
             if self._own["hub"]:
                 self.hub = None
@@ -158,8 +174,9 @@ class Listener:
                 job = transition.job
                 if transition.kind == "began":
                     self._courses.setdefault(job["id"], Heard.Course(job["id"]))
-                else:
+                elif transition.kind == "ended":
                     self._ended.append(job)
+                # A "stage" is in the fold's job already, and read at the next window.
         if made:
             self._changed.set()
 
@@ -222,13 +239,14 @@ class Listener:
 
     # --- listening --------------------------------------------------------------------------
 
-    def _listening_is(self, on: bool, why: str | None = None) -> None:
+    def _listening_is(self, on: bool, why: str | None = None, yielded: bool = False) -> None:
         with self._lock:
-            self._listening = {"on": on, "why": why}
+            self._listening = {"on": on, "why": why, "yielded": yielded}
 
     def step(self) -> str:
         """One turn of listening. `idle`: no job runs, so nothing was taken.
-        `off`: the source cannot be heard, and `state` says why. `heard`: one
+        `off`: the source cannot be heard, and `state` says why. `yield`: the microphone
+        is a conversation's just now, and `state` says so. `heard`: one
         window was taken, measured and posted for each job that ran through it."""
         self._flush_summaries()
         with self._lock:
@@ -236,6 +254,11 @@ class Listener:
         if not began:
             self._listening_is(False, "no job is running on the hub")
             return "idle"
+        if self._yield_to is not None and self.source.name == "microphone":
+            held = self._yield_to()
+            if held:
+                self._listening_is(False, f"yielding the microphone: {held}", yielded=True)
+                return "yield"
         start = self._clock()
         try:
             samples = self.source.read(self.settings.window, self._stop)
@@ -261,14 +284,16 @@ class Listener:
     def _heard_in(self, job: dict, start: datetime, end: datetime, measures: dict) -> None:
         with self._lock:
             course = self._courses.setdefault(job["id"], Heard.Course(job["id"]))
-            change = course.add(measures, end)
+            stage = (self.fold.jobs.get(job["id"]) or job).get("stage")
+            change = course.add(measures, end, stage)
             number = len(course.windows)
             self._counts["windows"] += 1
             body = Heard.window_body(job, self.source.name, start, end, number, measures, course,
-                                     change)
+                                     change, stage)
             self._heard = {"job": job["id"], "machine": body["machine"], "window": number,
                            "at": end.isoformat(timespec="seconds"), "heard": measures,
-                           "baseline": course.baseline, "change_db": change, "said": body["said"]}
+                           "baseline": course.baseline, "change_db": change, "said": body["said"],
+                           "stage": stage}
         self._post(body, end)
 
     def _flush_summaries(self) -> None:
@@ -294,6 +319,8 @@ class Listener:
                 self._changed.clear()
             elif result == "off":
                 self._stop.wait(self.settings.window)
+            elif result == "yield":
+                self._stop.wait(YIELD)
 
     # --- telling the hub --------------------------------------------------------------------
 
@@ -334,7 +361,7 @@ class Listener:
                 self._last["accepted"] = True
                 return
             self._last["accepted"] = False
-            if answer.status in (403, 404, 422):
+            if answer.status in (401, 403, 404, 422):
                 self._counts["refused"] += 1
                 self._refused(answer)
             else:
@@ -342,7 +369,12 @@ class Listener:
 
     def _refused(self, answer: Answer) -> None:
         said = f"the hub answered {answer.status}" + (f": {answer.detail}" if answer.detail else "")
-        if answer.status == 403:
+        if answer.status == 401:
+            asked = ("the token joe sent was not taken" if self.settings.token
+                     else f"{TOKEN_SETTING} is not set")
+            self._posting = {"on": False, "why": f"{said} -- the hub wants this member's token, and "
+                                                 f"{asked}"}
+        elif answer.status == 403:
             self._posting = {"on": False, "why": f"{said} -- its table of members does not list "
                                                  f"{MEMBER}"}
         elif answer.status == 404:
@@ -368,8 +400,9 @@ class Listener:
                               "ignored": self.fold.ignored},
                 "listening": dict(self._listening),
                 "posting": {**self._posting, "counts": dict(self._counts)},
+                "token": {"set": bool(self.settings.token)},
                 "jobs": [{key: job[key] for key in ("id", "kind", "machine", "site", "started_at",
-                                                    "progress")}
+                                                    "stage", "progress")}
                          for job in self.fold.running()],
                 "heard": self._heard,
                 "last_observation": self._last,

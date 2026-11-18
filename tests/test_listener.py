@@ -17,7 +17,7 @@ from fastapi.testclient import TestClient
 
 import api
 from Modules import Access, Family, Heard, Listener, Workshop
-from tests.workshop_fixtures import (HUB, JOB, SETTINGS, STREAM, WINDOW, Endless, FakeHub, Clock,
+from tests.workshop_fixtures import (HUB, JOB, SETTINGS, STAGES, STREAM, WINDOW, Endless, FakeHub, Clock,
                                      _listener_that_hears_nothing, ended, job, listener, running, tone)
 
 
@@ -35,6 +35,9 @@ def test_a_workshop_setting_joe_cannot_read_stops_it_starting(monkeypatch, tmp_p
     assert any("JOE_WORKSHOP_SOURCE='radio'" in p for p in found)
     assert any("JOE_WORKSHOP_WINDOW='0'" in p for p in found)
     assert any("JOE_WORKSHOP_START='maybe'" in p for p in found)
+    secret = Access.problems({"JOE_WORKSHOP_TOKEN": "a secret\nwith a break"})
+    assert len(secret) == 1 and "JOE_WORKSHOP_TOKEN" in secret[0] and "secret" not in secret[0]
+    assert Access.problems({"JOE_WORKSHOP_TOKEN": "s3cret-Token_1.x"}) == []
     assert any("not a host name" in p for p in found)
     assert any("needs JOE_WORKSHOP_FILE" in p for p in Access.problems({"JOE_WORKSHOP_SOURCE": "file"}))
     assert any("is not a file" in p for p in Access.problems(
@@ -136,7 +139,7 @@ def test_nothing_is_heard_while_no_job_runs():
     assert source.reads == 0
     assert hub.posts_made() == []
     state = heard.state()
-    assert state["listening"] == {"on": False, "why": "no job is running on the hub"}
+    assert state["listening"] == {"on": False, "why": "no job is running on the hub", "yielded": False}
     assert state["heard"] is None and state["posting"]["counts"]["windows"] == 0
 
 
@@ -167,7 +170,7 @@ def test_a_microphone_that_is_off_is_said_and_never_listened_through(monkeypatch
     assert heard.step() == "off"
 
     state = heard.state()
-    assert state["listening"] == {"on": False, "why": Access.refusal("microphone")}
+    assert state["listening"] == {"on": False, "why": Access.refusal("microphone"), "yielded": False}
     assert "JOE_ALLOW_MICROPHONE=1" in state["listening"]["why"]
     assert hub.posts_made() == [] and state["heard"] is None
 
@@ -182,7 +185,7 @@ def test_a_microphone_that_is_off_is_said_and_never_listened_through(monkeypatch
     monkeypatch.setattr(Voice, "_capture", capture)
     assert heard.step() == "heard"
     assert taken == [(WINDOW, None, Heard.RATE)]
-    assert heard.state()["listening"] == {"on": True, "why": None}
+    assert heard.state()["listening"] == {"on": True, "why": None, "yielded": False}
 
     # A microphone that fails to open is a reason, in the same words as the voice routes use.
     def broken(*args, **kwargs):
@@ -253,7 +256,7 @@ def test_the_observation_is_exactly_this():
     body = post["body"]
     assert set(post) == {"by", "at", "surface", "frame", "key", "body"}
     assert post["at"] == "2026-11-16T12:03:08+00:00"
-    assert set(body) == {"format", "kind", "job", "machine", "source", "window", "heard", "baseline",
+    assert set(body) == {"format", "kind", "job", "machine", "stage", "source", "window", "heard", "baseline",
                          "change_db", "units", "said"}
     assert body["format"] == "joe.heard/1" and body["kind"] == "window"
     assert body["machine"] == {"kind": "printer", "port": "/dev/ttyUSB0", "path": "garage/printer_1"}
@@ -280,7 +283,7 @@ def test_the_hub_refuses_a_body_over_its_limit_and_joe_does_not_send_it():
     assert hub.requests == []
 
 
-@pytest.mark.parametrize("status, stops_after", [(403, 1), (404, 1), (422, 3)])
+@pytest.mark.parametrize("status, stops_after", [(401, 1), (403, 1), (404, 1), (422, 3)])
 def test_a_hub_that_refuses_is_asked_no_more_and_the_state_says_why(status, stops_after):
     hub = FakeHub(posts=(status,))
     heard, _ = listener(hub)
@@ -405,7 +408,7 @@ def test_the_listener_stops_cleanly():
     assert not any(t.is_alive() for t in threads)
     state = heard.state()
     assert state["started"] is False and state["following"]["connected"] is False
-    assert state["listening"] == {"on": False, "why": "stopped"}
+    assert state["listening"] == {"on": False, "why": "stopped", "yielded": False}
     heard.stop()  # a second stop is nothing
 
 
@@ -423,7 +426,7 @@ def test_the_state_route_serves_the_listener(monkeypatch):
     assert body["heard"]["window"] == 1 and body["heard"]["heard"]["rms_db"] == pytest.approx(-40, abs=0.1)
     assert body["last_observation"]["accepted"] is True and body["last_observation"]["status"] == 201
     assert body["posting"]["counts"]["accepted"] == 1
-    assert body["listening"] == {"on": True, "why": None}
+    assert body["listening"] == {"on": True, "why": None, "yielded": False}
     json.dumps(body)
 
 
@@ -465,3 +468,144 @@ def test_the_listener_starts_with_the_api_when_it_is_told_to(monkeypatch):
     with TestClient(api.app):
         assert api._workshop.started is True
     assert api._workshop.started is False  # and it stops with the API
+
+
+# ─── The token, the stages, and the microphone's other holders ────────────────
+
+TOKEN = "t0ken-s3cret-value"
+
+
+def test_a_token_is_sent_when_set_and_never_shown(monkeypatch, capsys):
+    settings = Workshop.Settings(hub=HUB, source="microphone", file=None, window=WINDOW, token=TOKEN)
+    hub = FakeHub()
+    heard, _ = listener(hub, settings=settings)
+    running(heard, JOB)
+    heard.hub.read("jobs")
+    heard.step()
+
+    posts = [h for (m, p), h in zip(hub.requests, hub.headers) if m == "POST"]
+    gets = [h for (m, p), h in zip(hub.requests, hub.headers) if m == "GET"]
+    assert posts and all(h["authorization"] == f"Bearer {TOKEN}" for h in posts)
+    assert gets and not any("authorization" in h for h in gets)
+    # Nowhere joe says anything: the state, the page's route, a repr, what it prints.
+    monkeypatch.setattr(api, "_workshop", heard)
+    shown = json.dumps(heard.state()) + TestClient(api.app).get("/api/workshop").text
+    shown += repr(settings) + repr(heard.settings) + capsys.readouterr().out + capsys.readouterr().err
+    assert TOKEN not in shown
+    assert heard.state()["token"] == {"set": True}
+    assert Workshop.settings({"JOE_WORKSHOP_TOKEN": f" {TOKEN} "}).token == TOKEN
+
+    # Without one, none is sent.
+    bare = FakeHub()
+    unset, _ = listener(bare)
+    running(unset, JOB)
+    unset.step()
+    assert not any("authorization" in h for h in bare.headers)
+    assert unset.state()["token"] == {"set": False}
+
+
+@pytest.mark.parametrize("token, said", [
+    (None, "JOE_WORKSHOP_TOKEN is not set"), (TOKEN, "the token joe sent was not taken")])
+def test_a_401_says_which_it_is_and_never_the_token(token, said):
+    hub = FakeHub(posts=(401,))
+    heard, _ = listener(hub, settings=Workshop.Settings(
+        hub=HUB, source="microphone", file=None, window=WINDOW, token=token))
+    running(heard, JOB)
+    for _ in range(3):
+        heard.step()
+
+    state = heard.state()
+    assert len(hub.posted) == 1 and state["posting"]["on"] is False
+    assert "the hub answered 401" in state["posting"]["why"] and said in state["posting"]["why"]
+    assert TOKEN not in json.dumps(state)
+
+
+def test_a_stage_change_on_the_stream_is_folded_and_a_hub_without_stages_is_still_read():
+    fold, parser = Workshop.Changes(), Workshop.Parser()
+    seen = []
+    for line in Workshop.lines(STAGES):
+        message = parser.feed(line)
+        if message:
+            seen.append((message.id, [(t.kind, t.job["stage"]) for t in fold.apply(message)]))
+
+    # Said in the job's detail at first, then as its own `stage`; progress between says nothing new.
+    assert seen == [(None, []), ("10", [("began", "starting")]), ("11", [("stage", "heating")]),
+                    ("12", [("stage", "printing")]), ("13", []), ("14", []), ("15", [("ended", "done")])]
+
+    # A hub with no stages: none is made up, and no change of one is said.
+    plain, p = Workshop.Changes(), Workshop.Parser()
+    kinds = []
+    for line in Workshop.lines(STREAM):
+        message = p.feed(line)
+        if message:
+            kinds += [(t.kind, t.job["stage"]) for t in plain.apply(message)]
+    assert kinds == [("began", None), ("ended", None)]
+
+
+def test_a_baseline_starts_again_with_each_stage_the_stream_says():
+    hub = FakeHub()
+    heard, _ = listener(hub, levels=[-40, -40, -40, -31, -31, -31, -25])
+    running(heard, JOB)
+    parser = Workshop.Parser()
+    stages = [m for m in (parser.feed(line) for line in Workshop.lines(STAGES)) if m and m.event == "change"]
+    by_stage = {m.id: m for m in stages}
+    heard._transitions(heard.fold.apply(by_stage["11"]))  # heating
+    for _ in range(3):
+        heard.step()
+    heard._transitions(heard.fold.apply(by_stage["12"]))  # printing
+    assert [j["stage"] for j in heard.state()["jobs"]] == ["printing"]
+    said = []
+    for _ in range(4):
+        heard.step()
+        said.append(heard.state()["heard"]["said"])
+
+    # The first printing windows build a baseline of their own, at -31, though the
+    # job's level had been -40: nothing is said of a change a stage makes.
+    assert said[0].startswith("building the job's baseline, window 1 of 3")
+    assert said[2].startswith("building the job's baseline, window 3 of 3")
+    assert said[3].startswith("level rose 6 dB over the job's baseline")
+    assert [p["body"]["stage"] for p in hub.posted] == ["heating"] * 3 + ["printing"] * 4
+    assert hub.posted[5]["body"]["baseline"]["rms_db"] == pytest.approx(-31.0, abs=0.05)
+    assert hub.posted[3]["body"]["baseline"] is None
+    assert heard.state()["heard"]["stage"] == "printing"
+
+
+def test_the_listener_yields_the_microphone_to_a_voice_conversation_and_says_so():
+    hub = FakeHub()
+    held = ["a voice conversation is using it (listening)"]
+    heard, source = listener(hub, yield_to=lambda: held[0] if held else None)
+    source.name = "microphone"
+    running(heard, JOB)
+
+    assert heard.step() == "yield"
+
+    assert source.reads == 0 and hub.posted == []
+    assert heard.state()["listening"] == {
+        "on": False, "why": "yielding the microphone: a voice conversation is using it (listening)",
+        "yielded": True}
+    held.clear()
+    assert heard.step() == "heard"
+    assert source.reads == 1 and heard.state()["listening"]["yielded"] is False
+
+    # A recording played through is nobody's microphone, and is never yielded.
+    other, played = listener(FakeHub(), yield_to=lambda: "held")
+    running(other, JOB)
+    assert other.step() == "heard" and played.reads == 1
+
+
+def test_the_backend_says_when_the_microphone_is_a_conversation_s_a_recording_s_or_a_watch(monkeypatch):
+    from Modules.Conversation import Conversation
+
+    monkeypatch.setattr(api, "conversation", Conversation())
+    assert api._microphone_held() is None
+    for state in ("listening", "hearing", "pausing", "transcribing", "holding"):
+        api.conversation.publish(state)
+        assert state in api._microphone_held()
+    for state in ("heard", "recorded", "idle", "speaking"):
+        api.conversation.publish(state)
+        assert api._microphone_held() is None, state
+    monkeypatch.setattr(type(api._capture), "is_recording", property(lambda self: True))
+    assert "recording" in api._microphone_held()
+    monkeypatch.setattr(type(api._capture), "is_recording", property(lambda self: False))
+    monkeypatch.setattr(api, "watching", object())
+    assert "watch" not in api._microphone_held() and "question" in api._microphone_held()
