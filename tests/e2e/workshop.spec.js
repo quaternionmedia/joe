@@ -13,7 +13,7 @@ const STATE = {
   listening: { on: true, why: null },
   posting: { on: true, why: null, counts: { windows: 4, posted: 4, accepted: 4, refused: 0, failed: 0 } },
   jobs: [{ id: JOB, kind: 'print', machine: { kind: 'printer', port: '/dev/ttyUSB0', path: 'garage/printer_1' },
-           site: 'garage', started_at: '2026-11-16T12:03:00+00:00', progress: 0.4 }],
+           site: 'garage', started_at: '2026-11-16T12:03:00+00:00', stage: 'printing', progress: 0.4 }],
   heard: {
     job: JOB, window: 4, at: '2026-11-16T12:03:40+00:00',
     heard: { rms_db: -31.0, peak_db: -28.0, dominant_hz: 441.4, onsets: 1, band_db: { low: -120.0, mid: -31.0, high: -120.0 } },
@@ -50,11 +50,14 @@ test('the Workshop window says which job joe hears, what it measured, and whethe
 
   await expect(page.getByTestId('workshop-following')).toHaveText('Following http://127.0.0.1:6283.');
   await expect(page.getByTestId('workshop-listening')).toHaveText('Listening to microphone, 10 s at a time.');
-  await expect(page.getByTestId('workshop-jobs')).toHaveText(`print on garage/printer_1, since 12:03:00 (${JOB})`);
+  await expect(page.getByTestId('workshop-jobs')).toHaveText(`print on garage/printer_1 (printing), since 12:03:00 (${JOB})`);
+  await expect(page.getByTestId('workshop-stop-note'))
+    .toHaveText('Stopping takes effect when the window being recorded ends, up to 10 s.');
   await expect(page.getByTestId('workshop-heard-job')).toHaveText(`Job ${JOB}, window 4, 12:03:40`);
   const rows = page.locator('[data-testid="workshop-measures"] tbody tr');
   await expect(rows.nth(0)).toHaveText('level-31.0 dBFS+9.0 dB');
   await expect(rows.nth(2)).toHaveText('dominant frequency441.4 Hz');
+  await expect(rows.nth(3)).toHaveText('onsets1 onset');
   await expect(rows.nth(5)).toHaveText('mid band-31.0 dBFS+9.0 dB');
   await expect(page.getByTestId('workshop-said'))
     .toHaveText("level rose 9 dB over the job's baseline at 12:03:40; the mid band rose 9 dB");
@@ -66,6 +69,12 @@ test('the Workshop window says which job joe hears, what it measured, and whethe
             last_observation: { ...STATE.last_observation, accepted: false, status: 403, detail: 'joe is not a member' } };
   await expect(page.getByTestId('workshop-observation')).toContainText('refused by the hub (403: joe is not a member)');
   await expect(page.getByTestId('workshop-observation')).toContainText('Not posting: the hub answered 403');
+
+  // The microphone being another's is said in the listener's own words.
+  state = { ...STATE, listening: { on: false, yielded: true,
+            why: 'yielding the microphone: a voice conversation is using it (listening)' } };
+  await expect(page.getByTestId('workshop-listening'))
+    .toHaveText('Hearing nothing: yielding the microphone: a voice conversation is using it (listening)');
 
   // The one control starts or stops listening, and nothing else.
   await page.getByTestId('workshop-toggle').click();

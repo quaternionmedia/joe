@@ -16,7 +16,7 @@ import { offNote } from './Capabilities.js';
  */
 const POLL_MS = 2000;
 
-const UNITS = { rms_db: 'dBFS', peak_db: 'dBFS', dominant_hz: 'Hz', onsets: 'onsets' };
+const UNITS = { rms_db: 'dBFS', peak_db: 'dBFS', dominant_hz: 'Hz' };
 const LABELS = { rms_db: 'level', peak_db: 'peak', dominant_hz: 'dominant frequency', onsets: 'onsets' };
 
 const clock = iso => (typeof iso === 'string' && iso.length >= 19 ? iso.slice(11, 19) : '');
@@ -87,7 +87,8 @@ export class WorkshopPanel {
   _off() {
     this.state = null;
     this._button.hidden = true;
-    for (const name of ['workshop-listening', 'workshop-said', 'workshop-observation', 'workshop-heard-job']) {
+    for (const name of ['workshop-listening', 'workshop-said', 'workshop-observation', 'workshop-heard-job',
+                        'workshop-stop-note']) {
       this._say(name, '');
     }
     this._part('workshop-following').replaceChildren(offNote('workshop', this._doc));
@@ -119,7 +120,8 @@ export class WorkshopPanel {
     jobs.replaceChildren(...(state.jobs || []).map(job => {
       const li = this._doc.createElement('li');
       const where = job.machine?.path || job.machine?.port || 'a machine';
-      li.textContent = `${job.kind || 'job'} on ${where}, since ${clock(job.started_at)} (${job.id})`;
+      const stage = job.stage ? ` (${job.stage})` : '';
+      li.textContent = `${job.kind || 'job'} on ${where}${stage}, since ${clock(job.started_at)} (${job.id})`;
       return li;
     }));
     if (state.started && !(state.jobs || []).length) {
@@ -128,6 +130,9 @@ export class WorkshopPanel {
       jobs.append(li);
     }
 
+    // A window being recorded from a microphone cannot be cut short.
+    this._say('workshop-stop-note', state.started && state.source === 'microphone'
+      ? `Stopping takes effect when the window being recorded ends, up to ${state.window_seconds} s.` : '');
     this._measures(state.heard);
     const posting = state.posting || {};
     const last = state.last_observation;
@@ -166,7 +171,8 @@ export class WorkshopPanel {
     for (const key of ['rms_db', 'peak_db', 'dominant_hz', 'onsets']) {
       const value = measures[key];
       const shown = value === null || value === undefined ? 'none'
-        : `${key.endsWith('_db') ? value.toFixed(1) : value} ${UNITS[key]}`;
+        : key === 'onsets' ? `${value} ${value === 1 ? 'onset' : 'onsets'}`
+          : `${key.endsWith('_db') ? value.toFixed(1) : value} ${UNITS[key]}`;
       row(LABELS[key], shown,
           key === 'rms_db' && heard.change_db ? sign(heard.change_db.rms_db) : '');
     }

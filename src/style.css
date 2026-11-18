@@ -856,6 +856,7 @@ button.tb-icon { font-size: 0.9rem; letter-spacing: 0; padding: 2px 8px; line-he
 .workshop-line,
 .workshop-said { margin: 0; opacity: 0.85; }
 .workshop-said { font-weight: 600; opacity: 1; }
+.workshop-note { font-size: 0.78rem; opacity: 0.6; }
 .workshop-jobs { margin: 0; padding-left: 18px; opacity: 0.85; }
 .workshop-measures { border-collapse: collapse; width: 100%; }
 .workshop-measures caption { text-align: left; opacity: 0.6; padding-bottom: 4px; }
