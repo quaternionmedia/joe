@@ -979,6 +979,15 @@ posts none. The summary has `kind: "summary"`, `ended` (the job's outcome and
 time), and `heard` (the windows heard, the level's minimum, maximum and mean,
 the baseline, and the window furthest from it).
 
+**What apothecary does, as tried.** Against apothecary's own simulated server
+(`tests/test_workshop_hub.py`) the `jobs` stream says a job begins and ends, with
+the job as the change's body -- `outcome`, `progress`, `started_at`, `machine`,
+`detail.stage` -- and the same job is in `GET /surfaces/jobs`. The hub does not
+replay from `Last-Event-ID`: a change said while joe was not connected is not
+sent again, so joe reads `/surfaces/jobs` afresh each time it connects, and that
+is what keeps its jobs right. The analysis is loaded when the listener starts
+(`listening.why` says so until it is), because its first measure takes seconds.
+
 **What the hub answers.** `201`: kept. `403`: the hub's table of members does not
 list `joe`; `404`: it has no `jobs` surface; both stop posting, and the state
 says so. `422`: the hub did not take that body; three in a row stop posting. A

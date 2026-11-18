@@ -130,6 +130,16 @@ job runs:
 uv run python main.py
 ```
 
+`tests/test_workshop_hub.py` starts apothecary's simulated server, a hub that
+is not a stand-in, from a checkout of it. It runs only when
+`JOE_APOTHECARY_CHECKOUT` names one (a folder with a `.venv`), and is skipped,
+with that reason, when it does not: a skip is not a pass.
+
+```powershell
+$env:JOE_APOTHECARY_CHECKOUT = "C:\src\apothecary"
+uv run pytest tests/test_workshop_hub.py -rs
+```
+
 What no automated check reaches -- a real microphone, a real voice, the tones
 -- is in [`docs/manual-test-plan.md`](manual-test-plan.md).
 

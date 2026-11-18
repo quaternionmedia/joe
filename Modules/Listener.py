@@ -72,6 +72,8 @@ class Listener:
         self._lock = threading.RLock()
         self._stop = threading.Event()
         self._changed = threading.Event()
+        # Set once the analysis is loaded and the listener can hear a window at once.
+        self.ready = threading.Event()
         self._threads: list[threading.Thread] = []
         self._stream = None
         self._parser = Parser()
@@ -105,7 +107,8 @@ class Listener:
             self._stop.clear()
             self._posting = {"on": True, "why": None}
             self._untaken = 0
-            self._listening = {"on": False, "why": "waiting for a job on the hub"}
+            self._listening = {"on": False, "why": "loading the analysis, then waiting for a job"}
+            self.ready.clear()
             self._threads = [
                 threading.Thread(target=self._follow, name="joe-workshop-follow", daemon=True),
                 threading.Thread(target=self._listen, name="joe-workshop-listen", daemon=True),
@@ -279,6 +282,11 @@ class Listener:
                 self._post(Heard.summary_body(job, self.source.name, course, at), at)
 
     def _listen(self) -> None:
+        try:
+            Heard.warm()
+        except Exception:  # noqa: BLE001 -- a window that cannot be measured says so itself
+            pass
+        self.ready.set()
         while not self._stop.is_set():
             result = self.step()
             if result == "idle":

@@ -103,6 +103,13 @@ def measure(samples: np.ndarray, rate: int = RATE) -> dict:
     }
 
 
+def warm() -> None:
+    """Measure a window of noise once: librosa and its compiled helpers load on
+    the first measure, which takes seconds, and a window must not wait on them
+    while a job runs."""
+    measure(np.random.default_rng(0).normal(0.0, 0.01, 2 * RATE).astype(np.float32))
+
+
 # --- a job's baseline, and what changed from it ------------------------------------------------
 
 
