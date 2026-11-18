@@ -84,7 +84,7 @@ npx playwright test --grep @workshop
    itself. A hub that says no stages is read as before, and `/surfaces/jobs`
    is still read again on connecting and after a `missed`.
 
-   - test: tests/test_workshop.py::test_a_stage_change_on_the_stream_is_folded_and_a_hub_without_stages_is_still_read
+   - test: tests/test_listener.py::test_a_stage_change_on_the_stream_is_folded_and_a_hub_without_stages_is_still_read
    - test: tests/test_listener.py::test_a_baseline_starts_again_with_each_stage_the_stream_says
 
 ## 3. joe listens
