@@ -20,7 +20,7 @@ from fastapi.testclient import TestClient
 
 import api
 from Modules import Heard, Voice, Workshop
-from tests.workshop_fixtures import HUB, JOB, SETTINGS, FakeHub, job, listener
+from tests.workshop_fixtures import HUB, JOB, SETTINGS, FakeHub, ended, job, listener, running
 
 PRINTER = {"kind": "printer", "port": "/dev/ttyUSB0", "path": "garage/printer_1", "identity": None}
 ROUTER = {"kind": "router", "port": "/dev/ttyUSB1", "path": "garage/router_1", "identity": None}
@@ -115,30 +115,66 @@ def test_the_settings_route_keeps_a_choice_and_says_where_each_came_from(client)
     assert refused.status_code == 422 and "seconds from 2 to 60" in refused.json()["detail"]
 
 
-def test_a_listener_that_runs_listens_on_a_new_choice_at_once(client, monkeypatch):
-    started = []
+def test_a_listener_that_runs_takes_a_change_at_its_next_window_and_keeps_the_job_s_course(
+        client, monkeypatch):
+    # Every window told, so each is a post to count; the listener is the real one, made
+    # as api.py makes it, and its windows are taken here, a step at a time.
+    monkeypatch.setattr(Heard.Course, "tell", lambda self, change, at: True)
+    hub = FakeHub(posts=(201, 401, 201))
+    heard, _ = listener(hub, levels=[-40.0] * 12, settings=Workshop.settings())
+    running(heard, JOB)
+    heard.started = True
+    monkeypatch.setattr(api, "_workshop", heard)
+    for _ in range(4):
+        heard.step()
+    assert heard.state()["posting"]["on"] is False  # the second post was answered 401
+
+    # The machine, listening whenever joe starts, the window and a token: none of them
+    # is a listener of its own, and each is heard from the next window.
+    for change in ({"machine": PRINTER}, {"start": True}, {"window": 4}):
+        assert client.put("/api/workshop/settings", json=change).status_code == 200
+        assert api._workshop is heard
+    assert client.put("/api/workshop/token", json={"token": "joe-s-token"}).status_code == 200
+    assert api._workshop is heard and heard.state()["posting"]["on"] is True
+    heard.step()
+
+    windows = [p["body"]["window"]["number"] for p in hub.posted if p["body"]["kind"] == "window"]
+    assert windows == [1, 2, 5]  # posting stopped at the 401, and began again with the token
+    assert hub.headers[-1]["authorization"] == "Bearer joe-s-token"
+    assert hub.posted[-1]["body"]["window"]["seconds"] == 4.0
+    assert heard.settings.machine == PRINTER and heard.settings.start is True
+
+    # Another microphone begins the stage again: what was heard so far is summarised.
+    client.put("/api/workshop/settings", json={"device": INPUTS[1]})
+    heard.step()
+    assert [p["body"]["kind"] for p in hub.posted[-2:]] == ["stage", "window"]
+    assert hub.posted[-2]["body"]["heard"]["windows"] == 5
+    assert heard.state()["heard"]["baseline"] is None
+
+    # The job's summary is of every window it was heard in.
+    ended(heard)
+    heard.step()
+    assert hub.posted[-1]["body"]["kind"] == "summary"
+    assert hub.posted[-1]["body"]["heard"]["windows"] == 6
+
+    # Another hub is a listener of its own.
+    made = []
 
     class Stand:
-        def __init__(self, settings):
-            self.settings, self.started = settings, False
+        def __init__(self):
+            self.started = False
+            made.append(self)
 
         def start(self):
             self.started = True
-            started.append(self.settings)
 
-        def stop(self):
+        def stop(self, timeout=5.0):
             self.started = False
 
-        def state(self):
-            return {"started": self.started}
-
-    monkeypatch.setattr(api, "_make_listener", lambda: Stand(Workshop.settings()))
-    monkeypatch.setattr(api, "_workshop", Stand(SETTINGS))
-    api._workshop.start()
-
-    client.put("/api/workshop/settings", json={"machine": ROUTER})
-
-    assert started[-1].machine == ROUTER and api._workshop.started is True
+    monkeypatch.setattr(api, "_make_listener", Stand)
+    heard.started = True
+    client.put("/api/workshop/settings", json={"hub": "http://127.0.0.1:6284"})
+    assert api._workshop is made[0] and made[0].started and heard.started is False
 
 
 def test_the_machines_are_those_the_hub_s_jobs_name_each_once():
@@ -210,6 +246,9 @@ def test_changing_a_setting_while_listening_holds_up_none_of_joe_s_other_answers
             time.sleep(1.0)
             self.started = False
 
+        def retune(self, settings):
+            return False
+
         def state(self):
             return {"started": self.started}
 
@@ -249,6 +288,9 @@ def test_starts_and_changes_that_overlap_leave_one_listener_running(monkeypatch)
         def stop(self, timeout=5.0):
             time.sleep(0.05)
             self.started = False
+
+        def retune(self, settings):
+            return False
 
     monkeypatch.setattr(api, "_make_listener", Stand)
     monkeypatch.setattr(api, "_workshop", Stand())

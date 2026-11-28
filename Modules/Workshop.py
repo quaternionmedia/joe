@@ -745,6 +745,16 @@ class Hub:
     def close(self) -> None:
         self._client.close()
 
+    @property
+    def token(self) -> bool:
+        """Whether a token is sent; the token itself is never read back."""
+        return self._token is not None
+
+    @token.setter
+    def token(self, token: str | None) -> None:
+        """The token sent from the next post on."""
+        self._token = token or None
+
     def read(self, surface: str, **words: str) -> dict:
         """`GET /surfaces/{surface}`: `{"surface", "frame", "words", "snapshot"}`."""
         path = f"/surfaces/{surface}"

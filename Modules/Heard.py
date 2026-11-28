@@ -149,6 +149,9 @@ class Course:
         self._stage_furthest: dict | None = None
         self.stages: list[dict] = []
         self.closing: list[dict] = []
+        # What the stage is heard with: another microphone begins it again, for it
+        # does not hear as the last did.
+        self._with = None
         # What was told: the last change said, when, how many, and how many were not.
         self._said: tuple = QUIET
         self._told_at: datetime | None = None
@@ -156,12 +159,14 @@ class Course:
         self.untold = 0
 
     def add(self, measures: dict, at: datetime, stage: str | None = None,
-            began: datetime | None = None) -> dict | None:
+            began: datetime | None = None, heard_with=None) -> dict | None:
         """Take a window heard in `stage`, from `began` to `at`; its change from the
         baseline, or None while the stage's baseline is still being heard (the window
         that completes it included). A stage that is not the last one's ends that one
-        (`closing`) and begins a baseline again."""
-        if stage != self.stage:
+        (`closing`) and begins a baseline again, as a window `heard_with` another
+        source does."""
+        if stage != self.stage or heard_with != self._with:
+            self._with = heard_with
             if self._stage_windows:
                 self.close()
             self.stage, self.in_stage, self._stage_windows, self.baseline = stage, 0, [], None

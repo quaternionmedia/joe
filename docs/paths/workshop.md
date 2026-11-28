@@ -46,18 +46,23 @@ turn on the microphone.
 3. **The window, the hub, and listening whenever joe starts** are kept the same
    way, and `null` takes a choice back. A value that cannot be kept is said and
    nothing is written; a kept file that does not read is a problem, never read
-   as fewer. A listener that runs listens on a new choice at once.
+   as fewer. A listener that runs takes a new choice at its next window and keeps
+   each job's course -- its windows, baseline, stages and what was told -- so a
+   change is never a second first window. Another microphone begins each job's
+   stage and baseline again, as it does not hear as the last did; another hub is
+   a listener of its own.
 
    - test: tests/test_workshop_settings.py::test_what_the_page_keeps_wins_over_the_environment_and_null_takes_it_back
    - test: tests/test_workshop_settings.py::test_a_choice_that_cannot_be_kept_is_said_and_nothing_is_written
    - test: tests/test_workshop_settings.py::test_a_kept_file_that_does_not_read_is_a_problem_and_never_read_as_fewer
    - test: tests/test_workshop_settings.py::test_the_settings_route_keeps_a_choice_and_says_where_each_came_from
-   - test: tests/test_workshop_settings.py::test_a_listener_that_runs_listens_on_a_new_choice_at_once
+   - test: tests/test_workshop_settings.py::test_a_listener_that_runs_takes_a_change_at_its_next_window_and_keeps_the_job_s_course
    - spec: the Workshop window keeps the machine, the microphone and the token as a person chooses them
 
 4. **The hub's token for joe**, pasted from the hub's page where it was shown
    once, is kept readable by this account alone and never answered back: the
-   window says only whether one is kept.
+   window says only whether one is kept. A listener that runs sends it from its
+   next post, and posting that the hub's `401` stopped begins again.
 
    - test: tests/test_workshop_settings.py::test_the_token_is_kept_for_this_account_alone_and_never_answered_back
 

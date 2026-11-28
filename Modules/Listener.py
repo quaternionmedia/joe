@@ -29,7 +29,8 @@ read, not retried: a `401` (the hub wants this member's token, `JOE_WORKSHOP_TOK
 which joe sends as a bearer header and never shows) or `403` (the hub's table
 does not list joe) or `404` (it has no such surface) stops posting; a `422` is that observation's alone, and three
 in a row stop posting; a hub not reached loses that observation and the next
-window tries again. Posting stops until the listener is started again.
+window tries again. Posting stops until the listener is started again, or a token
+is kept on the page (`retune`).
 
 **A job's stage** (`heating`, `printing`, ...), when the hub says it on the stream,
 is in the state and in each observation, and a job's baseline begins again with
@@ -104,7 +105,8 @@ class Listener:
         self._courses: dict[str, Heard.Course] = {}
         self._ended: list[dict] = []
         self.started = False
-        self._own = {"hub": True, "source": True}
+        # What the listener makes itself, and so closes and makes again: what it was not given.
+        self._own = {"hub": hub is None, "source": source is None}
         # What `state` says.
         self._following = {"connected": False, "error": None, "reconnects": 0}
         self._listening = {"on": False, "why": "not started", "yielded": False}
@@ -113,6 +115,8 @@ class Listener:
         self._untaken = 0
         self._heard: dict | None = None
         self._last: dict | None = None
+        # Counts the microphones listened with; another begins each stage again.
+        self._heard_with = 0
 
     # --- starting and stopping --------------------------------------------------------------
 
@@ -170,6 +174,33 @@ class Listener:
                 self.source = None
         if hub is not None:
             hub.close()
+
+    def retune(self, settings: Settings) -> bool:
+        """Listen on `settings` from the next window, each job's course kept -- its
+        windows, baseline, stages and what was told: True. False when they name another
+        hub, another kind of source or another recording, which is a listener of its
+        own, to be stopped and started again.
+
+        Another machine is heard from the next window. Another microphone begins each
+        job's stage, and its baseline, again, for it does not hear as the last did. A
+        token that changed is sent from the next post, and posting that a refusal
+        stopped begins again."""
+        with self._lock:
+            old = self.settings
+            if (settings.hub, settings.source, settings.file) != (old.hub, old.source, old.file):
+                return False
+            self.settings = settings
+            if settings.device != old.device:
+                self._heard_with += 1
+                if self._own["source"] and self.source is not None:
+                    self.source = Heard.Microphone(settings.device)
+            if settings.token != old.token:
+                if self.hub is not None:
+                    self.hub.token = settings.token
+                self._posting = {"on": True, "why": None}
+                self._untaken = 0
+        self._changed.set()
+        return True
 
     # --- following the hub ------------------------------------------------------------------
 
@@ -326,7 +357,7 @@ class Listener:
         with self._lock:
             course = self._courses.setdefault(job["id"], Heard.Course(job["id"]))
             stage = (self.fold.jobs.get(job["id"]) or job).get("stage")
-            change = course.add(measures, end, stage, start)
+            change = course.add(measures, end, stage, start, self._heard_with)
             closed, course.closing = course.closing, []
             told = course.tell(change, end)
             number = len(course.windows)

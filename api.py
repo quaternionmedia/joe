@@ -1317,10 +1317,14 @@ def _settings_now() -> dict:
 
 
 def _again_if_started() -> None:
-    """A listener that runs is started again on the settings as they now stand."""
+    """A listener that runs listens on the settings as they now stand, from its next
+    window and with each job's course kept (`Listener.retune`); one they give another
+    hub or source is stopped, and a listener on them started."""
     global _workshop
     with _workshop_turn:
-        if _workshop.started:
+        if not _workshop.started:
+            return
+        if not _workshop.retune(Workshop.settings()):
             _workshop.stop()
             _workshop = _make_listener()
             _workshop.start()

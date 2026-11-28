@@ -988,8 +988,11 @@ every machine), `device` (one of `GET /api/voice/devices` as `{index, name,
 hostapi}`, or `null` for the default input), `window` (2 to 60 seconds) and
 `start` (listen whenever joe starts). `null` for `hub`, `window` or `start` takes
 the choice back to the environment's or the default. Answers the settings as
-they now stand; a listener that runs listens on them at once. `422` names each
-value that cannot be kept, and nothing is kept then. They are kept in
+they now stand. A listener that runs takes them at its next window and keeps
+each job's course (its windows, baseline, stages and what was told); another
+`device` begins each job's stage and its baseline again, and another `hub` is a
+listener started anew. `422` names each value that cannot be kept, and nothing
+is kept then. They are kept in
 `Data/workshop.json`, which is ignored.
 
 A chosen microphone is found by its name and host API each window, as devices
@@ -1002,7 +1005,8 @@ place.
 `{"token": "..."}` keeps the token the hub showed for joe in `Data/workshop-token`,
 readable by this account alone, and answers the settings: the token is never
 answered back. `422` for a value joe could not send in a header, without
-repeating it. A listener that runs sends the new one at once.
+repeating it. A listener that runs sends the new one from its next post, and
+posting that a refusal stopped begins again.
 
 ### `DELETE /api/workshop/token`
 
@@ -1104,7 +1108,8 @@ it holds none for. Against `apothecary serve --simulated` the published
 list `joe`; `404`: it has no `jobs` surface; all three stop posting, and the state
 says so. `422`: the hub did not take that body; three in a row stop posting. A
 hub that cannot be reached loses that one observation. Nothing is retried, and
-posting is tried again only when the listener is started again.
+posting is tried again only when the listener is started again or a token is
+kept.
 
 ---
 
