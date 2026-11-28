@@ -302,3 +302,73 @@ def test_starts_and_changes_that_overlap_leave_one_listener_running(monkeypatch)
         turn.join()
 
     assert sum(listening.started for listening in made) == 1
+
+
+def test_kept_files_that_cannot_be_read_are_said_on_the_page_and_joe_still_starts(monkeypatch):
+    Workshop.DATA.mkdir(parents=True)
+    # Listening whenever joe starts, then the file no longer UTF-8; and a token "file"
+    # that cannot be read, which a directory is, for any account.
+    Workshop.KEPT.write_bytes(b'{"format": "joe.workshop-settings/1", "settings": {"start": true}}\xff')
+    Workshop.TOKEN_FILE.mkdir()
+
+    with TestClient(api.app) as client:
+        settings = client.get("/api/workshop/settings")
+        machines = client.get("/api/workshop/machines")
+        started = client.post("/api/workshop/start")
+        state = client.get("/api/workshop").json()
+
+    assert settings.status_code == 200
+    problems = " ".join(settings.json()["problems"])
+    assert "workshop.json does not read" in problems and "set aside" in problems
+    assert "workshop-token cannot be read" in problems
+    assert machines.status_code == 200 and "does not read" in machines.json()["error"]
+    assert started.status_code == 422 and "does not read" in started.json()["detail"]
+    assert state["started"] is False
+
+
+def test_a_listener_kept_to_start_with_joe_on_a_setting_it_cannot_read_says_why_and_joe_starts():
+    Workshop.keep({"start": True})
+    Workshop.KEPT.write_text(Workshop.KEPT.read_text().replace(
+        '"start": true', '"start": true, "hub": "http://shop.lan:6283"'))
+
+    with TestClient(api.app) as client:
+        state = client.get("/api/workshop").json()
+
+    assert state["started"] is False
+    assert state["listening"]["why"].startswith("it did not start with joe: the hub ")
+    assert "shop.lan" in state["listening"]["why"]
+
+
+def test_a_kept_value_that_no_longer_holds_is_said_and_every_other_is_still_shown_and_kept(
+        client, monkeypatch):
+    monkeypatch.setenv("JOE_WORKSHOP_HOSTS", "shop.lan")
+    Workshop.keep({"hub": "http://shop.lan:6283", "window": 12})
+    Workshop.keep_token("joe-s-token")
+    monkeypatch.delenv("JOE_WORKSHOP_HOSTS")  # joe started again without it
+
+    shown = client.get("/api/workshop/settings").json()
+
+    assert "shop.lan" in " ".join(shown["problems"])
+    assert shown["window_seconds"] == 12.0 and shown["from"]["window"] == "page"
+    assert shown["token"]["set"] is True
+
+    kept = client.put("/api/workshop/settings", json={"window": 20})
+
+    assert kept.status_code == 200 and kept.json()["window_seconds"] == 20.0
+    assert json.loads(Workshop.KEPT.read_text())["settings"]["hub"] == "http://shop.lan:6283"
+
+
+def test_keeping_a_choice_over_a_kept_file_that_does_not_read_sets_that_file_aside():
+    Workshop.DATA.mkdir(parents=True)
+    Workshop.KEPT.write_text("{not json")
+
+    kept = Workshop.keep({"window": 12})
+
+    assert kept.window == 12.0 and Workshop.kept_problems() == []
+    assert (Workshop.DATA / "workshop.json.unreadable").read_text() == "{not json"
+    # A choice that cannot be kept sets nothing aside and writes nothing.
+    Workshop.KEPT.write_text("{not json either")
+    with pytest.raises(ValueError):
+        Workshop.keep({"window": 600})
+    assert Workshop.KEPT.read_text() == "{not json either"
+    assert (Workshop.DATA / "workshop.json.unreadable").read_text() == "{not json"

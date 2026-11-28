@@ -46,7 +46,10 @@ turn on the microphone.
 3. **The window, the hub, and listening whenever joe starts** are kept the same
    way, and `null` takes a choice back. A value that cannot be kept is said and
    nothing is written; a kept file that does not read is a problem, never read
-   as fewer. A listener that runs takes a new choice at its next window and keeps
+   as fewer, and the next choice kept sets it aside. A kept value that no longer
+   holds -- a hub whose name was taken out of `JOE_WORKSHOP_HOSTS` -- is said,
+   and every other is shown and kept as it was. A listener kept to start with
+   joe on settings it cannot read says why on the page, and joe starts. A listener that runs takes a new choice at its next window and keeps
    each job's course -- its windows, baseline, stages and what was told -- so a
    change is never a second first window. Another microphone begins each job's
    stage and baseline again, as it does not hear as the last did; another hub is
@@ -55,6 +58,10 @@ turn on the microphone.
    - test: tests/test_workshop_settings.py::test_what_the_page_keeps_wins_over_the_environment_and_null_takes_it_back
    - test: tests/test_workshop_settings.py::test_a_choice_that_cannot_be_kept_is_said_and_nothing_is_written
    - test: tests/test_workshop_settings.py::test_a_kept_file_that_does_not_read_is_a_problem_and_never_read_as_fewer
+   - test: tests/test_workshop_settings.py::test_keeping_a_choice_over_a_kept_file_that_does_not_read_sets_that_file_aside
+   - test: tests/test_workshop_settings.py::test_a_kept_value_that_no_longer_holds_is_said_and_every_other_is_still_shown_and_kept
+   - test: tests/test_workshop_settings.py::test_kept_files_that_cannot_be_read_are_said_on_the_page_and_joe_still_starts
+   - test: tests/test_workshop_settings.py::test_a_listener_kept_to_start_with_joe_on_a_setting_it_cannot_read_says_why_and_joe_starts
    - test: tests/test_workshop_settings.py::test_the_settings_route_keeps_a_choice_and_says_where_each_came_from
    - test: tests/test_workshop_settings.py::test_a_listener_that_runs_takes_a_change_at_its_next_window_and_keeps_the_job_s_course
    - spec: the Workshop window keeps the machine, the microphone and the token as a person chooses them

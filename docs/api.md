@@ -954,7 +954,9 @@ hub's answer: `accepted` (`true`, `false`, or `null` for one not sent), the
 
 Begins following the hub and listening while a job runs, on the settings as they
 stand, and answers the state; one already started is left as it is. `422` for a
-setting joe cannot read. `JOE_WORKSHOP_START=1` starts it with the API.
+setting joe cannot read. `JOE_WORKSHOP_START=1`, or **Listen whenever joe
+starts** on the page, starts it with the API; on settings it cannot read then,
+joe starts and the listener does not, and its state's `listening.why` says why.
 
 ### `POST /api/workshop/stop`
 
@@ -980,6 +982,12 @@ What the listener listens with, each with where it came from (`"page"`,
 started (`"environment"`). `hosts` is `JOE_WORKSHOP_HOSTS`, the names beyond
 loopback the hub may be on, which only the environment sets.
 
+`problems` holds a sentence for each setting that cannot be read now: a kept
+value that no longer holds (a hub whose name was taken out of `hosts`), a kept
+file that does not read (not JSON, not UTF-8, not readable by this account), a
+kept token that cannot be read. Such a value is left out of the answer, and its
+setting is the environment's or the default; every other is as kept.
+
 ### `PUT /api/workshop/settings`
 
 Keeps what a person chose, any of `hub` (an origin on loopback or a name
@@ -992,7 +1000,9 @@ they now stand. A listener that runs takes them at its next window and keeps
 each job's course (its windows, baseline, stages and what was told); another
 `device` begins each job's stage and its baseline again, and another `hub` is a
 listener started anew. `422` names each value that cannot be kept, and nothing
-is kept then. They are kept in
+is kept then; a problem with a value kept before is in `problems` and keeps no
+change from being kept. A kept file that does not read is set aside beside
+itself as `workshop.json.unreadable` when the next choice is kept. They are kept in
 `Data/workshop.json`, which is ignored.
 
 A chosen microphone is found by its name and host API each window, as devices

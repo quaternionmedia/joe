@@ -45,6 +45,8 @@ FILE_SETTING = "JOE_WORKSHOP_FILE"
 WINDOW_SETTING = "JOE_WORKSHOP_WINDOW"
 START_SETTING = "JOE_WORKSHOP_START"
 TOKEN_SETTING = "JOE_WORKSHOP_TOKEN"
+WORKSHOP_SETTINGS = (HUB_SETTING, HOSTS_SETTING, SOURCE_SETTING, FILE_SETTING, WINDOW_SETTING,
+                     START_SETTING, TOKEN_SETTING)
 DEFAULT_HUB = "http://127.0.0.1:6283"
 SOURCES = ("microphone", "file")
 DEFAULT_SOURCE = "microphone"
@@ -182,7 +184,30 @@ def settings(environ: Mapping[str, str] | None = None) -> Settings:
     problems = settings_problems(env) + kept_problems(env)
     if problems:
         raise ValueError(problems[0])
-    page = _kept_read()
+    return _chosen(env, _kept_read(), _token_read())
+
+
+def as_they_stand(environ: Mapping[str, str] | None = None) -> tuple[Settings, list[str]]:
+    """The settings as the page shows them, and each problem with them, in sentences:
+    a kept value that cannot be read now, or a kept file that does not read, is left
+    out and its setting is the environment's or the default; the rest are as
+    `settings` has them. For saying what is kept; a listener starts on `settings`."""
+    env = _environ(environ)
+    problems = settings_problems(env) + kept_problems(env)
+    if settings_problems(env):
+        # A joe that started read these; one unreadable since (a recording removed)
+        # leaves the workshop's environment out of what is shown.
+        env = {k: v for k, v in env.items() if k not in WORKSHOP_SETTINGS}
+    page = {name: value for name, value in _kept_read(quiet=True).items()
+            if not _problems_of({name: value}, env)}
+    try:
+        token = _token_read()
+    except ValueError:
+        token = None
+    return _chosen(env, page, token), problems
+
+
+def _chosen(env: Mapping[str, str], page: dict, token: str | None) -> Settings:
     named = (env.get(FILE_SETTING) or "").strip()
     raw = env.get(WINDOW_SETTING)
     came = {}
@@ -204,7 +229,6 @@ def settings(environ: Mapping[str, str] | None = None) -> Settings:
                    (env.get(START_SETTING) or "").strip().lower() in _ON, False)
     machine = chosen("machine", None, None, None)
     device = chosen("device", None, None, None)
-    token = _token_read()
     if token is not None:
         came["token"] = "page"
     elif (env.get(TOKEN_SETTING) or "").strip():
@@ -246,6 +270,8 @@ def starts_with_the_api(environ: Mapping[str, str] | None = None) -> bool:
 DATA = Path(__file__).resolve().parents[1] / "Data"
 KEPT = DATA / "workshop.json"
 TOKEN_FILE = DATA / "workshop-token"
+# Where a kept file that does not read is moved when a person next keeps a choice.
+SET_ASIDE = ".unreadable"
 KEPT_FORMAT = "joe.workshop-settings/1"
 KEPT_NAMES = ("hub", "window", "start", "machine", "device")
 MACHINE_KEYS = ("kind", "port", "path", "identity")
@@ -254,11 +280,16 @@ DEVICE_KEYS = ("index", "name", "hostapi")
 
 def _kept_read(quiet: bool = False) -> dict:
     """What the page kept, or nothing when it kept nothing. A file that does not read
-    is a problem (`kept_problems`), and with `quiet` read as nothing kept."""
+    -- not JSON, not UTF-8, not readable by this account -- is a ValueError, a
+    problem (`kept_problems`), and with `quiet` read as nothing kept."""
     try:
         text = KEPT.read_text(encoding="utf-8")
     except FileNotFoundError:
         return {}
+    except (OSError, UnicodeDecodeError) as error:
+        if quiet:
+            return {}
+        raise ValueError(f"it cannot be read: {getattr(error, 'strerror', None) or error}") from error
     try:
         data = json.loads(text)
         if not isinstance(data, dict) or not isinstance(data.get("settings"), dict):
@@ -271,10 +302,15 @@ def _kept_read(quiet: bool = False) -> dict:
 
 
 def _token_read() -> str | None:
+    """The kept token, or None when none is kept. ValueError for a file that cannot be
+    read, whose message never holds what is in it."""
     try:
         token = TOKEN_FILE.read_text(encoding="ascii").strip()
-    except (FileNotFoundError, UnicodeDecodeError):
+    except FileNotFoundError:
         return None
+    except (OSError, UnicodeDecodeError) as error:
+        raise ValueError(f"{TOKEN_FILE} cannot be read ({type(error).__name__}): forget the "
+                         f"token on the page and keep it again") from None
     return token or None
 
 
@@ -329,11 +365,19 @@ def _problems_of(values: dict, environ: Mapping[str, str]) -> list[str]:
 
 def kept_problems(environ: Mapping[str, str] | None = None) -> list[str]:
     """Each setting the page kept that cannot be read now, in a sentence."""
+    found = []
     try:
         page = _kept_read()
     except ValueError as error:
-        return [f"{KEPT} does not read ({error}): choose the workshop's settings again on the page"]
-    return [f"{problem} (kept in {KEPT})" for problem in _problems_of(page, _environ(environ))]
+        found.append(f"{KEPT} does not read ({error}): choose the workshop's settings again on "
+                     f"the page, and it is set aside as {KEPT.name}{SET_ASIDE}")
+        page = {}
+    found += [f"{problem} (kept in {KEPT})" for problem in _problems_of(page, _environ(environ))]
+    try:
+        _token_read()
+    except ValueError as error:
+        found.append(str(error))
+    return found
 
 
 def keep(changes: dict, environ: Mapping[str, str] | None = None) -> Settings:
@@ -343,13 +387,22 @@ def keep(changes: dict, environ: Mapping[str, str] | None = None) -> Settings:
     if not isinstance(changes, dict):
         raise ValueError("the settings are an object of the settings to change")
     env = _environ(environ)
-    page = _kept_read(quiet=True)
     taken_back = {name for name, value in changes.items()
                   if value is None and name in ("hub", "window", "start")}
     values = {name: value for name, value in changes.items() if name not in taken_back}
     problems = _problems_of(values, env)
     if problems:
         raise ValueError("; ".join(problems))
+    try:
+        page = _kept_read()
+    except ValueError:
+        # Not read as fewer: what it holds is kept beside, and the choice made is the
+        # first of the settings kept again.
+        page = {}
+        try:
+            os.replace(KEPT, KEPT.with_name(KEPT.name + SET_ASIDE))
+        except OSError as error:
+            raise ValueError(f"{KEPT} does not read, and cannot be set aside: {error}") from error
     for name in taken_back:
         page.pop(name, None)
     for name, value in values.items():
@@ -364,7 +417,7 @@ def keep(changes: dict, environ: Mapping[str, str] | None = None) -> Settings:
         page[name] = value
     DATA.mkdir(parents=True, exist_ok=True)
     _write_whole(KEPT, json.dumps({"format": KEPT_FORMAT, "settings": page}, indent=2) + "\n")
-    return settings(env)
+    return as_they_stand(env)[0]
 
 
 def keep_token(token) -> None:
@@ -378,8 +431,13 @@ def keep_token(token) -> None:
 
 
 def forget_token() -> None:
-    """The kept token removed; the environment's, if any, is used again."""
-    TOKEN_FILE.unlink(missing_ok=True)
+    """The kept token removed; the environment's, if any, is used again. ValueError for
+    one that cannot be removed."""
+    try:
+        TOKEN_FILE.unlink(missing_ok=True)
+    except OSError as error:
+        raise ValueError(f"{TOKEN_FILE} cannot be removed ({type(error).__name__}): remove it "
+                         f"where joe runs") from None
 
 
 def _write_whole(path: Path, text: str, mode: int = 0o600) -> None:

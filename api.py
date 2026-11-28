@@ -107,7 +107,12 @@ async def _lifespan(_app):
     stop = threading.Event()
     threading.Thread(target=_sweep_media, args=(stop,), name="joe-media-sweep", daemon=True).start()
     if Access.allowed("workshop") and Workshop.starts_with_the_api():
-        _start_workshop()
+        try:
+            _start_workshop()
+        except ValueError as problem:
+            # joe starts, and its page says why the listener did not, where it is fixed.
+            print(f"joe: the workshop listener did not start: {problem}", file=sys.stderr, flush=True)
+            _workshop.not_started(f"it did not start with joe: {problem}")
     try:
         yield
     finally:
@@ -1304,30 +1309,32 @@ def workshop_stop():
         return _workshop.state()
 
 
-def _settings_now() -> dict:
-    """The settings as the page reads them, and each problem with them, if any."""
-    problems = Workshop.settings_problems() + Workshop.kept_problems()
-    try:
-        chosen = Workshop.settings()
-    except ValueError:
-        chosen = Workshop.Settings(hub=Workshop.DEFAULT_HUB, source=Workshop.DEFAULT_SOURCE,
-                                   file=None, window=Workshop.DEFAULT_WINDOW)
-    return {**Workshop.described(chosen), "problems": problems,
+def _settings_now(note: str | None = None) -> dict:
+    """The settings as the page reads them -- each kept value that can be read, and
+    the token as whether one is kept -- and each problem with them, if any."""
+    chosen, problems = Workshop.as_they_stand()
+    return {**Workshop.described(chosen), "problems": problems + ([note] if note else []),
             "listener": {"started": _workshop.started}}
 
 
-def _again_if_started() -> None:
+def _again_if_started() -> str | None:
     """A listener that runs listens on the settings as they now stand, from its next
     window and with each job's course kept (`Listener.retune`); one they give another
-    hub or source is stopped, and a listener on them started."""
+    hub or source is stopped, and a listener on them started. While they cannot be
+    read, a listener that runs goes on as it was, and this says so."""
     global _workshop
     with _workshop_turn:
         if not _workshop.started:
-            return
-        if not _workshop.retune(Workshop.settings()):
+            return None
+        try:
+            chosen = Workshop.settings()
+        except ValueError:
+            return "The listener goes on with the settings it had until these are fixed."
+        if not _workshop.retune(chosen):
             _workshop.stop()
             _workshop = _make_listener()
             _workshop.start()
+        return None
 
 
 @app.get("/api/workshop/settings", dependencies=WORKSHOP)
@@ -1355,10 +1362,9 @@ async def workshop_keep(request: Request):
 def _keep_settings(changes) -> dict:
     try:
         Workshop.keep(changes)
-        _again_if_started()
     except ValueError as error:
         raise HTTPException(status_code=422, detail=str(error))
-    return _settings_now()
+    return _settings_now(_again_if_started())
 
 
 @app.put("/api/workshop/token", dependencies=WORKSHOP)
@@ -1375,21 +1381,19 @@ async def workshop_token(request: Request):
 def _keep_token(token) -> dict:
     try:
         Workshop.keep_token(token)
-        _again_if_started()
     except ValueError as error:
         raise HTTPException(status_code=422, detail=str(error))
-    return _settings_now()
+    return _settings_now(_again_if_started())
 
 
 @app.delete("/api/workshop/token", dependencies=WORKSHOP)
 def workshop_forget_token():
     """Forget the kept token; the environment's, if any, is sent again."""
-    Workshop.forget_token()
     try:
-        _again_if_started()
+        Workshop.forget_token()
     except ValueError as error:
         raise HTTPException(status_code=422, detail=str(error))
-    return _settings_now()
+    return _settings_now(_again_if_started())
 
 
 @app.get("/api/workshop/machines", dependencies=WORKSHOP)

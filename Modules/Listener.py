@@ -175,6 +175,10 @@ class Listener:
         if hub is not None:
             hub.close()
 
+    def not_started(self, why: str) -> None:
+        """Say why a listener that was to start did not."""
+        self._listening_is(False, why)
+
     def retune(self, settings: Settings) -> bool:
         """Listen on `settings` from the next window, each job's course kept -- its
         windows, baseline, stages and what was told: True. False when they name another
