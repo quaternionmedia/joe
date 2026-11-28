@@ -199,7 +199,8 @@ class Listener:
             if (settings.hub, settings.source, settings.file) != (old.hub, old.source, old.file):
                 return False
             self.settings = settings
-            if settings.device != old.device:
+            if settings.device != old.device and settings.source == "microphone":
+                # A recording played through (`file`) is not heard with an input at all.
                 self._heard_with += 1
                 if self._own["source"] and self.source is not None:
                     self.source = Heard.Microphone(settings.device)
@@ -305,7 +306,9 @@ class Listener:
         window was taken, measured and posted for each job that ran through it.
         `stopped`: the listener was stopped, and the window being taken is dropped."""
         with self._lock:
-            source = self.source
+            # The source and the microphone count as the window begins: a window taken while
+            # the microphone is changed was heard with the one it began with.
+            source, heard_with = self.source, self._heard_with
         if self._stop.is_set() or source is None:
             return "stopped"
         self._flush_summaries(source.name)
@@ -356,7 +359,7 @@ class Listener:
         with self._lock:
             ran_through = [job for job_id, job in began.items() if self.fold.is_running(job_id)]
         for job in ran_through:
-            self._heard_in(job, start, end, measures, source.name)
+            self._heard_in(job, start, end, measures, source.name, heard_with)
         return "heard"
 
     def _here(self) -> list[dict]:
@@ -370,11 +373,11 @@ class Listener:
         return chosen.get("path") or chosen.get("identity") or chosen.get("port") or "every machine"
 
     def _heard_in(self, job: dict, start: datetime, end: datetime, measures: dict,
-                  source: str) -> None:
+                  source: str, heard_with: int) -> None:
         with self._lock:
             course = self._courses.setdefault(job["id"], Heard.Course(job["id"]))
             stage = (self.fold.jobs.get(job["id"]) or job).get("stage")
-            change = course.add(measures, end, stage, start, self._heard_with)
+            change = course.add(measures, end, stage, start, heard_with)
             closed = [summary for summary in course.closing if course.tell_stage()]
             course.closing = []
             told = course.tell(change, end)

@@ -67,8 +67,9 @@ turn on the microphone.
    joe on settings it cannot read says why on the page, and joe starts. A listener that runs takes a new choice at its next window and keeps
    each job's course -- its windows, baseline, stages and what was told -- so a
    change is never a second first window. Another microphone begins each job's
-   stage and baseline again, as it does not hear as the last did; another hub is
-   a listener of its own.
+   stage and baseline again, as it does not hear as the last did -- from the first
+   window it records, a window being recorded as it changes staying the old one's;
+   another hub is a listener of its own.
 
    - test: tests/test_workshop_settings.py::test_what_the_page_keeps_wins_over_the_environment_and_null_takes_it_back
    - test: tests/test_workshop_settings.py::test_a_choice_that_cannot_be_kept_is_said_and_nothing_is_written
@@ -79,6 +80,7 @@ turn on the microphone.
    - test: tests/test_workshop_settings.py::test_a_listener_kept_to_start_with_joe_on_a_setting_it_cannot_read_says_why_and_joe_starts
    - test: tests/test_workshop_settings.py::test_the_settings_route_keeps_a_choice_and_says_where_each_came_from
    - test: tests/test_workshop_settings.py::test_a_listener_that_runs_takes_a_change_at_its_next_window_and_keeps_the_job_s_course
+   - test: tests/test_listener.py::test_a_window_recorded_as_the_microphone_changes_is_the_old_microphone_s
    - spec: the Workshop window keeps the machine, the microphone and the token as a person chooses them
 
 4. **The hub's token for joe**, pasted from the hub's page where it was shown
@@ -116,9 +118,11 @@ turn on the microphone.
    default), or a recording played through as if live
    (`JOE_WORKSHOP_SOURCE=file` and `JOE_WORKSHOP_FILE=`). The microphone is its
    own capability and stays off until `JOE_ALLOW_MICROPHONE=1`: with it off, the
-   listener says so in its state, plainly, and listens to nothing.
+   listener says so in its state, plainly, and listens to nothing. A recording
+   played through is played through whatever input is chosen on the page.
 
    - test: tests/test_listener.py::test_a_microphone_that_is_off_is_said_and_never_listened_through
+   - test: tests/test_listener.py::test_a_recording_played_through_is_kept_when_an_input_is_chosen
    - test: tests/test_workshop.py::test_a_recording_is_played_through_in_windows_and_looped
 
 4. A hub that asks a member for its secret is given it: the token kept on the

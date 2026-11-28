@@ -576,6 +576,54 @@ def test_a_window_that_outlasts_a_stop_is_dropped_and_its_thread_ends_cleanly(mo
     assert failures == [] and hub.posts_made() == []
 
 
+def test_a_recording_played_through_is_kept_when_an_input_is_chosen(tmp_path):
+    # With JOE_WORKSHOP_SOURCE=file, an input chosen on the page changes nothing heard: the
+    # listener goes on playing the recording, and its state says so.
+    import dataclasses
+
+    import soundfile
+
+    path = tmp_path / "workshop.wav"
+    soundfile.write(str(path), tone(-40.0, 3.0), Heard.RATE)
+    played = Workshop.Settings(hub=HUB, source="file", file=path, window=WINDOW)
+    heard = Listener.Listener(played, hub=FakeHub().hub())
+    heard.source = Heard.File(path, pace=False)  # as start() makes it
+
+    chosen = {"index": 3, "name": "USB PnP Sound Device: Audio", "hostapi": "ALSA"}
+    assert heard.retune(dataclasses.replace(played, device=chosen)) is True
+
+    assert isinstance(heard.source, Heard.File) and heard.state()["source"] == "file"
+
+
+def test_a_window_recorded_as_the_microphone_changes_is_the_old_microphone_s(every_window_told):
+    # The microphone is changed while a window is being recorded: that window was heard
+    # with the old one and goes on its course; the next, the new one's first, begins the
+    # stage's baseline again.
+    import dataclasses
+
+    hub = FakeHub()
+    heard, source = listener(hub, levels=[-40.0] * 6)
+    running(heard, JOB)
+    read = source.read
+    chosen = {"index": 3, "name": "USB PnP Sound Device: Audio", "hostapi": "ALSA"}
+
+    def changed_while_recording(seconds, stop=None):
+        if source.reads == 3:
+            heard.retune(dataclasses.replace(SETTINGS, device=chosen))
+        return read(seconds, stop)
+
+    source.read = changed_while_recording
+    for _ in range(4):
+        heard.step()
+    assert heard.state()["heard"]["baseline"] is not None  # window 4: the old one's course
+    assert [p["body"]["kind"] for p in hub.posted].count("stage") == 0
+
+    heard.step()  # window 5, the new microphone's first
+    assert heard.state()["heard"]["baseline"] is None
+    assert [p["body"]["kind"] for p in hub.posted][-2:] == ["stage", "window"]
+    assert hub.posted[-2]["body"]["heard"]["windows"] == 4
+
+
 def test_the_state_route_serves_the_listener(monkeypatch):
     hub = FakeHub()
     heard, _ = listener(hub, levels=[-40])
