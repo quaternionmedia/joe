@@ -75,14 +75,16 @@ def rescan(at_most_every: float = 0.0) -> str | None:
         try:
             import sounddevice as sd
 
-            # sounddevice counts its own starts; PortAudio lists afresh only from none.
-            times = max(1, int(getattr(sd, "_initialized", 1)))
-            for _ in range(times):
+            # sounddevice counts its own starts; PortAudio lists afresh only from none. A
+            # start that failed left fewer than there were, and the count says how many
+            # to end: none after a failed start, which this then starts again.
+            started = int(getattr(sd, "_initialized", 1))
+            for _ in range(started):
                 sd._terminate()
-            for _ in range(times):
+            for _ in range(max(1, started)):
                 sd._initialize()
-        except Exception as error:  # noqa: BLE001 -- said, and the devices stay as listed
-            return f"PortAudio could not be started again: {error}"
+        except Exception as error:  # noqa: BLE001 -- said; the next listing starts it again
+            return f"PortAudio could not be started again ({error}); the next listing tries again"
         _listed_at = now
         return None
 
@@ -131,7 +133,11 @@ def list_input_devices() -> list[dict]:
     ]
 
 
-def resolve_input_device(wanted: int | str | None) -> int | None:
+class DeviceGone(NoMicrophoneError):
+    """A kept input (`{index, name, hostapi}`) that is not among the inputs now."""
+
+
+def resolve_input_device(wanted: int | str | dict | None) -> int | None:
     """Turn what somebody typed into a device index, or raise saying why.
 
     Accepts an index, a name or a fragment of one, case-insensitively.
@@ -145,6 +151,16 @@ def resolve_input_device(wanted: int | str | None) -> int | None:
     """
     if wanted is None or wanted == "":
         return None
+    if isinstance(wanted, dict):
+        # A kept choice, found by its name and host API as the inputs are now: called from
+        # a function that holds the backend, the index found is the one opened, as no
+        # listing can renumber them in between. An index given as a number names a device
+        # as the inputs were last listed, and a listing since (`rescan`) may renumber them.
+        index = device_now(wanted)
+        if index is None:
+            raise DeviceGone(f"{wanted.get('name')} ({wanted.get('hostapi')}) is not among this "
+                             "machine's inputs now")
+        return index
 
     devices = list_input_devices()
     if not devices:
@@ -258,7 +274,7 @@ SILENT_STREAM = 5.0
 
 
 @holds_the_backend
-def record_window(duration: float, device: int | str | None, target_rate: int = 16000,
+def record_window(duration: float, device: int | str | dict | None, target_rate: int = 16000,
                   stop=None, block_seconds: float = 0.1):
     """Record `duration` seconds from `device`, mono float32 at `target_rate`, on a
     stream of its own: `(samples, index)`. `Stopped` within a block of `stop` (a
@@ -267,7 +283,9 @@ def record_window(duration: float, device: int | str | None, target_rate: int = 
     It never touches sounddevice's one module-level recording (`sd.rec`, `sd.wait`,
     `sd.stop`), which every `sd.rec` stops before it starts: a level test and the
     workshop's window cannot cut each other short. Blocks arrive through a callback,
-    as `_capture_until_silence`'s do, for host APIs with no blocking reads."""
+    as `_capture_until_silence`'s do, for host APIs with no blocking reads. A kept choice
+    (`{index, name, hostapi}`) is found by its name here, with the backend held;
+    `DeviceGone` when it is not among the inputs."""
     index = resolve_input_device(device)
     rate, channels = _native_format(index)
 
@@ -675,6 +693,16 @@ def save_input_device(device: dict) -> Path:
     return SAVED_DEVICE
 
 
+def saved_input_record() -> dict | None:
+    """The saved microphone as kept, `{index, name, hostapi}`, for a recording to find by
+    its name as it opens; None when nothing is saved or the file cannot be read."""
+    try:
+        saved = json.loads(SAVED_DEVICE.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    return saved if isinstance(saved, dict) else None
+
+
 def saved_input_device() -> int | None:
     """The index of the saved microphone as the devices stand now, or None.
 
@@ -935,7 +963,8 @@ class Voice:
         if device is None:
             # An explicit device wins, then the environment, then the choice
             # `joe voice setup` saved, then the backend's default.
-            device = os.environ.get("JOE_INPUT_DEVICE") or saved_input_device()
+            device = os.environ.get("JOE_INPUT_DEVICE") or (
+                saved_input_record() if saved_input_device() is not None else None)
             if device is None:
                 missing = missing_saved_device()
                 if missing:

@@ -415,9 +415,11 @@ class Microphone:
     within a tenth of a second of `stop` being set, as `Stopped`.
 
     PortAudio lists the inputs once, as it starts. A chosen input that is not among
-    them has them listed again (`Voice.rescan`, at most each `RESCAN_EVERY` seconds),
-    so one plugged in after joe started is found; one that fails to open has them
-    listed again too, so one pulled out is said as not plugged in."""
+    them has them listed again (`Voice.rescan`), so one plugged in after joe started is
+    found; one that fails to open has them listed again too, so one pulled out is said
+    as not plugged in; either at most each `RESCAN_EVERY` seconds. The chosen input is
+    found by its name as the window opens, with PortAudio held, so a listing between
+    can never have the window open another input."""
 
     name = "microphone"
 
@@ -429,29 +431,35 @@ class Microphone:
             raise SourceOff(Access.refusal("microphone"))
         from Modules import Voice
 
-        index = None
-        if self.chosen is not None:
-            index = Voice.device_now(self.chosen)
-            if index is None and Voice.rescan(RESCAN_EVERY) is None:
-                # Plugged in since PortAudio listed the inputs, perhaps.
-                index = Voice.device_now(self.chosen)
-            if index is None:
+        if self.chosen is not None and Voice.device_now(self.chosen) is None:
+            # Plugged in since PortAudio listed the inputs, perhaps.
+            Voice.rescan(RESCAN_EVERY)
+            if Voice.device_now(self.chosen) is None:
                 raise SourceOff(self._missing())
         try:
-            samples, _ = Voice.record_window(seconds, index, target_rate=RATE, stop=stop)
+            # The chosen input is found by its name again as the window opens, with the
+            # backend held: a listing between that look and this cannot renumber it.
+            samples, _ = Voice.record_window(seconds, self.chosen, target_rate=RATE, stop=stop)
         except Voice.Stopped as stopped:
             raise Stopped() from stopped
+        except Voice.DeviceGone as gone:
+            raise SourceOff(self._missing()) from gone
         except Voice.NoMicrophoneError as error:
-            # Pulled out since PortAudio listed it, perhaps: it is listed until it looks again.
-            if (self.chosen is not None and Voice.rescan() is None
+            # Pulled out since PortAudio listed it, perhaps -- it is listed until it looks
+            # again -- or held by another program: looked at again no oftener than a
+            # missing one, as each listing holds up joe's voice for its while.
+            if (self.chosen is not None and Voice.rescan(RESCAN_EVERY) is None
                     and Voice.device_now(self.chosen) is None):
-                raise SourceOff(self._missing()) from error
+                raise SourceOff(self._missing(error)) from error
             raise SourceOff(f"no microphone could be recorded from: {error}") from error
         return np.asarray(samples, dtype=np.float32)
 
-    def _missing(self) -> str:
-        return (f"the microphone chosen, {self.chosen.get('name')} ({self.chosen.get('hostapi')}), "
+    def _missing(self, error=None) -> str:
+        said = (f"the microphone chosen, {self.chosen.get('name')} ({self.chosen.get('hostapi')}), "
                 f"is not among this machine's inputs now: plug it in, or choose another")
+        # PortAudio's listing leaves out an input another program holds open.
+        return said + (f" (it failed to open: {error}; one held by another program is not "
+                       f"listed either)" if error is not None else "")
 
 
 class File:

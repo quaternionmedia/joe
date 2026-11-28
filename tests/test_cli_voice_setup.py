@@ -236,11 +236,14 @@ def test_recording_uses_the_saved_device_unless_the_environment_names_one(saved_
     monkeypatch.setattr(voice_module, "_capture", fake_capture)
     monkeypatch.setattr(voice_module, "resolve_input_device", lambda d: d)
     monkeypatch.setattr(voice_module, "saved_input_device", lambda: 7)
+    kept = {"index": 7, "name": "Headset Mic", "hostapi": "ALSA"}
+    monkeypatch.setattr(voice_module, "saved_input_record", lambda: kept)
     monkeypatch.delenv("JOE_INPUT_DEVICE", raising=False)
     monkeypatch.setattr(voice_module.Voice, "__init__", lambda self, **k: setattr(self, "capture_dir", str(saved_file.parent)))
 
+    # The saved choice as kept, found by its name as the recording opens; present now (7).
     voice_module.Voice().record(duration=0.01)
-    assert captured["device"] == 7
+    assert captured["device"] == kept
 
     monkeypatch.setenv("JOE_INPUT_DEVICE", "9")
     voice_module.Voice().record(duration=0.01)

@@ -47,7 +47,10 @@ turn on the microphone.
    is heard; one pulled out is said as not plugged in; and ↻ beside the
    microphone lists them again on the page. Listing again ends every stream the
    backend has open, so it waits for none: it is not done while any of joe's is
-   open. A test of the level and the listener's window take turns.
+   open, nor oftener than every ten seconds for a missing or failing microphone,
+   and a start that fails is tried again at the next. Listing again renumbers the
+   inputs, so the window finds its microphone by name as it opens. A test of the
+   level and the listener's window take turns.
 
    - test: tests/test_workshop_settings.py::test_a_chosen_microphone_that_is_not_plugged_in_is_said_and_no_other_is_opened
    - test: tests/test_workshop_settings.py::test_a_microphone_plugged_in_after_joe_started_is_heard_once_the_inputs_are_listed_again
@@ -56,6 +59,9 @@ turn on the microphone.
    - test: tests/test_workshop_settings.py::test_the_inputs_are_not_listed_again_while_a_stream_of_joe_s_is_open
    - test: tests/test_workshop_settings.py::test_every_function_that_opens_a_stream_holds_the_backend
    - test: tests/test_workshop_settings.py::test_a_level_test_and_the_listener_take_turns_with_the_microphone
+   - test: tests/test_workshop_settings.py::test_a_microphone_is_found_by_its_name_when_its_window_opens
+   - test: tests/test_workshop_settings.py::test_a_failed_start_of_portaudio_is_recovered_at_the_next_listing
+   - test: tests/test_workshop_settings.py::test_a_microphone_that_will_not_open_has_the_inputs_listed_again_no_oftener_than_the_list_is
 
 3. **The window, the hub, and listening whenever joe starts** are kept the same
    way, and `null` takes a choice back: on the page, emptying the window or the

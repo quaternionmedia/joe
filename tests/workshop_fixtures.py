@@ -176,12 +176,19 @@ class FakeSounddevice:
         self.unopenable: set[int] = set()
         self._initialized = 1
         self.starts = 0
+        # Starts that fail, as PortAudio's can, before one succeeds.
+        self.failing_starts = 0
 
     def _terminate(self):
         assert self.open == 0, "PortAudio started again under an open stream"
+        if self._initialized <= 0:
+            raise RuntimeError("Error terminating PortAudio: PortAudio not initialized")
         self._initialized -= 1
 
     def _initialize(self):
+        if self.failing_starts:
+            self.failing_starts -= 1
+            raise RuntimeError("Error initializing PortAudio: Unanticipated host error")
         self._initialized += 1
         self.listed = [dict(d) for d in self.plugged]
         self.starts += 1

@@ -320,6 +320,53 @@ def test_a_level_test_and_the_listener_take_turns_with_the_microphone(client):
     assert refused.status_code == 409 and "stop listening to test it" in refused.json()["detail"]
 
 
+def test_a_microphone_is_found_by_its_name_when_its_window_opens(monkeypatch):
+    # The inputs are listed again between the window's look for the microphone and its
+    # opening (a ↻, a microphone plugged in): the window opens the chosen one where it is
+    # now, found by its name with PortAudio held, never the number it had a moment before.
+    fake = fake_sounddevice(monkeypatch)
+    fake.listed = [dict(INPUTS[0], index=6, name="HDA Intel PCH: CS4206 Analog (hw:0,0)"), dict(USB, index=7)]
+    seen = Voice.device_now
+
+    def renumbered(record):
+        found = seen(record)
+        fake.listed = [dict(USB, index=9), dict(INPUTS[0], index=7, name="HDA Intel PCH: CS4206 Analog (hw:0,0)")]
+        return found
+
+    monkeypatch.setattr(Voice, "device_now", renumbered)
+    Heard.Microphone(CHOSEN).read(0.5, threading.Event())
+    monkeypatch.setattr(Voice, "device_now", seen)
+
+    assert fake.opened[-1]["device"] == 9
+
+
+def test_a_failed_start_of_portaudio_is_recovered_at_the_next_listing(monkeypatch):
+    fake = fake_sounddevice(monkeypatch)
+    fake.plugged = [dict(USB)]
+    fake.failing_starts = 1
+
+    assert "could not be started again" in Voice.rescan()
+    assert fake._initialized == 0
+    assert Voice.rescan() is None
+    assert fake._initialized == 1 and fake.listed == [USB]
+
+
+def test_a_microphone_that_will_not_open_has_the_inputs_listed_again_no_oftener_than_the_list_is(
+        monkeypatch):
+    # Held by another program: it is listed, it fails to open, and the inputs are listed
+    # again once in RESCAN_EVERY, not at every window, as each listing holds up joe's voice.
+    fake = fake_sounddevice(monkeypatch)
+    monkeypatch.setattr(Heard, "RESCAN_EVERY", 10.0)
+    fake.plugged = fake.listed = [dict(USB)]
+    fake.unopenable = {6}
+
+    for _ in range(3):
+        with pytest.raises(Heard.SourceOff, match="no microphone could be recorded from"):
+            Heard.Microphone(CHOSEN).read(0.5, threading.Event())
+
+    assert fake.starts == 1
+
+
 def test_the_machines_are_those_the_hub_s_jobs_name_each_once():
     snapshot = {"snapshot": {"jobs": [
         {"id": "a", "machine": PRINTER}, {"id": "b", "machine": ROUTER},
@@ -369,10 +416,11 @@ def test_a_chosen_microphone_that_is_not_plugged_in_is_said_and_no_other_is_open
         Heard.Microphone(chosen).read(2.0)
     assert opened == []
 
-    # Plugged in again under another number, it is found by its name.
+    # Plugged in again under another number, it is found by its name: the window is handed
+    # the choice as kept, found as it opens (test_a_microphone_is_found_by_its_name_...).
     monkeypatch.setattr(Voice, "list_input_devices", lambda: [INPUTS[0], dict(INPUTS[1], index=5)])
     Heard.Microphone(chosen).read(2.0)
-    assert opened[-1][1] == 5
+    assert opened[-1][1] == chosen and Voice.resolve_input_device(chosen) == 5
 
 
 def test_changing_a_setting_while_listening_holds_up_none_of_joe_s_other_answers(monkeypatch):

@@ -359,7 +359,15 @@ it looks again. `?again=true` has it start again and list them first, and the
 answer says whether it did: `"again": {"listed": true, "why": null}`, or
 `listed: false` with why -- starting it again ends every stream it has open, so
 while a recording, a conversation, a cue or the workshop's window is open it
-does not.
+does not; a start that fails is tried again at the next listing.
+
+**A listing again renumbers the devices.** An `index` names a device as the inputs
+were last listed: after a listing again -- this route's `again`, or the workshop
+listener looking for its microphone -- an index read before it, given to
+`/api/voice/level?device=` or as `JOE_INPUT_DEVICE`, may name another input, as a
+card plugged in is listed ahead of the ones after it. A choice kept on joe's page
+or by `joe voice setup` is found by its name and host API as each recording
+opens, with the backend held, and is never renumbered under it.
 
 **curl**
 
@@ -1022,8 +1030,12 @@ A chosen microphone is found by its name and host API each window, as devices
 are renumbered when one is plugged in or out, and else by its name without
 ALSA's card number (`(hw:2,0)`), which moves as USB cards are found in another
 order. One that is not among the inputs has them listed again (as `GET
-/api/voice/devices?again=true`), at most every ten seconds, so one plugged in
-after joe started is heard; one that fails to open has them listed again too.
+/api/voice/devices?again=true`), so one plugged in after joe started is heard;
+one that fails to open has them listed again too; either at most every ten
+seconds, as a listing holds up joe's voice while it runs. The window finds the
+chosen input by its name as it opens, so a listing between never has it open
+another. One held by another program is not listed either, and fails to open:
+`listening.why` says what the open answered.
 One that is not plugged in is said in `listening.why`, and nothing is heard: joe
 never opens another input in its place. While a window is taken, a test of the
 level answers `409`, and while a level is tested, the listener yields.
