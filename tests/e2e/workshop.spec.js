@@ -104,7 +104,7 @@ const INPUTS = [
 ];
 const SETTINGS = {
   hub: 'http://127.0.0.1:6283', machine: null, device: null, window_seconds: 10, start: false,
-  source: 'microphone', token: { set: false, from: null },
+  source: 'microphone', token: { set: false, from: null, kept_for: null },
   from: { hub: 'default', machine: 'default', device: 'default', window: 'default', start: 'default', source: 'default' },
   hosts: [], problems: [], listener: { started: false },
 };
@@ -135,7 +135,7 @@ test('the Workshop window keeps the machine, the microphone and the token as a p
   });
   await page.route(url => url.pathname === '/api/workshop/token', route => {
     token = route.request().postDataJSON().token;
-    settings = { ...settings, token: { set: true, from: 'page' } };
+    settings = { ...settings, token: { set: true, from: 'page', kept_for: SETTINGS.hub } };
     route.fulfill({ json: settings });
   });
 
@@ -166,12 +166,17 @@ test('the Workshop window keeps the machine, the microphone and the token as a p
   expect(token).toBe('s3cret-Token_1.x');
   await expect(page.getByTestId('workshop-token')).toHaveValue('');
 
-  // A microphone kept that is not plugged in now is said, not swapped for another.
-  settings = { ...settings, device: { index: 7, name: 'Gone Mic', hostapi: 'ALSA' } };
+  // A microphone kept that is not plugged in now is said, not swapped for another; and
+  // the token kept for one hub is said, and sent to no other, once the hub is another.
+  settings = { ...settings, device: { index: 7, name: 'Gone Mic', hostapi: 'ALSA' },
+               hub: 'http://127.0.0.1:6284', token: { set: false, from: null, kept_for: SETTINGS.hub } };
   await page.reload();
   await page.waitForSelector('canvas');
   await page.getByTestId('panels-button').click();
   await page.locator('#panels-menu [data-panel="workshop"]').click();
   await expect(page.getByTestId('workshop-device').locator('option:checked')).toHaveText('Gone Mic (ALSA), not plugged in');
+  await expect(page.getByTestId('workshop-token-said')).toHaveText(
+    'The token kept is for http://127.0.0.1:6283, and is sent to no other hub: keep the token this hub showed for joe.');
+  await expect(page.getByTestId('workshop-token-forget')).toBeVisible();
   expect(errors).toEqual([]);
 });

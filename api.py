@@ -1370,7 +1370,8 @@ def _keep_settings(changes) -> dict:
 @app.put("/api/workshop/token", dependencies=WORKSHOP)
 async def workshop_token(request: Request):
     """Keep the token the hub showed for joe (`{"token": ...}`), readable by this
-    account alone. It is never answered back. A listener that runs sends it at once."""
+    account alone, for the hub as the settings now stand: it is sent to that hub and no
+    other. It is never answered back. A listener that runs sends it from its next post."""
     try:
         body = await request.json()
     except ValueError:
@@ -1380,7 +1381,7 @@ async def workshop_token(request: Request):
 
 def _keep_token(token) -> dict:
     try:
-        Workshop.keep_token(token)
+        Workshop.keep_token(token, Workshop.as_they_stand()[0].hub)
     except ValueError as error:
         raise HTTPException(status_code=422, detail=str(error))
     return _settings_now(_again_if_started())

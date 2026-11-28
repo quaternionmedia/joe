@@ -69,9 +69,13 @@ turn on the microphone.
 4. **The hub's token for joe**, pasted from the hub's page where it was shown
    once, is kept readable by this account alone and never answered back: the
    window says only whether one is kept. A listener that runs sends it from its
-   next post, and posting that the hub's `401` stopped begins again.
+   next post, and posting that the hub's `401` stopped begins again. It is kept
+   with the hub it was kept for and sent to that hub alone: a hub moved to
+   another port on this machine is sent none, and the window says the token is
+   for the other.
 
    - test: tests/test_workshop_settings.py::test_the_token_is_kept_for_this_account_alone_and_never_answered_back
+   - test: tests/test_workshop_settings.py::test_a_kept_token_goes_to_the_hub_it_was_kept_for_and_to_no_other
 
 ## 1. Turn it on, and point joe at the hub
 
@@ -103,7 +107,8 @@ turn on the microphone.
    - test: tests/test_workshop.py::test_a_recording_is_played_through_in_windows_and_looped
 
 4. A hub that asks a member for its secret is given it: the token kept on the
-   page (step 0.4), else `JOE_WORKSHOP_TOKEN`, is sent with every post as
+   page for this hub (step 0.4), else `JOE_WORKSHOP_TOKEN` when the hub is
+   `JOE_WORKSHOP_HUB`'s, is sent with every post as
    `Authorization: Bearer` when one is set. It is never logged and never in the state or the
    page, and a value that cannot be a header is a setting joe cannot read.
 

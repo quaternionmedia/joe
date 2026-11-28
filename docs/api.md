@@ -972,14 +972,17 @@ What the listener listens with, each with where it came from (`"page"`,
  "machine": {"kind": "printer", "port": "/dev/ttyUSB0", "path": "garage/printer_1", "identity": null},
  "device": {"index": 3, "name": "USB PnP Sound Device: Audio", "hostapi": "ALSA"},
  "window_seconds": 10.0, "start": true, "source": "microphone",
- "token": {"set": true, "from": "page"},
+ "token": {"set": true, "from": "page", "kept_for": "http://127.0.0.1:6283"},
  "from": {"hub": "default", "machine": "page", "device": "page", "window": "default",
           "start": "page", "source": "default"},
  "hosts": [], "problems": [], "listener": {"started": false}}
 ```
 
-`token` says only whether one is kept (`from: "page"`) or set where joe was
-started (`"environment"`). `hosts` is `JOE_WORKSHOP_HOSTS`, the names beyond
+`token` says only whether one is sent to this hub, kept on the page (`from:
+"page"`) or set where joe was started (`"environment"`), and `kept_for` the hub
+the page's token was kept for: a token goes to the hub it was given for and no
+other, so with another hub chosen since, `set` is `false` and `kept_for` names
+the hub it is still kept for. `hosts` is `JOE_WORKSHOP_HOSTS`, the names beyond
 loopback the hub may be on, which only the environment sets.
 
 `problems` holds a sentence for each setting that cannot be read now: a kept
@@ -1013,8 +1016,9 @@ place.
 ### `PUT /api/workshop/token`
 
 `{"token": "..."}` keeps the token the hub showed for joe in `Data/workshop-token`,
-readable by this account alone, and answers the settings: the token is never
-answered back. `422` for a value joe could not send in a header, without
+readable by this account alone, with the hub as the settings now stand, and
+answers the settings: the token is never answered back, and is sent to that hub
+and to no other. `422` for a value joe could not send in a header, without
 repeating it. A listener that runs sends the new one from its next post, and
 posting that a refusal stopped begins again.
 

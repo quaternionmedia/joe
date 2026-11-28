@@ -68,7 +68,10 @@ way.
 over; the hub keeps only its hash) is pasted into joe's Workshop window, which
 keeps it in `Data/workshop-token`, readable by this account alone, or set as
 `JOE_WORKSHOP_TOKEN` where joe is started; the kept one wins. joe sends it as
-`Authorization: Bearer` with each post to the hub, and only to the hub it names.
+`Authorization: Bearer` with each post to the hub it was given for, and to no
+other: the page's token is kept with the hub it was kept for, and the
+environment's is `JOE_WORKSHOP_HUB`'s. A hub chosen on the page after is sent
+none until its own token is kept.
 It is a secret: joe never logs it, and shows it in no route's answer, state,
 error or page (`GET /api/workshop` and `GET /api/workshop/settings` say only
 whether one is set and where from). A value that cannot be a header (a space, a
@@ -80,10 +83,13 @@ environment, not on a command line another account can read.
 hub, the machine the microphone is at, the microphone, the window and whether
 joe listens whenever it starts in `Data/workshop.json` (this account's alone),
 and they win over the environment's. Whatever reaches joe's port can change them
-while `workshop` is on, as it can start and stop the listener. They cannot widen
+while `workshop` is on, as it can start and stop the listener, with no browser
+needed (a request without an `Origin` is not a browser's). They cannot widen
 anything: the hub must still be on loopback or a name `JOE_WORKSHOP_HOSTS` lists,
-which only the environment sets, and the page turns on no capability -- the
-`workshop` and `microphone` capabilities are set where joe is started. A
+which only the environment sets; a hub moved to another port on this machine is
+sent no token, for a token goes only to the hub it was kept for; and the page
+turns on no capability -- the `workshop` and `microphone` capabilities are set
+where joe is started. A
 microphone chosen and not plugged in is said, and no other input is opened in
 its place. While the workshop listener has the microphone, it yields it to a
 voice conversation, the backend's own recording or a watch.

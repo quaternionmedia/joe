@@ -85,7 +85,7 @@ def test_the_token_is_kept_for_this_account_alone_and_never_answered_back(client
     answer = client.put("/api/workshop/token", json={"token": secret})
 
     assert answer.status_code == 200
-    assert answer.json()["token"] == {"set": True, "from": "page"}
+    assert answer.json()["token"] == {"set": True, "from": "page", "kept_for": HUB}
     assert secret not in answer.text
     assert stat.S_IMODE(Workshop.TOKEN_FILE.stat().st_mode) == 0o600
     assert Workshop.settings().token == secret
@@ -96,8 +96,33 @@ def test_the_token_is_kept_for_this_account_alone_and_never_answered_back(client
     assert refused.status_code == 422 and "secret" not in refused.json()["detail"]
     assert Workshop.settings().token == secret
 
-    assert client.delete("/api/workshop/token").json()["token"] == {"set": False, "from": None}
+    assert client.delete("/api/workshop/token").json()["token"] == {"set": False, "from": None,
+                                                                     "kept_for": None}
     assert not Workshop.TOKEN_FILE.exists()
+
+
+def test_a_kept_token_goes_to_the_hub_it_was_kept_for_and_to_no_other(client, monkeypatch):
+    client.put("/api/workshop/token", json={"token": "joe-s-token"})
+    assert Workshop.settings().token == "joe-s-token"
+
+    # Whatever reaches joe's port can move the hub to another port on this machine.
+    moved = client.put("/api/workshop/settings", json={"hub": "http://127.0.0.1:9999"}).json()
+
+    assert moved["token"] == {"set": False, "from": None, "kept_for": HUB}
+    assert Workshop.settings().token is None
+    client.put("/api/workshop/settings", json={"hub": None})
+    assert Workshop.settings().token == "joe-s-token"
+
+    # The environment's token is the environment's hub's.
+    client.delete("/api/workshop/token")
+    monkeypatch.setenv("JOE_WORKSHOP_TOKEN", "env-token")
+    assert Workshop.settings().token == "env-token"
+    client.put("/api/workshop/settings", json={"hub": "http://127.0.0.1:9999"})
+    assert Workshop.settings().token is None
+
+    # A token kept before it named its hub is not sent anywhere, and is said.
+    Workshop.TOKEN_FILE.write_text("joe-s-token\n")
+    assert "names no hub it is for" in " ".join(Workshop.kept_problems())
 
 
 def test_the_settings_route_keeps_a_choice_and_says_where_each_came_from(client):
@@ -343,14 +368,15 @@ def test_a_kept_value_that_no_longer_holds_is_said_and_every_other_is_still_show
         client, monkeypatch):
     monkeypatch.setenv("JOE_WORKSHOP_HOSTS", "shop.lan")
     Workshop.keep({"hub": "http://shop.lan:6283", "window": 12})
-    Workshop.keep_token("joe-s-token")
+    Workshop.keep_token("joe-s-token", "http://shop.lan:6283")
     monkeypatch.delenv("JOE_WORKSHOP_HOSTS")  # joe started again without it
 
     shown = client.get("/api/workshop/settings").json()
 
     assert "shop.lan" in " ".join(shown["problems"])
     assert shown["window_seconds"] == 12.0 and shown["from"]["window"] == "page"
-    assert shown["token"]["set"] is True
+    # The token is still kept, for the hub that no longer holds, and sent to no other.
+    assert shown["token"] == {"set": False, "from": None, "kept_for": "http://shop.lan:6283"}
 
     kept = client.put("/api/workshop/settings", json={"window": 20})
 

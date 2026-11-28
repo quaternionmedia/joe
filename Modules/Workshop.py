@@ -128,6 +128,9 @@ class Settings:
     start: bool = False
     # Where each setting came from: "page", "environment" or "default".
     came_from: dict = field(default_factory=dict, compare=False)
+    # The hub the token kept on the page is for, or None when none is kept. A token
+    # is sent to the hub it was kept for, and to no other.
+    token_kept_for: str | None = field(default=None, compare=False)
 
 
 def _header_value(text: str) -> bool:
@@ -201,13 +204,13 @@ def as_they_stand(environ: Mapping[str, str] | None = None) -> tuple[Settings, l
     page = {name: value for name, value in _kept_read(quiet=True).items()
             if not _problems_of({name: value}, env)}
     try:
-        token = _token_read()
+        kept = _token_read()
     except ValueError:
-        token = None
-    return _chosen(env, page, token), problems
+        kept = None
+    return _chosen(env, page, kept), problems
 
 
-def _chosen(env: Mapping[str, str], page: dict, token: str | None) -> Settings:
+def _chosen(env: Mapping[str, str], page: dict, kept: tuple[str, str] | None) -> Settings:
     named = (env.get(FILE_SETTING) or "").strip()
     raw = env.get(WINDOW_SETTING)
     came = {}
@@ -229,12 +232,13 @@ def _chosen(env: Mapping[str, str], page: dict, token: str | None) -> Settings:
                    (env.get(START_SETTING) or "").strip().lower() in _ON, False)
     machine = chosen("machine", None, None, None)
     device = chosen("device", None, None, None)
-    if token is not None:
-        came["token"] = "page"
-    elif (env.get(TOKEN_SETTING) or "").strip():
+    # A token goes to the hub it was given for: the page's to the hub it was kept for,
+    # the environment's to the environment's hub. A hub changed since is sent neither.
+    token, came["token"] = None, None
+    if kept is not None and kept[0] == hub:
+        token, came["token"] = kept[1], "page"
+    elif (env.get(TOKEN_SETTING) or "").strip() and _env_hub(env) == hub:
         token, came["token"] = env[TOKEN_SETTING].strip(), "environment"
-    else:
-        came["token"] = None
     came["source"] = "environment" if (env.get(SOURCE_SETTING) or "").strip() else "default"
     return Settings(
         hub=hub,
@@ -246,7 +250,12 @@ def _chosen(env: Mapping[str, str], page: dict, token: str | None) -> Settings:
         device=device,
         start=bool(start),
         came_from=came,
+        token_kept_for=kept[0] if kept is not None else None,
     )
+
+
+def _env_hub(env: Mapping[str, str]) -> str:
+    return (env.get(HUB_SETTING) or DEFAULT_HUB).strip().rstrip("/")
 
 
 def starts_with_the_api(environ: Mapping[str, str] | None = None) -> bool:
@@ -268,6 +277,7 @@ def starts_with_the_api(environ: Mapping[str, str] | None = None) -> bool:
 # environment; the environment is what a joe started with no page uses.
 
 DATA = Path(__file__).resolve().parents[1] / "Data"
+TOKEN_FORMAT = "joe.workshop-token/1"
 KEPT = DATA / "workshop.json"
 TOKEN_FILE = DATA / "workshop-token"
 # Where a kept file that does not read is moved when a person next keeps a choice.
@@ -301,17 +311,26 @@ def _kept_read(quiet: bool = False) -> dict:
         raise
 
 
-def _token_read() -> str | None:
-    """The kept token, or None when none is kept. ValueError for a file that cannot be
-    read, whose message never holds what is in it."""
+def _token_read() -> tuple[str, str] | None:
+    """The kept token and the hub it was kept for, `(hub, token)`, or None when none is
+    kept. ValueError for a file that cannot be read, whose message never holds what is
+    in it."""
     try:
-        token = TOKEN_FILE.read_text(encoding="ascii").strip()
+        text = TOKEN_FILE.read_text(encoding="ascii")
     except FileNotFoundError:
         return None
     except (OSError, UnicodeDecodeError) as error:
         raise ValueError(f"{TOKEN_FILE} cannot be read ({type(error).__name__}): forget the "
                          f"token on the page and keep it again") from None
-    return token or None
+    try:
+        data = json.loads(text)
+        hub, token = data["hub"], data["token"]
+        if data.get("format") != TOKEN_FORMAT or not isinstance(hub, str) or not isinstance(token, str):
+            raise ValueError
+    except (ValueError, KeyError, TypeError):
+        raise ValueError(f"{TOKEN_FILE} cannot be read (it names no hub it is for): forget the "
+                         f"token on the page and keep it again") from None
+    return (hub, token) if token.strip() else None
 
 
 def _machine_problem(value) -> str | None:
@@ -420,14 +439,17 @@ def keep(changes: dict, environ: Mapping[str, str] | None = None) -> Settings:
     return as_they_stand(env)[0]
 
 
-def keep_token(token) -> None:
-    """Keep the hub's token for joe, readable by this account alone. ValueError for a
-    value joe could not send in a header; the message never repeats it."""
+def keep_token(token, hub: str) -> None:
+    """Keep the token `hub` showed for joe, readable by this account alone. It is sent
+    to that hub and no other: a hub chosen after is sent none until its own is kept.
+    ValueError for a value joe could not send in a header; the message never repeats
+    it."""
     if not isinstance(token, str) or not token.strip() or not _header_value(token.strip()):
         raise ValueError("a token is the one the hub showed for joe: no spaces, line breaks or "
                          "characters beyond ASCII")
     DATA.mkdir(parents=True, exist_ok=True)
-    _write_whole(TOKEN_FILE, token.strip() + "\n", mode=0o600)
+    _write_whole(TOKEN_FILE, json.dumps({"format": TOKEN_FORMAT, "hub": hub.rstrip("/"),
+                                         "token": token.strip()}) + "\n", mode=0o600)
 
 
 def forget_token() -> None:
@@ -465,7 +487,8 @@ def described(chosen: Settings, environ: Mapping[str, str] | None = None) -> dic
         "window_seconds": chosen.window,
         "start": chosen.start,
         "source": chosen.source,
-        "token": {"set": bool(chosen.token), "from": chosen.came_from.get("token")},
+        "token": {"set": bool(chosen.token), "from": chosen.came_from.get("token"),
+                  "kept_for": chosen.token_kept_for},
         "from": {name: chosen.came_from.get(name)
                  for name in ("hub", "machine", "device", "window", "start", "source")},
         "hosts": _hosts(_environ(environ)),

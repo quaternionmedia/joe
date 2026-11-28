@@ -11,8 +11,9 @@ import { offNote } from './Capabilities.js';
  * runs listens on it at once. **Test** records one second from the microphone
  * chosen (`POST /api/voice/level`) and says how loud it was; nothing is kept, and it
  * waits while the listener holds the microphone. The token is written once
- * (`PUT /api/workshop/token`) and never shown again: the window says only whether
- * one is kept. Everything it writes is text, never markup.
+ * (`PUT /api/workshop/token`), for the hub as it then stands, and never shown again:
+ * the window says only whether one is kept, and for which hub when it is not this
+ * one's. Everything it writes is text, never markup.
  */
 
 const label = machine => machine?.path || machine?.identity || machine?.port || '';
@@ -201,9 +202,11 @@ export class WorkshopSettings {
     this._part('workshop-window').value = settings.window_seconds ?? '';
     this._part('workshop-start').checked = settings.start === true;
     const token = settings.token || {};
-    this._say('workshop-token-said', !token.set ? 'No token is kept: a hub that asks for one refuses what joe tells it.'
-      : token.from === 'environment' ? 'A token is set where joe was started.' : 'A token is kept.');
-    this._part('workshop-token-forget').hidden = token.from !== 'page';
+    this._say('workshop-token-said', token.set
+      ? (token.from === 'environment' ? 'A token is set where joe was started.' : 'A token is kept.')
+      : token.kept_for ? `The token kept is for ${token.kept_for}, and is sent to no other hub: keep the token this hub showed for joe.`
+        : 'No token is kept: a hub that asks for one refuses what joe tells it.');
+    this._part('workshop-token-forget').hidden = !token.kept_for;
     if (settings.problems?.length) this._say('workshop-settings-said', settings.problems.join(' '));
     this._drawMachines();
     this._drawDevices();
