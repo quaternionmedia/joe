@@ -159,12 +159,17 @@ turn on the microphone.
 
 ## 4. joe tells the hub
 
-1. Each window of each running job is posted to the hub's
-   `POST /surfaces/contributed` as `by: "joe"`, about the `jobs` surface, frame
-   `none`, keyed by the job's id; when the job ends, one summary. Each stays
-   under the hub's 16 KB.
+1. What joe tells the hub goes to `POST /surfaces/contributed` as `by: "joe"`,
+   about the `jobs` surface, frame `none`, keyed by the job's id: the job's first
+   window; each window whose said change differs from the last told, at most one
+   a minute and 48 in a job; a summary of each stage as it ends, before the next
+   stage's first window; and one of the job. Every window is still measured and
+   shown on joe's page. Each stays under the hub's 16 KB, and a long print stays
+   well inside what the hub keeps of a member.
 
-   - test: tests/test_listener.py::test_each_window_of_a_running_job_is_posted_and_a_summary_when_it_ends
+   - test: tests/test_listener.py::test_a_job_s_first_window_each_change_said_and_its_summaries_are_told
+   - test: tests/test_listener.py::test_a_change_is_told_no_oftener_than_a_minute_and_no_more_than_the_most
+   - test: tests/test_listener.py::test_a_stage_that_ends_is_told_before_the_next_stage_s_first_window
    - test: tests/test_listener.py::test_the_observation_is_exactly_this
 
 2. A hub that answers `401` (it wants this member's token), `403` (joe is not

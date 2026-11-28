@@ -15,10 +15,13 @@ Two threads, neither of them the pipeline's nor a conversation's:
   and it opens with the last event id it saw; the jobs are read whole again
   whenever the reader may have missed a change.
 - **listen** takes the source a window at a time while at least one job runs,
-  and none otherwise. It measures the window (`Modules/Heard.py`) and posts one
-  observation for each job that ran through the whole of it; when a job ends,
-  one more, a summary. Windows are not contiguous: a window is measured before
-  the next is taken.
+  and none otherwise. It measures the window (`Modules/Heard.py`) for each job
+  that ran through the whole of it, and tells the hub what `Heard.Course.tell`
+  says is worth telling: the job's first window, then a window whose said change
+  differs from the last told, no oftener than a minute and no more than
+  `Heard.TELL_MOST` in a job; a summary of each stage as it ends; and one of the
+  job. Every window is in the state, told or not. Windows are not contiguous: a
+  window is measured before the next is taken.
 
 **What an observation says** is what was heard, in units, never what it
 means. **What joe does when the hub refuses** is in `state()` for a person to
@@ -306,7 +309,9 @@ class Listener:
         with self._lock:
             course = self._courses.setdefault(job["id"], Heard.Course(job["id"]))
             stage = (self.fold.jobs.get(job["id"]) or job).get("stage")
-            change = course.add(measures, end, stage)
+            change = course.add(measures, end, stage, start)
+            closed, course.closing = course.closing, []
+            told = course.tell(change, end)
             number = len(course.windows)
             self._counts["windows"] += 1
             body = Heard.window_body(job, self.source.name, start, end, number, measures, course,
@@ -314,8 +319,11 @@ class Listener:
             self._heard = {"job": job["id"], "machine": body["machine"], "window": number,
                            "at": end.isoformat(timespec="seconds"), "heard": measures,
                            "baseline": course.baseline, "change_db": change, "said": body["said"],
-                           "stage": stage}
-        self._post(body, end)
+                           "stage": stage, "told": told}
+        for summary in closed:
+            self._post(Heard.stage_body(job, self.source.name, summary), end)
+        if told:
+            self._post(body, end)
 
     def _flush_summaries(self) -> None:
         with self._lock:
@@ -325,6 +333,10 @@ class Listener:
                 course = self._courses.pop(job["id"], None)
             if course is not None and course.windows:
                 at = self._clock()
+                course.close()
+                for summary in course.closing:
+                    self._post(Heard.stage_body(job, self.source.name, summary), at)
+                course.closing = []
                 self._post(Heard.summary_body(job, self.source.name, course, at), at)
 
     def _listen(self) -> None:

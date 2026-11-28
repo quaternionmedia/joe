@@ -52,6 +52,14 @@ N_FFT = 4096
 UNITS = {"rms_db": "dBFS", "peak_db": "dBFS", "dominant_hz": "Hz", "band_db": "dBFS",
          "onsets": "count"}
 FORMAT = "joe.heard/1"
+# What joe tells the hub of a job: its first window, then a window only when what is
+# said of it changes, at most one each `TELL_GAP` seconds and `TELL_MOST` in a job;
+# and, whatever was told, a summary of each stage as it ends and one of the job. Every
+# window is still measured and shown on joe's own page.
+TELL_GAP = 60.0
+TELL_MOST = 48
+# The most stages a job's summary lists.
+STAGES_KEPT = 50
 
 
 class SourceOff(Exception):
@@ -129,17 +137,38 @@ class Course:
         self._stage_windows: list[dict] = []
         # The window that moved furthest from the baseline, for the summary.
         self.furthest: dict | None = None
+        # The stage being heard: when its first window began and its last ended, and
+        # its furthest change. Each stage that ended, summarised, oldest first; those
+        # not yet told the hub wait in `closing`.
+        self._stage_from: datetime | None = None
+        self._stage_to: datetime | None = None
+        self._stage_furthest: dict | None = None
+        self.stages: list[dict] = []
+        self.closing: list[dict] = []
+        # What was told: the last change said, when, how many, and how many were not.
+        self._said: tuple = QUIET
+        self._told_at: datetime | None = None
+        self.told = 0
+        self.untold = 0
 
-    def add(self, measures: dict, at: datetime, stage: str | None = None) -> dict | None:
-        """Take a window heard in `stage`; its change from the baseline, or None
-        while the stage's baseline is still being heard (the window that completes
-        it included). A stage that is not the last one's begins a baseline again."""
+    def add(self, measures: dict, at: datetime, stage: str | None = None,
+            began: datetime | None = None) -> dict | None:
+        """Take a window heard in `stage`, from `began` to `at`; its change from the
+        baseline, or None while the stage's baseline is still being heard (the window
+        that completes it included). A stage that is not the last one's ends that one
+        (`closing`) and begins a baseline again."""
         if stage != self.stage:
+            if self._stage_windows:
+                self.close()
             self.stage, self.in_stage, self._stage_windows, self.baseline = stage, 0, [], None
+            self._stage_from, self._stage_furthest, self._said = began or at, None, QUIET
         index = len(self.windows) + 1
         self.windows.append(measures)
         self._stage_windows.append(measures)
         self.in_stage = len(self._stage_windows)
+        self._stage_to = at
+        if self._stage_from is None:
+            self._stage_from = began or at
         if self.baseline is None:
             if self.in_stage == BASELINE_WINDOWS:
                 self.baseline = self._baseline()
@@ -149,10 +178,56 @@ class Course:
             "band_db": {name: round(measures["band_db"][name] - self.baseline["band_db"][name], 2)
                         for name in BANDS},
         }
+        moved = {"rms_db": change["rms_db"], "at": at.isoformat(timespec="seconds"), "window": index}
         if self.furthest is None or abs(change["rms_db"]) > abs(self.furthest["rms_db"]):
-            self.furthest = {"rms_db": change["rms_db"], "at": at.isoformat(timespec="seconds"),
-                             "window": index}
+            self.furthest = moved
+        if self._stage_furthest is None or abs(change["rms_db"]) > abs(self._stage_furthest["rms_db"]):
+            self._stage_furthest = moved
         return change
+
+    def tell(self, change: dict | None, at: datetime) -> bool:
+        """Whether the window just taken is told the hub: the job's first, and after a
+        stage's baseline each whose said change differs from the last told, at most one
+        each `TELL_GAP` seconds and `TELL_MOST` in the job. One not told for the gap or
+        the most is counted in `untold`, and told once the gap allows if it lasts."""
+        if len(self.windows) == 1:
+            return True
+        key = said_key(change)
+        if key is None or key == self._said:
+            return False
+        if self.told >= TELL_MOST or (
+                self._told_at is not None and (at - self._told_at).total_seconds() < TELL_GAP):
+            self.untold += 1
+            return False
+        self._said, self._told_at = key, at
+        self.told += 1
+        return True
+
+    def close(self) -> dict | None:
+        """End the stage being heard: its summary, kept in `stages` and waiting in
+        `closing` to be told. None when no window was heard in it."""
+        heard = self._stage_windows
+        if not heard:
+            return None
+        levels = [w["rms_db"] for w in heard]
+        seconds = ((self._stage_to - self._stage_from).total_seconds()
+                   if self._stage_from and self._stage_to else None)
+        summary = {
+            "stage": self.stage,
+            "from": self._stage_from.isoformat(timespec="seconds") if self._stage_from else None,
+            "to": self._stage_to.isoformat(timespec="seconds") if self._stage_to else None,
+            "seconds": round(seconds, 1) if seconds is not None else None,
+            "windows": len(heard),
+            "rms_db": {"min": min(levels), "max": max(levels),
+                       "mean": round(statistics.fmean(levels), 2)},
+            "onsets": sum(w["onsets"] for w in heard),
+            "baseline": self.baseline,
+            "furthest_from_baseline": self._stage_furthest,
+        }
+        self.stages.append(summary)
+        self.closing.append(summary)
+        self._stage_windows = []
+        return summary
 
     def _baseline(self) -> dict:
         heard = self._stage_windows[:BASELINE_WINDOWS]
@@ -175,6 +250,23 @@ class Course:
             "baseline": self.baseline,
             "furthest_from_baseline": self.furthest,
         }
+
+
+# What is said of a window with no change from its stage's baseline.
+QUIET = ("within", ())
+
+
+def said_key(change: dict | None) -> tuple | None:
+    """What a window's sentence says changed, without its numbers: the level's way
+    (`rose`, `fell` or `within`) and each band that moved and its way. None while there
+    is no baseline to change from."""
+    if change is None:
+        return None
+    level = change["rms_db"]
+    way = _rose(level) if abs(level) >= NOTICE_DB else "within"
+    bands = tuple(sorted((name, _rose(moved)) for name, moved in change["band_db"].items()
+                         if abs(moved) >= NOTICE_DB))
+    return (way, bands)
 
 
 def _rose(change: float) -> str:
@@ -229,6 +321,30 @@ def window_body(job: dict, source: str, start: datetime, end: datetime, window: 
     }
 
 
+def stage_body(job: dict, source: str, stage: dict) -> dict:
+    """The body of the observation that closes one stage of a job, `joe.heard/1`."""
+    name = stage["stage"] or "the job"
+    count = stage["windows"]
+    level = stage["rms_db"]
+    return {
+        "format": FORMAT,
+        "kind": "stage",
+        "job": job["id"],
+        "machine": machine_of(job),
+        "stage": stage["stage"],
+        "source": source,
+        "from": stage["from"],
+        "to": stage["to"],
+        "seconds": stage["seconds"],
+        "heard": {key: stage[key] for key in ("windows", "rms_db", "onsets", "baseline",
+                                              "furthest_from_baseline")},
+        "units": UNITS,
+        "said": (f"heard {name} in {count} window{'s' if count != 1 else ''}: level "
+                 f"{level['min']:.1f} to {level['max']:.1f} dBFS, {stage['onsets']} "
+                 f"onset{'s' if stage['onsets'] != 1 else ''}"),
+    }
+
+
 def summary_body(job: dict, source: str, course: Course, at: datetime) -> dict:
     """The body of the observation that closes a job, `joe.heard/1`."""
     ended = job.get("outcome")
@@ -242,6 +358,10 @@ def summary_body(job: dict, source: str, course: Course, at: datetime) -> dict:
         "ended": {"outcome": ended,
                   "at": job.get("finished_at") or at.isoformat(timespec="seconds")},
         "heard": course.summary(),
+        "stages": [{key: s[key] for key in ("stage", "from", "to", "windows")}
+                   | {"rms_db": s["rms_db"]["mean"]} for s in course.stages[-STAGES_KEPT:]],
+        "stages_total": len(course.stages),
+        "told": {"windows": course.told + (1 if course.windows else 0), "untold": course.untold},
         "units": UNITS,
         "said": (f"heard {count} window{'s' if count != 1 else ''} while the job ran" if count
                  else "heard nothing while the job ran"),

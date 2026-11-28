@@ -946,7 +946,7 @@ none on this machine, with how many run elsewhere), the microphone is off, the
 microphone chosen is not plugged in, no microphone could be recorded from,
 or the microphone is another's (`yielded` is then `true`: a voice conversation,
 the backend's own recording or a watch holds it, and joe asks again each second). `posting.why` says why joe has stopped posting. `heard`
-is the newest window, and `last_observation` the newest observation with the
+is the newest window, told the hub or not (`told`), and `last_observation` the newest observation with the
 hub's answer: `accepted` (`true`, `false`, or `null` for one not sent), the
 `status` and the hub's `detail`.
 
@@ -1018,9 +1018,20 @@ empty list and the `error`.
 
 ### What is posted
 
-One observation for each window of each running job (`JOE_WORKSHOP_WINDOW`
-seconds, ten by default, taken one after another -- a window is measured before
-the next is recorded), and one summary when the job ends:
+Each window of each running job is measured (`JOE_WORKSHOP_WINDOW` seconds, ten
+by default, taken one after another -- a window is measured before the next is
+recorded) and shown in the state. What the hub is told of it:
+
+- the job's **first window**, so the hub knows joe hears the job;
+- a **window whose said change differs** from the last told -- the level or a
+  band rose, fell or came back within 6 dB of the stage's baseline -- at most one
+  a minute (`Heard.TELL_GAP`) and 48 in a job (`Heard.TELL_MOST`); one held back
+  for either is counted, and told once the minute allows if the change lasts;
+- a **summary of each stage** as it ends (`kind: "stage"`), before the next
+  stage's first window;
+- a **summary of the job** when it ends.
+
+A window:
 
 ```json
 {"by": "joe", "at": "2026-11-16T12:03:08+00:00", "surface": "jobs", "frame": "none",
@@ -1057,7 +1068,15 @@ sentence of what was heard -- a level or band that moved by 6 dB or more is
 named -- and **never what it means**: joe has no model of a machine's faults and
 posts none. The summary has `kind: "summary"`, `ended` (the job's outcome and
 time), and `heard` (the windows heard, the level's minimum, maximum and mean,
-the baseline, and the window furthest from it).
+the baseline, and the window furthest from it), `stages` (each stage's name, its
+`from` and `to`, its windows and mean level, the newest 50) with `stages_total`,
+and `told` (the windows told and those held back).
+
+A stage's summary has `kind: "stage"`, the job's `stage`, its `from`, `to` and
+`seconds` (from the start of its first window to the end of its last), and
+`heard`: its windows, its level's minimum, maximum and mean, its onsets, its
+baseline and its window furthest from it. `said` reads "heard printing in 12
+windows: level -48.2 to -36.0 dBFS, 30 onsets".
 
 **What apothecary does, as tried.** Against apothecary's own simulated server
 (`tests/test_workshop_hub.py`) the `jobs` stream says a job begins and ends, with

@@ -10,7 +10,7 @@ is told; the clock moves only as a window is taken (`tests/workshop_fixtures.py`
 import json
 import threading
 import time
-from datetime import datetime
+from datetime import datetime, timedelta
 
 import pytest
 from fastapi.testclient import TestClient
@@ -19,6 +19,13 @@ import api
 from Modules import Access, Family, Heard, Listener, Workshop
 from tests.workshop_fixtures import (HUB, JOB, SETTINGS, STAGES, STREAM, WINDOW, Endless, FakeHub, Clock,
                                      _listener_that_hears_nothing, ended, job, listener, running, tone)
+
+
+@pytest.fixture
+def every_window_told(monkeypatch):
+    """Every window told the hub, for the tests of how a post is made and what becomes
+    of it; what is worth telling has tests of its own."""
+    monkeypatch.setattr(Heard.Course, "tell", lambda self, change, at: True)
 
 
 def test_a_workshop_setting_joe_cannot_read_stops_it_starting(monkeypatch, tmp_path):
@@ -196,32 +203,85 @@ def test_a_microphone_that_is_off_is_said_and_never_listened_through(monkeypatch
     assert heard.state()["listening"]["why"] == "no microphone could be recorded from: no device"
 
 
-def test_each_window_of_a_running_job_is_posted_and_a_summary_when_it_ends():
+def test_a_job_s_first_window_each_change_said_and_its_summaries_are_told():
     hub = FakeHub()
-    heard, _ = listener(hub, levels=[-40, -40, -40, -31])
+    heard, _ = listener(hub, levels=[-40, -40, -40, -31, -31, -40])
     running(heard, JOB)
 
-    for _ in range(4):
+    for _ in range(6):
         assert heard.step() == "heard"
     ended(heard)
     assert heard.step() == "idle"
 
-    assert [p["body"]["kind"] for p in hub.posted] == ["window"] * 4 + ["summary"]
+    # The first window; the fourth, whose level rose; not the fifth, which says the same;
+    # not the sixth, back within the baseline before a minute passed; the job's one stage;
+    # and the job.
+    assert [(p["body"]["kind"], p["body"].get("window", {}).get("number")) for p in hub.posted] == [
+        ("window", 1), ("window", 4), ("stage", None), ("summary", None)]
     for post in hub.posted:
         assert (post["by"], post["surface"], post["frame"], post["key"]) == (
             "joe", "jobs", "none", JOB)
         assert post["body"]["job"] == JOB
         assert len(json.dumps(post).encode()) < 4096 < Workshop.BODY_LIMIT
         datetime.fromisoformat(post["at"])
+    stage = hub.posted[2]["body"]
+    assert stage["stage"] is None and stage["heard"]["windows"] == 6
+    assert (stage["from"], stage["to"]) == ("2026-11-16T12:03:00+00:00", "2026-11-16T12:03:12+00:00")
+    assert stage["said"] == "heard the job in 6 windows: level -40.0 to -31.0 dBFS, 6 onsets"
     summary = hub.posted[-1]["body"]
-    assert summary["heard"]["windows"] == 4
+    assert summary["heard"]["windows"] == 6
     assert summary["heard"]["rms_db"]["max"] == pytest.approx(-31.0, abs=0.05)
     assert summary["heard"]["furthest_from_baseline"]["rms_db"] == pytest.approx(9.0, abs=0.05)
     assert summary["ended"]["outcome"] == "done"
+    assert summary["told"] == {"windows": 2, "untold": 1}
+    assert summary["stages_total"] == 1 and summary["stages"][0]["windows"] == 6
     assert heard.state()["posting"]["counts"] == {
-        "windows": 4, "posted": 5, "accepted": 5, "refused": 0, "failed": 0}
+        "windows": 6, "posted": 4, "accepted": 4, "refused": 0, "failed": 0}
+    # Every window is in the state, told or not.
+    assert heard.state()["heard"]["window"] == 6 and heard.state()["heard"]["told"] is False
     # And that is all: a job heard is summarised once.
-    assert heard.step() == "idle" and len(hub.posted) == 5
+    assert heard.step() == "idle" and len(hub.posted) == 4
+
+
+def test_a_change_is_told_no_oftener_than_a_minute_and_no_more_than_the_most(monkeypatch):
+    monkeypatch.setattr(Heard, "TELL_MOST", 2)
+    course = Heard.Course(JOB)
+    at = datetime.fromisoformat("2026-11-16T12:00:00+00:00")
+    quiet = {"rms_db": 0.0, "band_db": {"low": 0.0, "mid": 0.0, "high": 0.0}}
+    loud = {"rms_db": 9.0, "band_db": {"low": 0.0, "mid": 9.0, "high": 0.0}}
+    course.windows = [{}]
+    assert course.tell(None, at) is True  # the job's first window
+    course.windows = [{}, {}]
+
+    def told(change, seconds):
+        return course.tell(change, at + timedelta(seconds=seconds))
+
+    assert told(None, 10) is False      # the baseline is still being heard
+    assert told(quiet, 20) is False     # nothing changed from it
+    assert told(loud, 30) is True       # the level rose: said
+    assert told(loud, 40) is False      # the same, said again: not told
+    assert told(quiet, 50) is False     # back within it, before the minute: counted
+    assert told(quiet, 91) is True      # still back within it, a minute on: told
+    assert told(loud, 200) is False     # the most in a job were told
+    assert (course.told, course.untold) == (2, 2)
+
+
+def test_a_stage_that_ends_is_told_before_the_next_stage_s_first_window():
+    hub = FakeHub()
+    heard, _ = listener(hub, levels=[-40, -40, -50, -50])
+    running(heard, JOB)
+    stages = ["heating", "heating", "homing", "homing"]
+
+    for stage in stages:
+        heard.fold.jobs[JOB]["stage"] = stage
+        heard.step()
+
+    assert [(p["body"]["kind"], p["body"].get("stage")) for p in hub.posted] == [
+        ("window", "heating"), ("stage", "heating")]
+    told = hub.posted[1]["body"]
+    assert told["from"] == "2026-11-16T12:03:00+00:00" and told["to"] == "2026-11-16T12:03:04+00:00"
+    assert told["seconds"] == 4.0 and told["heard"]["windows"] == 2
+    assert told["heard"]["baseline"] is None  # two windows are no baseline
 
 
 def test_every_running_job_is_told_the_same_window_under_its_own_key():
@@ -245,7 +305,7 @@ def test_a_job_that_ended_and_was_never_heard_is_not_summarised():
     assert hub.posted == []
 
 
-def test_the_observation_is_exactly_this():
+def test_the_observation_is_exactly_this(every_window_told):
     hub = FakeHub()
     heard, _ = listener(hub, levels=[-40, -40, -40, -31])
     running(heard, JOB)
@@ -284,7 +344,7 @@ def test_the_hub_refuses_a_body_over_its_limit_and_joe_does_not_send_it():
 
 
 @pytest.mark.parametrize("status, stops_after", [(401, 1), (403, 1), (404, 1), (422, 3)])
-def test_a_hub_that_refuses_is_asked_no_more_and_the_state_says_why(status, stops_after):
+def test_a_hub_that_refuses_is_asked_no_more_and_the_state_says_why(status, stops_after, every_window_told):
     hub = FakeHub(posts=(status,))
     heard, _ = listener(hub)
     running(heard, JOB)
@@ -319,7 +379,7 @@ def test_the_refusal_of_the_last_post_is_in_the_state():
     assert last["body"]["job"] == JOB
 
 
-def test_a_422_that_is_followed_by_a_taken_one_does_not_stop_posting():
+def test_a_422_that_is_followed_by_a_taken_one_does_not_stop_posting(every_window_told):
     hub = FakeHub(posts=(422, 422, 201, 422, 422, 201))
     heard, _ = listener(hub)
     running(heard, JOB)
@@ -328,7 +388,7 @@ def test_a_422_that_is_followed_by_a_taken_one_does_not_stop_posting():
     assert len(hub.posted) == 6 and heard.state()["posting"]["on"] is True
 
 
-def test_a_hub_that_cannot_be_reached_loses_that_observation_and_the_next_window_tries():
+def test_a_hub_that_cannot_be_reached_loses_that_observation_and_the_next_window_tries(every_window_told):
     hub = FakeHub()
     heard, _ = listener(hub)
     running(heard, JOB)
@@ -344,7 +404,7 @@ def test_a_hub_that_cannot_be_reached_loses_that_observation_and_the_next_window
     assert len(hub.posted) == 2  # the stand-in never saw the one that was not reached
 
 
-def test_a_hub_that_fails_is_a_failure_not_a_refusal():
+def test_a_hub_that_fails_is_a_failure_not_a_refusal(every_window_told):
     hub = FakeHub(posts=(500,))
     heard, _ = listener(hub)
     running(heard, JOB)
@@ -355,7 +415,7 @@ def test_a_hub_that_fails_is_a_failure_not_a_refusal():
     assert state["posting"]["counts"]["failed"] == 3 and state["posting"]["counts"]["refused"] == 0
 
 
-def test_nothing_but_surfaces_is_ever_asked_of_the_hub():
+def test_nothing_but_surfaces_is_ever_asked_of_the_hub(every_window_told):
     hub = FakeHub(stream=STREAM.split("id: 42")[0], jobs=[job()])
     heard, _ = listener(hub, levels=[-40, -40, -40, -31])
     heard.follow_once()
@@ -365,7 +425,8 @@ def test_nothing_but_surfaces_is_ever_asked_of_the_hub():
     ended(heard)
     heard.step()
 
-    assert len(hub.posted) == 5
+    # Four windows, the job's one stage and the job.
+    assert len(hub.posted) == 6
     assert set(hub.requests) == {("GET", "/surfaces/jobs"), ("GET", "/surfaces/events"),
                                  ("POST", "/surfaces/contributed")}
 
@@ -542,7 +603,7 @@ def test_a_stage_change_on_the_stream_is_folded_and_a_hub_without_stages_is_stil
     assert kinds == [("began", None), ("ended", None)]
 
 
-def test_a_baseline_starts_again_with_each_stage_the_stream_says():
+def test_a_baseline_starts_again_with_each_stage_the_stream_says(every_window_told):
     hub = FakeHub()
     heard, _ = listener(hub, levels=[-40, -40, -40, -31, -31, -31, -25])
     running(heard, JOB)
@@ -564,9 +625,14 @@ def test_a_baseline_starts_again_with_each_stage_the_stream_says():
     assert said[0].startswith("building the job's baseline, window 1 of 3")
     assert said[2].startswith("building the job's baseline, window 3 of 3")
     assert said[3].startswith("level rose 6 dB over the job's baseline")
-    assert [p["body"]["stage"] for p in hub.posted] == ["heating"] * 3 + ["printing"] * 4
-    assert hub.posted[5]["body"]["baseline"]["rms_db"] == pytest.approx(-31.0, abs=0.05)
-    assert hub.posted[3]["body"]["baseline"] is None
+    windows = [p["body"] for p in hub.posted if p["body"]["kind"] == "window"]
+    assert [w["stage"] for w in windows] == ["heating"] * 3 + ["printing"] * 4
+    assert windows[5]["baseline"]["rms_db"] == pytest.approx(-31.0, abs=0.05)
+    assert windows[3]["baseline"] is None
+    # Heating ended as printing began, and was told before printing's first window.
+    assert [p["body"]["kind"] for p in hub.posted][3:5] == ["stage", "window"]
+    assert hub.posted[3]["body"]["stage"] == "heating"
+    assert hub.posted[3]["body"]["heard"]["baseline"]["rms_db"] == pytest.approx(-40.0, abs=0.05)
     assert heard.state()["heard"]["stage"] == "printing"
 
 
