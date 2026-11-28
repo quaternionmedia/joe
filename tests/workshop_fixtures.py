@@ -4,6 +4,7 @@ window is taken, and a source that plays a level a window.
 """
 
 import json
+import threading
 import time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -156,3 +157,57 @@ def _listener_that_hears_nothing(hub):
         return heard
 
     return make
+
+
+class FakeSounddevice:
+    """`sounddevice` as `Voice.record_window` uses it: an input stream whose callback is
+    called with a block of silence every `every` seconds, from a thread of its own, as
+    PortAudio's is. Its module-level recording (`rec`, `wait`, `stop`) is never to be
+    used by a workshop window, and raises."""
+
+    def __init__(self, every=0.01):
+        self.every = every
+        self.opened: list[dict] = []
+        self.open = 0
+
+    def InputStream(self, **kwargs):  # noqa: N802 -- sounddevice's own name
+        fake = self
+        fake.opened.append(kwargs)
+
+        class Stream:
+            def __enter__(self):
+                self._stop = threading.Event()
+                block = np.zeros((kwargs["blocksize"], kwargs["channels"]), np.float32)
+
+                def run():
+                    while not self._stop.wait(fake.every):
+                        kwargs["callback"](block, kwargs["blocksize"], None, None)
+
+                self._thread = threading.Thread(target=run, daemon=True)
+                fake.open += 1
+                self._thread.start()
+                return self
+
+            def __exit__(self, *exc):
+                self._stop.set()
+                self._thread.join()
+                fake.open -= 1
+
+        return Stream()
+
+    def rec(self, *args, **kwargs):
+        raise AssertionError("a workshop window never uses sounddevice's module-level recording")
+
+    wait = stop = rec
+
+
+def fake_sounddevice(monkeypatch, every=0.01) -> FakeSounddevice:
+    """`sounddevice` replaced for `Modules/Voice.py`, at 22050 Hz mono on the default input."""
+    import sys
+
+    from Modules import Voice
+
+    fake = FakeSounddevice(every)
+    monkeypatch.setitem(sys.modules, "sounddevice", fake)
+    monkeypatch.setattr(Voice, "_native_format", lambda index: (Heard.RATE, 1))
+    return fake

@@ -18,7 +18,8 @@ from fastapi.testclient import TestClient
 import api
 from Modules import Access, Family, Heard, Listener, Workshop
 from tests.workshop_fixtures import (HUB, JOB, SETTINGS, STAGES, STREAM, WINDOW, Endless, FakeHub, Clock,
-                                     _listener_that_hears_nothing, ended, job, listener, running, tone)
+                                     _listener_that_hears_nothing, ended, fake_sounddevice, job, listener,
+                                     running, tone)
 
 
 @pytest.fixture
@@ -169,7 +170,7 @@ def test_a_microphone_that_is_off_is_said_and_never_listened_through(monkeypatch
     from Modules import Voice
 
     monkeypatch.setenv("JOE_ALLOW_MICROPHONE", "0")
-    monkeypatch.setattr(Voice, "_capture", lambda *a, **k: pytest.fail("opened a microphone"))
+    monkeypatch.setattr(Voice, "record_window", lambda *a, **k: pytest.fail("opened a microphone"))
     hub = FakeHub()
     heard = Listener.Listener(SETTINGS, hub=hub.hub(), source=Heard.Microphone(), clock=Clock())
     running(heard, JOB)
@@ -181,15 +182,15 @@ def test_a_microphone_that_is_off_is_said_and_never_listened_through(monkeypatch
     assert "JOE_ALLOW_MICROPHONE=1" in state["listening"]["why"]
     assert hub.posts_made() == [] and state["heard"] is None
 
-    # With it on, a window is what Voice's own capture hands back, at joe's rate.
+    # With it on, a window is what Voice's own recording hands back, at joe's rate.
     monkeypatch.setenv("JOE_ALLOW_MICROPHONE", "1")
     taken = []
 
-    def capture(seconds, device, target_rate):
+    def capture(seconds, device, target_rate, stop=None):
         taken.append((seconds, device, target_rate))
         return tone(-40.0, seconds), 0
 
-    monkeypatch.setattr(Voice, "_capture", capture)
+    monkeypatch.setattr(Voice, "record_window", capture)
     assert heard.step() == "heard"
     assert taken == [(WINDOW, None, Heard.RATE)]
     assert heard.state()["listening"] == {"on": True, "why": None, "yielded": False}
@@ -198,7 +199,7 @@ def test_a_microphone_that_is_off_is_said_and_never_listened_through(monkeypatch
     def broken(*args, **kwargs):
         raise Voice.NoMicrophoneError("no device")
 
-    monkeypatch.setattr(Voice, "_capture", broken)
+    monkeypatch.setattr(Voice, "record_window", broken)
     assert heard.step() == "off"
     assert heard.state()["listening"]["why"] == "no microphone could be recorded from: no device"
 
@@ -471,6 +472,82 @@ def test_the_listener_stops_cleanly():
     assert state["started"] is False and state["following"]["connected"] is False
     assert state["listening"] == {"on": False, "why": "stopped", "yielded": False}
     heard.stop()  # a second stop is nothing
+
+
+def test_a_microphone_window_ends_within_a_tenth_of_a_second_of_a_stop(monkeypatch):
+    # Blocks arrive five times faster than the sound they hold, so a ten-second window
+    # would take two seconds to fill.
+    fake = fake_sounddevice(monkeypatch, every=0.02)
+    stop = threading.Event()
+
+    whole = Heard.Microphone().read(0.5, stop)
+    assert whole.size == int(0.5 * Heard.RATE) and fake.open == 0
+
+    threading.Timer(0.2, stop.set).start()
+    began = time.monotonic()
+    with pytest.raises(Heard.Stopped):
+        Heard.Microphone().read(10.0, stop)
+    assert time.monotonic() - began < 0.6 and fake.open == 0
+    # Each window is a stream of its own (the fake refuses `sd.rec`, `sd.wait` and
+    # `sd.stop`, which a level test's recording would stop or be stopped by).
+    assert len(fake.opened) == 2
+
+
+def test_a_listener_stopped_while_a_window_is_taken_drops_it_and_tells_the_hub_nothing():
+    hub = Endless(jobs=[job()])
+    heard, _ = listener(hub)
+    reading = threading.Event()
+
+    def read(seconds, stop=None):
+        reading.set()
+        stop.wait(30)
+        raise Heard.Stopped()
+
+    heard.source.read = read
+    heard.start()
+    assert reading.wait(30)
+    threads = list(heard._threads)
+
+    began = time.monotonic()
+    heard.stop()
+
+    assert time.monotonic() - began < 1.0
+    assert not any(t.is_alive() for t in threads)
+    assert hub.posts_made() == [] and heard.state()["posting"]["counts"]["windows"] == 0
+
+
+def test_a_window_that_outlasts_a_stop_is_dropped_and_its_thread_ends_cleanly(monkeypatch):
+    failures = []
+    monkeypatch.setattr(threading, "excepthook", lambda args: failures.append(args.exc_value))
+    reading = threading.Event()
+
+    class Deaf:
+        """A microphone the listener makes itself, whose window does not end on a stop."""
+
+        name = "microphone"
+
+        def __init__(self, chosen=None):
+            pass
+
+        def read(self, seconds, stop=None):
+            reading.set()
+            time.sleep(0.5)
+            return tone(-40.0, seconds)
+
+    monkeypatch.setattr(Heard, "Microphone", Deaf)
+    hub = Endless(jobs=[job()])
+    heard = Listener.Listener(SETTINGS, hub=hub.hub(), clock=Clock(), backoff=(0.01, 0.04))
+    heard.start()
+    assert reading.wait(30)
+    threads = list(heard._threads)
+
+    heard.stop(timeout=0.1)
+
+    assert heard.state()["started"] is False
+    for thread in threads:
+        thread.join(5)
+    assert not any(t.is_alive() for t in threads)
+    assert failures == [] and hub.posts_made() == []
 
 
 def test_the_state_route_serves_the_listener(monkeypatch):

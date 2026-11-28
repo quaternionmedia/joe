@@ -157,3 +157,48 @@ def test_a_recording_is_played_through_in_windows_and_looped(tmp_path):
     assert np.array_equal(second[-Heard.RATE:], first[:Heard.RATE])
     assert Heard.measure(first)["dominant_hz"] == pytest.approx(220.0, abs=6.0)
     assert Heard.measure(third)["rms_db"] == pytest.approx(20 * np.log10(0.1 / np.sqrt(2)), abs=0.5)
+
+
+def test_a_stream_waiting_for_the_hub_s_next_line_ends_at_once_when_closed():
+    # A real socket, as a stand-in transport has no wait to wake: the hub answers the
+    # stream's head and one comment, then says nothing, as it does for 15 s at a time.
+    import socket
+    import threading
+    import time
+
+    server = socket.create_server(("127.0.0.1", 0))
+    port = server.getsockname()[1]
+    held = []
+
+    def answer():
+        conn, _ = server.accept()
+        held.append(conn)
+        conn.recv(65536)
+        conn.sendall(b"HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\n"
+                     b"Transfer-Encoding: chunked\r\n\r\nd\r\n: still here\n\r\n")
+
+    threading.Thread(target=answer, daemon=True).start()
+    hub = Workshop.Hub(f"http://127.0.0.1:{port}")
+    stream = hub.follow([Workshop.SURFACE])
+    read, ended = [], []
+
+    def follow():
+        try:
+            read.extend(stream.lines())
+        except Exception as error:  # noqa: BLE001 -- how it ended is not the question
+            ended.append(error)
+
+    reader = threading.Thread(target=follow, daemon=True)
+    reader.start()
+    time.sleep(0.3)
+    assert reader.is_alive()  # waiting for the hub's next line
+
+    began = time.monotonic()
+    stream.close()
+    reader.join(2.0)
+
+    assert not reader.is_alive() and time.monotonic() - began < 1.0
+    hub.close()
+    for conn in held:
+        conn.close()
+    server.close()

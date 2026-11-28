@@ -95,8 +95,7 @@ export class WorkshopPanel {
     this.state = null;
     this._button.hidden = true;
     this._part('workshop-settings').hidden = true;
-    for (const name of ['workshop-listening', 'workshop-said', 'workshop-observation', 'workshop-heard-job',
-                        'workshop-stop-note']) {
+    for (const name of ['workshop-listening', 'workshop-said', 'workshop-observation', 'workshop-heard-job']) {
       this._say(name, '');
     }
     this._part('workshop-following').replaceChildren(offNote('workshop', this._doc));
@@ -145,9 +144,6 @@ export class WorkshopPanel {
       jobs.append(li);
     }
 
-    // A window being recorded from a microphone cannot be cut short.
-    this._say('workshop-stop-note', state.started && state.source === 'microphone'
-      ? `Stopping takes effect when the window being recorded ends, up to ${state.window_seconds} s.` : '');
     this._measures(state.heard);
     const posting = state.posting || {};
     const last = state.last_observation;

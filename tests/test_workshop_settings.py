@@ -7,8 +7,13 @@ None of these needs apothecary or a microphone: the hub is the stand-in of
 Every test keeps its choices in a folder of its own (`tests/conftest.py`).
 """
 
+import asyncio
 import json
 import stat
+import threading
+import time
+
+import httpx
 
 import pytest
 from fastapi.testclient import TestClient
@@ -178,7 +183,7 @@ def test_the_microphone_hears_only_the_machine_it_is_at():
 def test_a_chosen_microphone_that_is_not_plugged_in_is_said_and_no_other_is_opened(monkeypatch):
     opened = []
     monkeypatch.setattr(Voice, "list_input_devices", lambda: INPUTS[:1])
-    monkeypatch.setattr(Voice, "_capture", lambda *a, **k: opened.append(a) or ([0.0] * 10, 0))
+    monkeypatch.setattr(Voice, "record_window", lambda *a, **k: opened.append(a) or ([0.0] * 10, 0))
     chosen = {"index": 3, "name": "USB PnP Sound Device: Audio", "hostapi": "ALSA"}
 
     with pytest.raises(Heard.SourceOff, match="is not among this machine's inputs now"):
@@ -189,3 +194,69 @@ def test_a_chosen_microphone_that_is_not_plugged_in_is_said_and_no_other_is_open
     monkeypatch.setattr(Voice, "list_input_devices", lambda: [INPUTS[0], dict(INPUTS[1], index=5)])
     Heard.Microphone(chosen).read(2.0)
     assert opened[-1][1] == 5
+
+
+def test_changing_a_setting_while_listening_holds_up_none_of_joe_s_other_answers(monkeypatch):
+    class Slow:
+        """A listener whose stop takes a second, as one would whose window is ending."""
+
+        def __init__(self):
+            self.started = True
+
+        def start(self):
+            self.started = True
+
+        def stop(self, timeout=5.0):
+            time.sleep(1.0)
+            self.started = False
+
+        def state(self):
+            return {"started": self.started}
+
+    monkeypatch.setattr(api, "_workshop", Slow())
+    monkeypatch.setattr(api, "_make_listener", Slow)
+
+    async def both():
+        transport = httpx.ASGITransport(app=api.app)
+        async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as client:
+            changing = asyncio.create_task(
+                client.put("/api/workshop/settings", json={"hub": "http://127.0.0.1:6284"}))
+            # Timed from before the change is let run: a change that held the event loop
+            # holds this wait, and the answer after it, until the listener has stopped.
+            began = time.monotonic()
+            await asyncio.sleep(0.2)
+            health = await client.get("/api/health")
+            return health, time.monotonic() - began, await changing
+
+    health, took, changed = asyncio.run(both())
+
+    assert health.status_code == 200 and took < 0.7
+    assert changed.status_code == 200 and changed.json()["hub"] == "http://127.0.0.1:6284"
+
+
+def test_starts_and_changes_that_overlap_leave_one_listener_running(monkeypatch):
+    made = []
+
+    class Stand:
+        def __init__(self):
+            self.started = False
+            made.append(self)
+
+        def start(self):
+            time.sleep(0.05)
+            self.started = True
+
+        def stop(self, timeout=5.0):
+            time.sleep(0.05)
+            self.started = False
+
+    monkeypatch.setattr(api, "_make_listener", Stand)
+    monkeypatch.setattr(api, "_workshop", Stand())
+    turns = [threading.Thread(target=call) for call in [api._start_workshop] * 3 + [api._again_if_started] * 3]
+
+    for turn in turns:
+        turn.start()
+    for turn in turns:
+        turn.join()
+
+    assert sum(listening.started for listening in made) == 1

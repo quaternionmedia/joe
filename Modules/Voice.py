@@ -183,6 +183,71 @@ def _capture(duration: float, device: int | str | None, target_rate: int = 16000
     return _to_mono_16k(frames, rate, target_rate), index
 
 
+class Stopped(Exception):
+    """A recording ended early because it was asked to stop."""
+
+
+# How long a window's stream may deliver nothing, past its length, before it is
+# not believed: a device that opened and never calls back.
+SILENT_STREAM = 5.0
+
+
+def record_window(duration: float, device: int | str | None, target_rate: int = 16000,
+                  stop=None, block_seconds: float = 0.1):
+    """Record `duration` seconds from `device`, mono float32 at `target_rate`, on a
+    stream of its own: `(samples, index)`. `Stopped` within a block of `stop` (a
+    `threading.Event`) being set.
+
+    It never touches sounddevice's one module-level recording (`sd.rec`, `sd.wait`,
+    `sd.stop`), which every `sd.rec` stops before it starts: a level test and the
+    workshop's window cannot cut each other short. Blocks arrive through a callback,
+    as `_capture_until_silence`'s do, for host APIs with no blocking reads."""
+    index = resolve_input_device(device)
+    rate, channels = _native_format(index)
+
+    import time
+
+    import sounddevice as sd
+
+    total = int(duration * rate)
+    block = max(1, int(rate * block_seconds))
+    arrived: queue.Queue = queue.Queue()
+
+    def on_block(indata, frames, time_info, status):
+        # PortAudio reuses `indata` once this returns, so the queue gets a copy.
+        arrived.put(indata.copy())
+
+    taken, count = [], 0
+    deadline = time.monotonic() + duration + SILENT_STREAM
+    try:
+        with sd.InputStream(samplerate=rate, channels=channels, dtype="float32",
+                            device=index, blocksize=block, callback=on_block):
+            while count < total:
+                if stop is not None and stop.is_set():
+                    raise Stopped()
+                try:
+                    data = arrived.get(timeout=block_seconds)
+                except queue.Empty:
+                    if time.monotonic() > deadline:
+                        raise NoMicrophoneError(
+                            f"device {index if index is not None else 'default'} opened at "
+                            f"{rate} Hz / {channels}ch and delivered nothing") from None
+                    continue
+                taken.append(data)
+                count += len(data)
+    except (Stopped, NoMicrophoneError):
+        raise
+    except Exception as exc:
+        raise NoMicrophoneError(
+            f"Recording failed on device {index if index is not None else 'default'} "
+            f"at {rate} Hz / {channels}ch: {exc}"
+        ) from exc
+
+    frames = np.concatenate(taken)[:total]
+    _reject_unusable(frames, index)
+    return np.asarray(_to_mono_16k(frames, rate, target_rate), dtype=np.float32), index
+
+
 def _reject_unusable(frames, index: int | None) -> None:
     """Refuse samples no microphone produced.
 

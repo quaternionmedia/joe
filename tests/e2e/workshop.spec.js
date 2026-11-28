@@ -54,8 +54,6 @@ test('the Workshop window says which job joe hears, what it measured, and whethe
   await expect(page.getByTestId('workshop-listening'))
     .toHaveText('Listening to the microphone USB PnP Sound Device: Audio at garage/printer_1, 10 s at a time.');
   await expect(page.getByTestId('workshop-jobs')).toHaveText(`print on garage/printer_1 (printing), since 12:03:00 (${JOB})`);
-  await expect(page.getByTestId('workshop-stop-note'))
-    .toHaveText('Stopping takes effect when the window being recorded ends, up to 10 s.');
   await expect(page.getByTestId('workshop-heard-job')).toHaveText(`Job ${JOB}, window 4, 12:03:40`);
   const rows = page.locator('[data-testid="workshop-measures"] tbody tr');
   await expect(rows.nth(0)).toHaveText('level-31.0 dBFS+9.0 dB');

@@ -72,6 +72,7 @@ from datetime import datetime
 from pathlib import Path
 
 from fastapi import APIRouter, Depends, FastAPI, HTTPException, Query, Request, Response
+from fastapi.concurrency import run_in_threadpool
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from fastapi.routing import APIRoute
@@ -111,7 +112,8 @@ async def _lifespan(_app):
         yield
     finally:
         stop.set()
-        _workshop.stop()
+        with _workshop_turn:
+            _workshop.stop()
 
 
 app = FastAPI(title="Joe API", version="0.1.0", lifespan=_lifespan)
@@ -1234,6 +1236,10 @@ async def family_events(request: Request):
 _workshop = Listener.Listener(Workshop.Settings(
     hub=Workshop.DEFAULT_HUB, source=Workshop.DEFAULT_SOURCE, file=None,
     window=Workshop.DEFAULT_WINDOW))
+# One turn at a time to start, stop or change the listener: two started side by side
+# would both hold the microphone and both post as joe. Every route that takes it is
+# run off the event loop, as a stop waits for the listener's threads to end.
+_workshop_turn = threading.Lock()
 
 
 _HELD = ("listening", "holding", "hearing", "pausing", "transcribing")
@@ -1263,10 +1269,11 @@ def _start_workshop() -> Listener.Listener:
     """The listener, started on the settings as they stand now. One already
     started is left as it is."""
     global _workshop
-    if not _workshop.started:
-        _workshop = _make_listener()
-    _workshop.start()
-    return _workshop
+    with _workshop_turn:
+        if not _workshop.started:
+            _workshop = _make_listener()
+        _workshop.start()
+        return _workshop
 
 
 @app.get("/api/workshop", dependencies=WORKSHOP)
@@ -1292,8 +1299,9 @@ def workshop_start():
 @app.post("/api/workshop/stop", dependencies=WORKSHOP)
 def workshop_stop():
     """Stop listening and following; the state says it stopped."""
-    _workshop.stop()
-    return _workshop.state()
+    with _workshop_turn:
+        _workshop.stop()
+        return _workshop.state()
 
 
 def _settings_now() -> dict:
@@ -1311,10 +1319,11 @@ def _settings_now() -> dict:
 def _again_if_started() -> None:
     """A listener that runs is started again on the settings as they now stand."""
     global _workshop
-    if _workshop.started:
-        _workshop.stop()
-        _workshop = _make_listener()
-        _workshop.start()
+    with _workshop_turn:
+        if _workshop.started:
+            _workshop.stop()
+            _workshop = _make_listener()
+            _workshop.start()
 
 
 @app.get("/api/workshop/settings", dependencies=WORKSHOP)
@@ -1336,6 +1345,10 @@ async def workshop_keep(request: Request):
         changes = await request.json()
     except ValueError:
         raise HTTPException(status_code=422, detail="the settings are a JSON object")
+    return await run_in_threadpool(_keep_settings, changes)
+
+
+def _keep_settings(changes) -> dict:
     try:
         Workshop.keep(changes)
         _again_if_started()
@@ -1352,8 +1365,12 @@ async def workshop_token(request: Request):
         body = await request.json()
     except ValueError:
         body = None
+    return await run_in_threadpool(_keep_token, body.get("token") if isinstance(body, dict) else None)
+
+
+def _keep_token(token) -> dict:
     try:
-        Workshop.keep_token(body.get("token") if isinstance(body, dict) else None)
+        Workshop.keep_token(token)
         _again_if_started()
     except ValueError as error:
         raise HTTPException(status_code=422, detail=str(error))

@@ -30,6 +30,7 @@ import ipaddress
 import json
 import os
 import re
+import socket
 from collections.abc import Iterator, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -710,6 +711,16 @@ class Stream:
         yield from self._response.iter_lines()
 
     def close(self) -> None:
+        """End the stream at once, even while another thread waits in `lines` for the
+        hub's next line: the socket is shut down first, which wakes that wait, as
+        closing it alone does not on Linux (the hub says something only every 15 s)."""
+        network = self._response.extensions.get("network_stream")
+        try:
+            sock = network.get_extra_info("socket") if network is not None else None
+            if sock is not None:
+                sock.shutdown(socket.SHUT_RDWR)
+        except (OSError, AttributeError):  # already shut, or not a socket of its own
+            pass
         try:
             self._response.close()
         except Exception:  # noqa: BLE001 -- closing a stream that has gone is not an error

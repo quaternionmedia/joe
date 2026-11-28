@@ -66,6 +66,10 @@ class SourceOff(Exception):
     """A source that cannot be heard now, and the plain reason why."""
 
 
+class Stopped(Exception):
+    """A window ended early, as the listener was stopped while it was taken."""
+
+
 # --- the measures -----------------------------------------------------------------------------
 
 
@@ -379,7 +383,10 @@ class Microphone:
     found by name and host API each window, as devices are renumbered when one is
     plugged in or out. A chosen input that is not there now is `SourceOff` saying so:
     joe never falls back to another input, which would be another room's sound, or
-    a camera's. None is the audio backend's default input."""
+    a camera's. None is the audio backend's default input.
+
+    A window is recorded on a stream of its own (`Voice.record_window`) and ends
+    within a tenth of a second of `stop` being set, as `Stopped`."""
 
     name = "microphone"
 
@@ -399,7 +406,9 @@ class Microphone:
                                 f"({self.chosen.get('hostapi')}), is not among this machine's "
                                 f"inputs now: plug it in, or choose another")
         try:
-            samples, _ = Voice._capture(seconds, index, target_rate=RATE)
+            samples, _ = Voice.record_window(seconds, index, target_rate=RATE, stop=stop)
+        except Voice.Stopped as stopped:
+            raise Stopped() from stopped
         except Voice.NoMicrophoneError as error:
             raise SourceOff(f"no microphone could be recorded from: {error}") from error
         return np.asarray(samples, dtype=np.float32)

@@ -103,8 +103,19 @@ turn on the microphone.
 
    - test: tests/test_listener.py::test_the_listener_stops_cleanly
 
-   A window being recorded from the microphone cannot be cut short, so a stop
-   takes effect when it ends, and the window says so.
+   A stop ends the window being recorded within a tenth of a second, each window
+   being a stream of its own, and the hub's stream at once; nothing is told the
+   hub once a stop is asked, and a window that outlasts it is dropped. Starting,
+   stopping and changing the listener take one turn at a time, away from the
+   routes' event loop: two listeners never run side by side, and a change waits
+   for no window while joe's other answers wait for it.
+
+   - test: tests/test_listener.py::test_a_microphone_window_ends_within_a_tenth_of_a_second_of_a_stop
+   - test: tests/test_listener.py::test_a_listener_stopped_while_a_window_is_taken_drops_it_and_tells_the_hub_nothing
+   - test: tests/test_listener.py::test_a_window_that_outlasts_a_stop_is_dropped_and_its_thread_ends_cleanly
+   - test: tests/test_workshop.py::test_a_stream_waiting_for_the_hub_s_next_line_ends_at_once_when_closed
+   - test: tests/test_workshop_settings.py::test_changing_a_setting_while_listening_holds_up_none_of_joe_s_other_answers
+   - test: tests/test_workshop_settings.py::test_starts_and_changes_that_overlap_leave_one_listener_running
 
 ## 2. A job starts on the hub
 
@@ -207,8 +218,7 @@ turn on the microphone.
 
 2. The **Workshop** window (▦ **Panels** menu) shows the same: the job heard,
    its measures, and the last observation. A job shows its stage when the hub
-   says one, a count of one is "1 onset", and a microphone's note says a stop
-   comes when the window being recorded ends.
+   says one, and a count of one is "1 onset".
 
    - spec: the Workshop window says which job joe hears, what it measured, and whether the hub took the last observation
 

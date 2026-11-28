@@ -142,9 +142,11 @@ class Listener:
             thread.start()
 
     def stop(self, timeout: float = 5.0) -> None:
-        """End both threads and close the hub. A window being recorded from a
-        microphone ends first; the threads are daemons, so a stop that times out
-        leaves nothing holding the process open."""
+        """End both threads and close the hub. A window being recorded ends within a
+        tenth of a second, and the hub's stream at once; neither thread posts
+        anything once a stop is asked. The threads are daemons: one that has not
+        ended by `timeout` keeps the hub and the source it was using, ends on its
+        own, and holds nothing open past the process."""
         with self._lock:
             if not self.started:
                 return
@@ -155,15 +157,16 @@ class Listener:
             stream.close()
         for thread in self._threads:
             thread.join(timeout)
+        ended = not any(thread.is_alive() for thread in self._threads)
         with self._lock:
             self._threads = []
             self.started = False
             self._following["connected"] = False
             self._listening = {"on": False, "why": "stopped", "yielded": False}
-            hub = self.hub
-            if self._own["hub"]:
+            hub = self.hub if ended else None
+            if ended and self._own["hub"]:
                 self.hub = None
-            if self._own["source"]:
+            if ended and self._own["source"]:
                 self.source = None
         if hub is not None:
             hub.close()
@@ -197,6 +200,10 @@ class Listener:
         self._parser.reset()
         delivered = False
         with self._lock:
+            if self._stop.is_set():
+                # Stopped while the stream was being opened, after `stop` looked for one.
+                stream.close()
+                return False
             self._stream = stream
             self._following.update(connected=True, error=None)
         try:
@@ -255,8 +262,13 @@ class Listener:
         """One turn of listening. `idle`: no job runs, so nothing was taken.
         `off`: the source cannot be heard, and `state` says why. `yield`: the microphone
         is a conversation's just now, and `state` says so. `heard`: one
-        window was taken, measured and posted for each job that ran through it."""
-        self._flush_summaries()
+        window was taken, measured and posted for each job that ran through it.
+        `stopped`: the listener was stopped, and the window being taken is dropped."""
+        with self._lock:
+            source = self.source
+        if self._stop.is_set() or source is None:
+            return "stopped"
+        self._flush_summaries(source.name)
         with self._lock:
             began = {job["id"]: job for job in self._here()}
             elsewhere = len(self.fold.running()) - len(began)
@@ -268,14 +280,16 @@ class Listener:
             else:
                 self._listening_is(False, "no job is running on the hub")
             return "idle"
-        if self._yield_to is not None and self.source.name == "microphone":
+        if self._yield_to is not None and source.name == "microphone":
             held = self._yield_to()
             if held:
                 self._listening_is(False, f"yielding the microphone: {held}", yielded=True)
                 return "yield"
         start = self._clock()
         try:
-            samples = self.source.read(self.settings.window, self._stop)
+            samples = source.read(self.settings.window, self._stop)
+        except Heard.Stopped:
+            return "stopped"
         except Heard.SourceOff as off:
             self._listening_is(False, str(off))
             return "off"
@@ -283,6 +297,8 @@ class Listener:
             self._listening_is(False, f"the source failed: {type(failure).__name__}: {failure}")
             return "off"
         end = self._clock()
+        if self._stop.is_set():
+            return "stopped"
         try:
             measures = Heard.measure(samples)
         except Exception as failure:  # noqa: BLE001 -- said in the state, tried again next window
@@ -292,7 +308,7 @@ class Listener:
         with self._lock:
             ran_through = [job for job_id, job in began.items() if self.fold.is_running(job_id)]
         for job in ran_through:
-            self._heard_in(job, start, end, measures)
+            self._heard_in(job, start, end, measures, source.name)
         return "heard"
 
     def _here(self) -> list[dict]:
@@ -305,7 +321,8 @@ class Listener:
         chosen = self.settings.machine or {}
         return chosen.get("path") or chosen.get("identity") or chosen.get("port") or "every machine"
 
-    def _heard_in(self, job: dict, start: datetime, end: datetime, measures: dict) -> None:
+    def _heard_in(self, job: dict, start: datetime, end: datetime, measures: dict,
+                  source: str) -> None:
         with self._lock:
             course = self._courses.setdefault(job["id"], Heard.Course(job["id"]))
             stage = (self.fold.jobs.get(job["id"]) or job).get("stage")
@@ -314,18 +331,18 @@ class Listener:
             told = course.tell(change, end)
             number = len(course.windows)
             self._counts["windows"] += 1
-            body = Heard.window_body(job, self.source.name, start, end, number, measures, course,
-                                     change, stage)
+            body = Heard.window_body(job, source, start, end, number, measures, course, change,
+                                     stage)
             self._heard = {"job": job["id"], "machine": body["machine"], "window": number,
                            "at": end.isoformat(timespec="seconds"), "heard": measures,
                            "baseline": course.baseline, "change_db": change, "said": body["said"],
                            "stage": stage, "told": told}
         for summary in closed:
-            self._post(Heard.stage_body(job, self.source.name, summary), end)
+            self._post(Heard.stage_body(job, source, summary), end)
         if told:
             self._post(body, end)
 
-    def _flush_summaries(self) -> None:
+    def _flush_summaries(self, source: str) -> None:
         with self._lock:
             ended, self._ended = self._ended, []
         for job in ended:
@@ -335,9 +352,9 @@ class Listener:
                 at = self._clock()
                 course.close()
                 for summary in course.closing:
-                    self._post(Heard.stage_body(job, self.source.name, summary), at)
+                    self._post(Heard.stage_body(job, source, summary), at)
                 course.closing = []
-                self._post(Heard.summary_body(job, self.source.name, course, at), at)
+                self._post(Heard.summary_body(job, source, course, at), at)
 
     def _listen(self) -> None:
         try:
@@ -358,8 +375,11 @@ class Listener:
     # --- telling the hub --------------------------------------------------------------------
 
     def _post(self, body: dict, at: datetime) -> None:
-        """Post one observation, and keep what became of it. Never retried."""
+        """Post one observation, and keep what became of it. Never retried, and never
+        once the listener is stopping."""
         with self._lock:
+            if self._stop.is_set():
+                return
             if body["kind"] == "window" and not self.fold.is_running(body["job"]):
                 # A window is about a job that is running; once it has ended,
                 # its summary is what is left to say.
