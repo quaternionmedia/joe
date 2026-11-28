@@ -53,13 +53,17 @@ UNITS = {"rms_db": "dBFS", "peak_db": "dBFS", "dominant_hz": "Hz", "band_db": "d
          "onsets": "count"}
 FORMAT = "joe.heard/1"
 # What joe tells the hub of a job: its first window, then a window only when what is
-# said of it changes, at most one each `TELL_GAP` seconds and `TELL_MOST` in a job;
-# and, whatever was told, a summary of each stage as it ends and one of the job. Every
-# window is still measured and shown on joe's own page.
+# said of it changes, at most one each `TELL_GAP` seconds and `TELL_MOST` in a job, the
+# first among them; a summary of each of its first `STAGES_TOLD` stages as it ends; and
+# one of the job. Every window is still measured and shown on joe's own page.
 TELL_GAP = 60.0
 TELL_MOST = 48
-# The most stages a job's summary lists.
+# The most stages a job's summary lists, and the most told the hub one by one: a print
+# goes through a handful (heating, homing, probing, first layer, printing), and one that
+# goes back and forth is summarised, not told stage by stage, so a job is at most
+# `TELL_MOST + STAGES_TOLD + 1` of what the hub keeps of joe.
 STAGES_KEPT = 50
+STAGES_TOLD = 12
 # The least time between two listings of the inputs while a chosen one is missing.
 RESCAN_EVERY = 10.0
 
@@ -159,6 +163,8 @@ class Course:
         self._told_at: datetime | None = None
         self.told = 0
         self.untold = 0
+        self.stages_told = 0
+        self.stages_untold = 0
 
     def add(self, measures: dict, at: datetime, stage: str | None = None,
             began: datetime | None = None, heard_with=None) -> dict | None:
@@ -199,9 +205,12 @@ class Course:
     def tell(self, change: dict | None, at: datetime) -> bool:
         """Whether the window just taken is told the hub: the job's first, and after a
         stage's baseline each whose said change differs from the last told, at most one
-        each `TELL_GAP` seconds and `TELL_MOST` in the job. One not told for the gap or
-        the most is counted in `untold`, and told once the gap allows if it lasts."""
+        each `TELL_GAP` seconds -- the first window's among them -- and `TELL_MOST` in the
+        job, the first included. One not told for the gap or the most is counted in
+        `untold`, and told once the gap allows if it lasts."""
         if len(self.windows) == 1:
+            self._told_at = at
+            self.told += 1
             return True
         key = said_key(change)
         if key is None or key == self._said:
@@ -212,6 +221,15 @@ class Course:
             return False
         self._said, self._told_at = key, at
         self.told += 1
+        return True
+
+    def tell_stage(self) -> bool:
+        """Whether a stage that ended is told the hub: the job's first `STAGES_TOLD`.
+        One past them is counted in `stages_untold`, and is in the job's summary."""
+        if self.stages_told >= STAGES_TOLD:
+            self.stages_untold += 1
+            return False
+        self.stages_told += 1
         return True
 
     def close(self) -> dict | None:
@@ -372,7 +390,8 @@ def summary_body(job: dict, source: str, course: Course, at: datetime) -> dict:
         "stages": [{key: s[key] for key in ("stage", "from", "to", "windows")}
                    | {"rms_db": s["rms_db"]["mean"]} for s in course.stages[-STAGES_KEPT:]],
         "stages_total": len(course.stages),
-        "told": {"windows": course.told + (1 if course.windows else 0), "untold": course.untold},
+        "told": {"windows": course.told, "untold": course.untold, "stages": course.stages_told,
+                 "stages_untold": course.stages_untold},
         "units": UNITS,
         "said": (f"heard {count} window{'s' if count != 1 else ''} while the job ran" if count
                  else "heard nothing while the job ran"),

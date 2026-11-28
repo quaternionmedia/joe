@@ -209,7 +209,9 @@ def test_a_job_s_first_window_each_change_said_and_its_summaries_are_told():
     heard, _ = listener(hub, levels=[-40, -40, -40, -31, -31, -40])
     running(heard, JOB)
 
-    for _ in range(6):
+    assert heard.step() == "heard"
+    heard._clock.advance(60)  # the next windows come a minute after the first was told
+    for _ in range(5):
         assert heard.step() == "heard"
     ended(heard)
     assert heard.step() == "idle"
@@ -227,14 +229,14 @@ def test_a_job_s_first_window_each_change_said_and_its_summaries_are_told():
         datetime.fromisoformat(post["at"])
     stage = hub.posted[2]["body"]
     assert stage["stage"] is None and stage["heard"]["windows"] == 6
-    assert (stage["from"], stage["to"]) == ("2026-11-16T12:03:00+00:00", "2026-11-16T12:03:12+00:00")
+    assert (stage["from"], stage["to"]) == ("2026-11-16T12:03:00+00:00", "2026-11-16T12:04:12+00:00")
     assert stage["said"] == "heard the job in 6 windows: level -40.0 to -31.0 dBFS, 6 onsets"
     summary = hub.posted[-1]["body"]
     assert summary["heard"]["windows"] == 6
     assert summary["heard"]["rms_db"]["max"] == pytest.approx(-31.0, abs=0.05)
     assert summary["heard"]["furthest_from_baseline"]["rms_db"] == pytest.approx(9.0, abs=0.05)
     assert summary["ended"]["outcome"] == "done"
-    assert summary["told"] == {"windows": 2, "untold": 1}
+    assert summary["told"] == {"windows": 2, "untold": 1, "stages": 1, "stages_untold": 0}
     assert summary["stages_total"] == 1 and summary["stages"][0]["windows"] == 6
     assert heard.state()["posting"]["counts"] == {
         "windows": 6, "posted": 4, "accepted": 4, "refused": 0, "failed": 0}
@@ -245,13 +247,13 @@ def test_a_job_s_first_window_each_change_said_and_its_summaries_are_told():
 
 
 def test_a_change_is_told_no_oftener_than_a_minute_and_no_more_than_the_most(monkeypatch):
-    monkeypatch.setattr(Heard, "TELL_MOST", 2)
+    monkeypatch.setattr(Heard, "TELL_MOST", 3)
     course = Heard.Course(JOB)
     at = datetime.fromisoformat("2026-11-16T12:00:00+00:00")
     quiet = {"rms_db": 0.0, "band_db": {"low": 0.0, "mid": 0.0, "high": 0.0}}
     loud = {"rms_db": 9.0, "band_db": {"low": 0.0, "mid": 9.0, "high": 0.0}}
     course.windows = [{}]
-    assert course.tell(None, at) is True  # the job's first window
+    assert course.tell(None, at) is True  # the job's first window, told: the minute starts
     course.windows = [{}, {}]
 
     def told(change, seconds):
@@ -259,15 +261,36 @@ def test_a_change_is_told_no_oftener_than_a_minute_and_no_more_than_the_most(mon
 
     assert told(None, 10) is False      # the baseline is still being heard
     assert told(quiet, 20) is False     # nothing changed from it
-    assert told(loud, 30) is True       # the level rose: said
-    assert told(loud, 40) is False      # the same, said again: not told
-    assert told(quiet, 50) is False     # back within it, before the minute: counted
-    assert told(quiet, 91) is True      # still back within it, a minute on: told
-    assert told(loud, 200) is False     # the most in a job were told
-    assert (course.told, course.untold) == (2, 2)
+    assert told(loud, 30) is False      # the level rose, within a minute of the first: counted
+    assert told(loud, 61) is True       # still risen, a minute on: told
+    assert told(loud, 70) is False      # the same, said again: not told
+    assert told(quiet, 80) is False     # back within it, before the minute: counted
+    assert told(quiet, 122) is True     # still back within it, a minute on: told
+    assert told(loud, 300) is False     # the most in a job, the first among them, were told
+    assert (course.told, course.untold) == (3, 3)
 
 
-def test_a_stage_that_ends_is_told_before_the_next_stage_s_first_window():
+def test_a_job_that_goes_back_and_forth_between_stages_tells_the_first_few_and_counts_the_rest(
+        monkeypatch):
+    monkeypatch.setattr(Heard, "STAGES_TOLD", 3)
+    hub = FakeHub()
+    heard, _ = listener(hub)
+    running(heard, JOB)
+
+    for stage in ["heating", "paused", "first layer"] * 3:
+        heard.fold.jobs[JOB]["stage"] = stage
+        heard.step()
+    ended(heard)
+    heard.step()
+
+    kinds = [p["body"]["kind"] for p in hub.posted]
+    assert kinds.count("stage") == 3 and kinds[-1] == "summary"
+    summary = hub.posted[-1]["body"]
+    assert summary["stages_total"] == 9 and len(summary["stages"]) == 9
+    assert summary["told"]["stages"] == 3 and summary["told"]["stages_untold"] == 6
+
+
+def test_a_stage_that_ends_is_told_before_the_next_stage_s_first_window(every_window_told):
     hub = FakeHub()
     heard, _ = listener(hub, levels=[-40, -40, -50, -50])
     running(heard, JOB)
@@ -277,9 +300,12 @@ def test_a_stage_that_ends_is_told_before_the_next_stage_s_first_window():
         heard.fold.jobs[JOB]["stage"] = stage
         heard.step()
 
-    assert [(p["body"]["kind"], p["body"].get("stage")) for p in hub.posted] == [
-        ("window", "heating"), ("stage", "heating")]
-    told = hub.posted[1]["body"]
+    # Every window told, so the next stage's first is among the posts, after the summary.
+    assert [(p["body"]["kind"], p["body"].get("stage"), p["body"].get("window", {}).get("number"))
+            for p in hub.posted] == [
+        ("window", "heating", 1), ("window", "heating", 2), ("stage", "heating", None),
+        ("window", "homing", 3), ("window", "homing", 4)]
+    told = hub.posted[2]["body"]
     assert told["from"] == "2026-11-16T12:03:00+00:00" and told["to"] == "2026-11-16T12:03:04+00:00"
     assert told["seconds"] == 4.0 and told["heard"]["windows"] == 2
     assert told["heard"]["baseline"] is None  # two windows are no baseline

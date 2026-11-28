@@ -204,14 +204,16 @@ turn on the microphone.
 1. What joe tells the hub goes to `POST /surfaces/contributed` as `by: "joe"`,
    about the `jobs` surface, frame `none`, keyed by the job's id: the job's first
    window; each window whose said change differs from the last told, at most one
-   a minute and 48 in a job; a summary of each stage as it ends, before the next
-   stage's first window; and one of the job. Every window is still measured and
+   a minute after the last told (the first among them) and 48 in a job; a summary
+   of each of the job's first 12 stages as it ends, before the next stage's first
+   window; and one of the job, which counts what was held back. Every window is still measured and
    shown on joe's page. Each stays under the hub's 16 KB, and a long print stays
    well inside what the hub keeps of a member.
 
    - test: tests/test_listener.py::test_a_job_s_first_window_each_change_said_and_its_summaries_are_told
    - test: tests/test_listener.py::test_a_change_is_told_no_oftener_than_a_minute_and_no_more_than_the_most
    - test: tests/test_listener.py::test_a_stage_that_ends_is_told_before_the_next_stage_s_first_window
+   - test: tests/test_listener.py::test_a_job_that_goes_back_and_forth_between_stages_tells_the_first_few_and_counts_the_rest
    - test: tests/test_listener.py::test_the_observation_is_exactly_this
 
 2. A hub that answers `401` (it wants this member's token), `403` (joe is not

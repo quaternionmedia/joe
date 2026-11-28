@@ -18,9 +18,9 @@ Two threads, neither of them the pipeline's nor a conversation's:
   and none otherwise. It measures the window (`Modules/Heard.py`) for each job
   that ran through the whole of it, and tells the hub what `Heard.Course.tell`
   says is worth telling: the job's first window, then a window whose said change
-  differs from the last told, no oftener than a minute and no more than
-  `Heard.TELL_MOST` in a job; a summary of each stage as it ends; and one of the
-  job. Every window is in the state, told or not. Windows are not contiguous: a
+  differs from the last told, no oftener than a minute after the last told and no
+  more than `Heard.TELL_MOST` in a job; a summary of each of the job's first
+  `Heard.STAGES_TOLD` stages as it ends; and one of the job. Every window is in the state, told or not. Windows are not contiguous: a
   window is measured before the next is taken.
 
 **What an observation says** is what was heard, in units, never what it
@@ -375,7 +375,8 @@ class Listener:
             course = self._courses.setdefault(job["id"], Heard.Course(job["id"]))
             stage = (self.fold.jobs.get(job["id"]) or job).get("stage")
             change = course.add(measures, end, stage, start, self._heard_with)
-            closed, course.closing = course.closing, []
+            closed = [summary for summary in course.closing if course.tell_stage()]
+            course.closing = []
             told = course.tell(change, end)
             number = len(course.windows)
             self._counts["windows"] += 1
@@ -398,10 +399,12 @@ class Listener:
                 course = self._courses.pop(job["id"], None)
             if course is not None and course.windows:
                 at = self._clock()
-                course.close()
-                for summary in course.closing:
+                with self._lock:
+                    course.close()
+                    closed = [summary for summary in course.closing if course.tell_stage()]
+                    course.closing = []
+                for summary in closed:
                     self._post(Heard.stage_body(job, source, summary), at)
-                course.closing = []
                 self._post(Heard.summary_body(job, source, course, at), at)
 
     def _listen(self) -> None:

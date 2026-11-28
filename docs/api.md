@@ -1058,11 +1058,17 @@ recorded) and shown in the state. What the hub is told of it:
 - the job's **first window**, so the hub knows joe hears the job;
 - a **window whose said change differs** from the last told -- the level or a
   band rose, fell or came back within 6 dB of the stage's baseline -- at most one
-  a minute (`Heard.TELL_GAP`) and 48 in a job (`Heard.TELL_MOST`); one held back
-  for either is counted, and told once the minute allows if the change lasts;
+  a minute after the last told, the first window among them (`Heard.TELL_GAP`),
+  and 48 in a job with the first (`Heard.TELL_MOST`); one held back for either is
+  counted, and told once the minute allows if the change lasts;
 - a **summary of each stage** as it ends (`kind: "stage"`), before the next
-  stage's first window;
+  stage's first window, for the job's first 12 stages (`Heard.STAGES_TOLD`); a job
+  that goes back and forth between stages has the rest counted and listed in its
+  summary;
 - a **summary of the job** when it ends.
+
+A job is so told at most 61 observations, well inside the newest 200 of a member
+that apothecary keeps for each surface.
 
 A window:
 
@@ -1103,7 +1109,8 @@ posts none. The summary has `kind: "summary"`, `ended` (the job's outcome and
 time), and `heard` (the windows heard, the level's minimum, maximum and mean,
 the baseline, and the window furthest from it), `stages` (each stage's name, its
 `from` and `to`, its windows and mean level, the newest 50) with `stages_total`,
-and `told` (the windows told and those held back).
+and `told` (`windows` told and `untold`, held back; `stages` told and
+`stages_untold`).
 
 A stage's summary has `kind: "stage"`, the job's `stage`, its `from`, `to` and
 `seconds` (from the start of its first window to the end of its last), and
