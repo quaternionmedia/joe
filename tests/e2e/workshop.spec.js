@@ -166,6 +166,15 @@ test('the Workshop window keeps the machine, the microphone and the token as a p
   await page.getByTestId('workshop-start').check();
   await expect.poll(() => kept.at(-1)).toEqual({ start: true });
 
+  // A window is kept as typed, and emptied it is taken back, never kept as 0.
+  const windowField = page.getByTestId('workshop-window');
+  await windowField.fill('20');
+  await windowField.press('Tab');
+  await expect.poll(() => kept.at(-1)).toEqual({ window: 20 });
+  await windowField.fill('');
+  await windowField.press('Tab');
+  await expect.poll(() => kept.at(-1)).toEqual({ window: null });
+
   await expect(page.getByTestId('workshop-token-said')).toHaveText('No token is kept: a hub that asks for one refuses what joe tells it.');
   await page.getByTestId('workshop-token').fill('s3cret-Token_1.x');
   await page.getByTestId('workshop-token-keep').click();

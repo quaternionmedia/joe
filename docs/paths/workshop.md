@@ -58,7 +58,8 @@ turn on the microphone.
    - test: tests/test_workshop_settings.py::test_a_level_test_and_the_listener_take_turns_with_the_microphone
 
 3. **The window, the hub, and listening whenever joe starts** are kept the same
-   way, and `null` takes a choice back. A value that cannot be kept is said and
+   way, and `null` takes a choice back: on the page, emptying the window or the
+   hub. A value that cannot be kept is said and
    nothing is written; a kept file that does not read is a problem, never read
    as fewer, and the next choice kept sets it aside. A kept value that no longer
    holds -- a hub whose name was taken out of `JOE_WORKSHOP_HOSTS` -- is said,

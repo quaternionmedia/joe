@@ -53,8 +53,15 @@ export class WorkshopSettings {
     this._part('workshop-machine').addEventListener('change', () => this._keepMachine());
     this._part('workshop-device').addEventListener('change', () => this._keepDevice());
     this._part('workshop-window').addEventListener('change', () => {
-      const seconds = Number(this._part('workshop-window').value);
-      this.keep({ window: Number.isFinite(seconds) ? seconds : null });
+      // Emptied, the window is taken back to where joe was started's, or the default
+      // (Number('') would be 0, which no window is).
+      const raw = String(this._part('workshop-window').value).trim();
+      if (raw === '') return this.keep({ window: null });
+      const seconds = Number(raw);
+      if (!Number.isFinite(seconds)) {
+        return this._say('workshop-settings-said', 'Not kept: a window is a number of seconds from 2 to 60.');
+      }
+      return this.keep({ window: seconds });
     });
     this._part('workshop-start').addEventListener('change', () =>
       this.keep({ start: this._part('workshop-start').checked }));
