@@ -18,6 +18,8 @@ from pathlib import Path
 
 import soundfile as sf
 
+from Modules.Voice import holds_the_backend
+
 AUDIO_DIR = Path("Data/Audio")
 
 
@@ -31,6 +33,7 @@ class AudioCapture:
     def _callback(self, indata, frames, time, status):
         self.q.put(indata.copy())
 
+    @holds_the_backend
     def _record(self, filename: str, samplerate: int = 44100, channels: int = 1):
         # Imported here: importing sounddevice starts PortAudio, which fails on
         # a machine with no audio server, and the API imports this module.

@@ -43,8 +43,9 @@ others are counted in the state and not heard, as a microphone by the printer
 does not hear the router. None chosen hears every machine's.
 
 **The microphone has one holder.** While a voice conversation, a backend
-recording or a watch has it (`yield_to`, which `api.py` answers), the listener
-takes no window and says so in its state, and asks again a second later.
+recording, a watch or a test of its level has it (`yield_to` and `turn`, which
+`api.py` gives), the listener takes no window and says so in its state, and asks
+again a second later.
 
 **The microphone is a capability of its own** (`Modules/Access.py`). While it
 is off the listener follows the hub and says in its state, in the capability's
@@ -85,7 +86,8 @@ class Listener:
 
     def __init__(self, settings: Settings, *, hub: Hub | None = None, source=None,
                  clock: Callable[[], datetime] = _now, backoff: tuple[float, float] = BACKOFF,
-                 yield_to: Callable[[], str | None] | None = None):
+                 yield_to: Callable[[], str | None] | None = None,
+                 turn: threading.Lock | None = None):
         self.settings = settings
         self.hub = hub
         self.source = source
@@ -93,6 +95,9 @@ class Listener:
         self._backoff = backoff
         # Says why the microphone is another's just now, or None when it is free.
         self._yield_to = yield_to
+        # Held while a window is taken from the microphone, and by a test of its level
+        # (`api.py`), so the two never record at once.
+        self._turn = turn
         self._lock = threading.RLock()
         self._stop = threading.Event()
         self._changed = threading.Event()
@@ -320,6 +325,11 @@ class Listener:
             if held:
                 self._listening_is(False, f"yielding the microphone: {held}", yielded=True)
                 return "yield"
+        turn = self._turn if source.name == "microphone" else None
+        if turn is not None and not turn.acquire(blocking=False):
+            self._listening_is(False, "yielding the microphone: its level is being tested",
+                               yielded=True)
+            return "yield"
         start = self._clock()
         try:
             samples = source.read(self.settings.window, self._stop)
@@ -331,6 +341,9 @@ class Listener:
         except Exception as failure:  # noqa: BLE001 -- said in the state, tried again next window
             self._listening_is(False, f"the source failed: {type(failure).__name__}: {failure}")
             return "off"
+        finally:
+            if turn is not None:
+                turn.release()
         end = self._clock()
         if self._stop.is_set():
             return "stopped"

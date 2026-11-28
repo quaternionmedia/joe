@@ -38,10 +38,24 @@ turn on the microphone.
    second from the one picked and says how loud it was, keeping nothing; a person
    runs a fan or taps the printer and watches the level move. The chosen input is
    found by its name each window, as inputs are renumbered when one is plugged in
-   or out; one that is not plugged in is said, and no other input is opened in
-   its place -- which would be another room's sound, or a camera's.
+   or out, and by its name without ALSA's card number, which moves; one that is
+   not plugged in is said, by the listener and by **Test**, and no other input is
+   opened in its place -- which would be another room's sound, or a camera's.
+
+   The audio backend lists the inputs once, as joe starts. A chosen input not
+   among them has them listed again, so a microphone plugged in after joe started
+   is heard; one pulled out is said as not plugged in; and ↻ beside the
+   microphone lists them again on the page. Listing again ends every stream the
+   backend has open, so it waits for none: it is not done while any of joe's is
+   open. A test of the level and the listener's window take turns.
 
    - test: tests/test_workshop_settings.py::test_a_chosen_microphone_that_is_not_plugged_in_is_said_and_no_other_is_opened
+   - test: tests/test_workshop_settings.py::test_a_microphone_plugged_in_after_joe_started_is_heard_once_the_inputs_are_listed_again
+   - test: tests/test_workshop_settings.py::test_a_microphone_pulled_out_is_said_as_not_plugged_in
+   - test: tests/test_workshop_settings.py::test_an_alsa_card_that_moved_number_is_the_same_microphone
+   - test: tests/test_workshop_settings.py::test_the_inputs_are_not_listed_again_while_a_stream_of_joe_s_is_open
+   - test: tests/test_workshop_settings.py::test_every_function_that_opens_a_stream_holds_the_backend
+   - test: tests/test_workshop_settings.py::test_a_level_test_and_the_listener_take_turns_with_the_microphone
 
 3. **The window, the hub, and listening whenever joe starts** are kept the same
    way, and `null` takes a choice back. A value that cannot be kept is said and
@@ -179,7 +193,7 @@ turn on the microphone.
    - test: tests/test_listener.py::test_a_level_change_over_the_baseline_is_said_plainly
 
 3. The microphone has one holder at a time. While a voice conversation, a
-   backend recording or a watch is using it, joe takes no window, and says so
+   backend recording, a watch or a test of its level is using it, joe takes no window, and says so
    in `listening.why` (`listening.yielded` is `true`); it listens again when
    that ends. A recording played through (`file`) has nothing to yield.
 

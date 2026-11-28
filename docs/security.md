@@ -231,7 +231,7 @@ apart: the binding and the capabilities are its whole access control.
 | `POST /api/media/{id}/analyze` | `media` | Measures an upload's tempo, beats, loudness, silences, peaks |
 | `DELETE /api/media/{id}` | `media` | Removes an upload |
 | `POST /api/capture/start`, `/stop` | `microphone` | Records from the default input into `Data/Audio/` until stopped |
-| `GET /api/voice/devices` | `microphone` | The machine's audio inputs, by name |
+| `GET /api/voice/devices` | `microphone` | The machine's audio inputs, by name; with `?again=true` the audio backend lists them afresh, never while a stream of joe's is open |
 | `POST /api/voice/listen` | `microphone` | Records up to 60 s from any input, transcribes it, answers the text and the WAV's path, keeps the take in `Data/Voice/` |
 | `POST /api/voice/watch`, `/unwatch` | `microphone` | Opens a take over the question being asked, or closes it |
 | `POST /api/voice/level` | `microphone` | Records up to 10 s from an input and answers how loud it was; keeps nothing |

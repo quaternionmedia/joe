@@ -169,10 +169,28 @@ class FakeSounddevice:
         self.every = every
         self.opened: list[dict] = []
         self.open = 0
+        # What is plugged in, and what PortAudio lists: the inputs as they were when it
+        # was last started, as PortAudio lists them once.
+        self.plugged: list[dict] = []
+        self.listed: list[dict] = []
+        self.unopenable: set[int] = set()
+        self._initialized = 1
+        self.starts = 0
+
+    def _terminate(self):
+        assert self.open == 0, "PortAudio started again under an open stream"
+        self._initialized -= 1
+
+    def _initialize(self):
+        self._initialized += 1
+        self.listed = [dict(d) for d in self.plugged]
+        self.starts += 1
 
     def InputStream(self, **kwargs):  # noqa: N802 -- sounddevice's own name
         fake = self
         fake.opened.append(kwargs)
+        if kwargs.get("device") in fake.unopenable:
+            raise RuntimeError("Error opening InputStream: Device unavailable [PaErrorCode -9985]")
 
         class Stream:
             def __enter__(self):
@@ -210,4 +228,7 @@ def fake_sounddevice(monkeypatch, every=0.01) -> FakeSounddevice:
     fake = FakeSounddevice(every)
     monkeypatch.setitem(sys.modules, "sounddevice", fake)
     monkeypatch.setattr(Voice, "_native_format", lambda index: (Heard.RATE, 1))
+    monkeypatch.setattr(Voice, "list_input_devices", lambda: [dict(d) for d in fake.listed])
+    monkeypatch.setattr(Voice, "_listed_at", 0.0)
+    monkeypatch.setattr(Heard, "RESCAN_EVERY", 0.0)
     return fake

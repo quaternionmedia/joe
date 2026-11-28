@@ -85,7 +85,7 @@ from Modules import Access, Analysis, Cue, Family, Listener, Media, Workshop
 from Modules.Control import Control
 from Modules.Transcript import Datapoints, LiveTranscript
 from Modules.Conversation import POSTED, Conversation
-from Modules.Voice import STALL_SECONDS, NoMicrophoneError, Voice, input_level, list_input_devices
+from Modules.Voice import STALL_SECONDS, NoMicrophoneError, Voice, input_level, list_input_devices, rescan
 from Modules.Watch import Unwatched, Watch
 
 
@@ -454,17 +454,23 @@ def _resolve_audio_path(filename: str) -> Path:
 
 
 @app.get("/api/voice/devices", dependencies=MICROPHONE)
-def voice_devices():
+def voice_devices(again: bool = False):
     """Audio input devices the server's machine can see, and which one is default.
 
     Query this before relying on `/api/voice/listen` — it is the server's
     hardware that records, not the caller's, so "is there a microphone" is a
     question about wherever this process is running.
+
+    The audio backend lists the devices once, as joe starts. `?again=true` has it
+    list them again first, so an input plugged in or out since is listed as it now
+    is; while a recording of joe's is open it cannot, and `again` says why.
     """
+    why = rescan() if again else None
     devices = list_input_devices()
     return {
         "devices": devices,
         "microphone_available": any(d["default"] for d in devices) or bool(devices),
+        **({"again": {"listed": why is None, "why": why}} if again else {}),
     }
 
 
@@ -894,10 +900,15 @@ def voice_level(duration: float = 1.0, device: str | None = None):
     """
     if not 0 < duration <= 10:
         raise HTTPException(status_code=400, detail="duration must be between 0 and 10 seconds")
+    if not _microphone_turn.acquire(blocking=False):
+        raise HTTPException(status_code=409, detail="the workshop listener is recording a window "
+                                                    "from the microphone: stop listening to test it")
     try:
         return input_level(duration=duration, device=device)
     except NoMicrophoneError as exc:
         raise HTTPException(status_code=503, detail=str(exc))
+    finally:
+        _microphone_turn.release()
 
 
 # ─── Media for the video pipeline ─────────────────────────────────────────────
@@ -1264,10 +1275,16 @@ def _microphone_held() -> str | None:
     return None
 
 
+# Taken by the workshop listener while it records a window from the microphone, and
+# by a test of a microphone's level: the two never record at once, and neither stops
+# the other's recording.
+_microphone_turn = threading.Lock()
+
+
 def _make_listener() -> Listener.Listener:
     """A listener on the settings as they stand now; ValueError for one joe
     cannot read."""
-    return Listener.Listener(Workshop.settings(), yield_to=_microphone_held)
+    return Listener.Listener(Workshop.settings(), yield_to=_microphone_held, turn=_microphone_turn)
 
 
 def _start_workshop() -> Listener.Listener:

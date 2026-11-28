@@ -127,10 +127,17 @@ test('the Workshop window keeps the machine, the microphone and the token as a p
   });
   await page.route(url => url.pathname === '/api/workshop/machines', route =>
     route.fulfill({ json: { hub: SETTINGS.hub, machines: [PRINTER, ROUTER], error: null } }));
-  await page.route(url => url.pathname === '/api/voice/devices', route =>
-    route.fulfill({ json: { devices: INPUTS, microphone_available: true } }));
+  let inputs = INPUTS;
+  const listed = [];
+  await page.route(url => url.pathname === '/api/voice/devices', route => {
+    const again = new URL(route.request().url()).searchParams.get('again') === 'true';
+    listed.push(again);
+    route.fulfill({ json: { devices: inputs, microphone_available: true, ...(again ? { again: { listed: true, why: null } } : {}) } });
+  });
+  const levels = [];
   await page.route(url => url.pathname === '/api/voice/level', route => {
     const device = new URL(route.request().url()).searchParams.get('device');
+    levels.push(device);
     route.fulfill({ json: { device: Number(device), name: INPUTS[1].name, peak: 0.1, rms: 0.01, silent: false } });
   });
   await page.route(url => url.pathname === '/api/workshop/token', route => {
@@ -178,5 +185,16 @@ test('the Workshop window keeps the machine, the microphone and the token as a p
   await expect(page.getByTestId('workshop-token-said')).toHaveText(
     'The token kept is for http://127.0.0.1:6283, and is sent to no other hub: keep the token this hub showed for joe.');
   await expect(page.getByTestId('workshop-token-forget')).toBeVisible();
+
+  // Test says the kept microphone is not plugged in, and records from no other input.
+  await page.getByTestId('workshop-level').click();
+  await expect(page.getByTestId('workshop-level-said')).toHaveText(
+    "Gone Mic (ALSA) is not plugged in: plug it in, then ↻ lists joe's inputs again.");
+  expect(levels).toEqual(['3']);
+  // Plugged in, ↻ has joe list its inputs again, and the kept microphone is among them.
+  inputs = [...INPUTS, { index: 9, name: 'Gone Mic', channels: 1, default: false, hostapi: 'ALSA' }];
+  await page.getByTestId('workshop-devices-again').click();
+  await expect.poll(() => listed.at(-1)).toBe(true);
+  await expect(page.getByTestId('workshop-device').locator('option:checked')).toHaveText('Gone Mic (ALSA)');
   expect(errors).toEqual([]);
 });

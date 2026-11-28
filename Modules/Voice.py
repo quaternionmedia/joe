@@ -5,9 +5,13 @@ concern — so joe's speech-analysis path sits next to its music-analysis path
 rather than beside it as a separate tool.
 """
 
+import functools
 import json
 import os
 import queue
+import re
+import threading
+import time
 from datetime import datetime
 from pathlib import Path
 
@@ -25,6 +29,64 @@ class NoMicrophoneError(RuntimeError):
     """
 
 
+# --- PortAudio, started again -------------------------------------------------------------
+#
+# PortAudio lists the devices once, as it starts: an input plugged in after joe started is
+# not among them, and one pulled out stays listed and fails to open. `rescan` starts it
+# again, which ends every stream PortAudio has open, so it runs only while none of joe's
+# is: each function that opens one holds the backend for as long as it runs
+# (`holds_the_backend`), and every device query is made under the same lock.
+
+_backend = threading.Condition()
+_streams_open = 0
+_listed_at = 0.0
+
+
+def holds_the_backend(function):
+    """For a function that opens a stream: while it runs, PortAudio is not started again
+    beneath it, and it waits for a start in progress to finish before it opens one."""
+
+    @functools.wraps(function)
+    def held(*args, **kwargs):
+        global _streams_open
+        with _backend:
+            _streams_open += 1
+        try:
+            return function(*args, **kwargs)
+        finally:
+            with _backend:
+                _streams_open -= 1
+
+    return held
+
+
+def rescan(at_most_every: float = 0.0) -> str | None:
+    """Start PortAudio again, so the devices are listed as they now are: an input
+    plugged in since joe started is among them, and one pulled out is not. None when
+    done; else why it was not -- a stream of joe's is open, or it was done less than
+    `at_most_every` seconds ago."""
+    global _listed_at
+    with _backend:
+        if _streams_open:
+            return "a stream of joe's is open, and starting PortAudio again would end it"
+        now = time.monotonic()
+        if at_most_every and now - _listed_at < at_most_every:
+            return f"they were listed again less than {at_most_every:g} s ago"
+        try:
+            import sounddevice as sd
+
+            # sounddevice counts its own starts; PortAudio lists afresh only from none.
+            times = max(1, int(getattr(sd, "_initialized", 1)))
+            for _ in range(times):
+                sd._terminate()
+            for _ in range(times):
+                sd._initialize()
+        except Exception as error:  # noqa: BLE001 -- said, and the devices stay as listed
+            return f"PortAudio could not be started again: {error}"
+        _listed_at = now
+        return None
+
+
 def list_input_devices() -> list[dict]:
     """Every audio input device the local machine's backend can see.
 
@@ -40,9 +102,10 @@ def list_input_devices() -> list[dict]:
     try:
         import sounddevice as sd
 
-        devices = sd.query_devices()
-        apis = sd.query_hostapis()
-        default_input = sd.default.device[0] if sd.default.device is not None else None
+        with _backend:
+            devices = sd.query_devices()
+            apis = sd.query_hostapis()
+            default_input = sd.default.device[0] if sd.default.device is not None else None
     except Exception:
         return []
 
@@ -125,7 +188,8 @@ def _native_format(index: int | None) -> tuple[int, int]:
     import sounddevice as sd
 
     try:
-        info = sd.query_devices(index if index is not None else sd.default.device[0])
+        with _backend:
+            info = sd.query_devices(index if index is not None else sd.default.device[0])
         rate = int(info["default_samplerate"])
         channels = max(1, min(2, int(info["max_input_channels"])))
         return rate, channels
@@ -152,6 +216,7 @@ def _to_mono_16k(frames, source_rate: int, target_rate: int = 16000):
     return resample_poly(mono, target_rate // factor, source_rate // factor)
 
 
+@holds_the_backend
 def _capture(duration: float, device: int | str | None, target_rate: int = 16000):
     """Record from `device` and return mono float32 at `target_rate`.
 
@@ -192,6 +257,7 @@ class Stopped(Exception):
 SILENT_STREAM = 5.0
 
 
+@holds_the_backend
 def record_window(duration: float, device: int | str | None, target_rate: int = 16000,
                   stop=None, block_seconds: float = 0.1):
     """Record `duration` seconds from `device`, mono float32 at `target_rate`, on a
@@ -288,6 +354,7 @@ STALL_SECONDS = 2.0
 SEGMENT_PAUSE = 0.5
 
 
+@holds_the_backend
 def _capture_until_silence(
     max_duration: float,
     device: int | str | None,
@@ -627,7 +694,7 @@ def device_now(record) -> int | None:
     """The index a kept device (`{index, name, hostapi}`) has as the devices stand
     now, or None when it is not among them: found at its index when that is still it,
     else by its name and host API, since PortAudio renumbers devices as they are
-    plugged in and out."""
+    plugged in and out, and else by its name without ALSA's card number."""
     if not isinstance(record, dict):
         return None
     identity = (record.get("name"), record.get("hostapi"))
@@ -638,7 +705,18 @@ def device_now(record) -> int | None:
     for d in devices:
         if (d["name"], d["hostapi"]) == identity:
             return d["index"]
-    return None
+    # ALSA names a card by its number, which moves as USB cards are found in another
+    # order: one device of the same name and host API but for that is the same device.
+    card = (_without_card(identity[0]), identity[1])
+    same = [d for d in devices if (_without_card(d["name"]), d["hostapi"]) == card]
+    return same[0]["index"] if len(same) == 1 else None
+
+
+_ALSA_CARD = re.compile(r" \(hw:\d+,\d+\)$")
+
+
+def _without_card(name) -> str:
+    return _ALSA_CARD.sub("", name) if isinstance(name, str) else ""
 
 
 def missing_saved_device() -> str | None:

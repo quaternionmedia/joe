@@ -353,10 +353,19 @@ An empty `devices` list (and `microphone_available: false`) means the server
 has no usable input device, or its audio backend itself couldn't be reached
 — both report the same way rather than one of them crashing.
 
+The audio backend (PortAudio) lists the devices once, as it starts: an input
+plugged in after joe started is not listed, and one pulled out is listed until
+it looks again. `?again=true` has it start again and list them first, and the
+answer says whether it did: `"again": {"listed": true, "why": null}`, or
+`listed: false` with why -- starting it again ends every stream it has open, so
+while a recording, a conversation, a cue or the workshop's window is open it
+does not.
+
 **curl**
 
 ```bash
 curl http://localhost:8000/api/voice/devices
+curl "http://localhost:8000/api/voice/devices?again=true"
 ```
 
 ---
@@ -492,6 +501,7 @@ is either the wrong one or muted, and a device list cannot tell those apart.
 | Status | Reason |
 | --- | --- |
 | `400` | `duration` outside `0 < duration <= 10` |
+| `409` | The workshop listener is recording a window from the microphone; the two take turns, and neither stops the other's recording |
 | `503` | No such device, an ambiguous name, or a device that opened and returned samples outside `[-1, 1]` |
 
 **curl**
@@ -1009,9 +1019,14 @@ itself as `workshop.json.unreadable` when the next choice is kept. They are kept
 `Data/workshop.json`, which is ignored.
 
 A chosen microphone is found by its name and host API each window, as devices
-are renumbered when one is plugged in or out. One that is not plugged in is said
-in `listening.why`, and nothing is heard: joe never opens another input in its
-place.
+are renumbered when one is plugged in or out, and else by its name without
+ALSA's card number (`(hw:2,0)`), which moves as USB cards are found in another
+order. One that is not among the inputs has them listed again (as `GET
+/api/voice/devices?again=true`), at most every ten seconds, so one plugged in
+after joe started is heard; one that fails to open has them listed again too.
+One that is not plugged in is said in `listening.why`, and nothing is heard: joe
+never opens another input in its place. While a window is taken, a test of the
+level answers `409`, and while a level is tested, the listener yields.
 
 ### `PUT /api/workshop/token`
 

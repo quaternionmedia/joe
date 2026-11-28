@@ -60,6 +60,8 @@ TELL_GAP = 60.0
 TELL_MOST = 48
 # The most stages a job's summary lists.
 STAGES_KEPT = 50
+# The least time between two listings of the inputs while a chosen one is missing.
+RESCAN_EVERY = 10.0
 
 
 class SourceOff(Exception):
@@ -391,7 +393,12 @@ class Microphone:
     a camera's. None is the audio backend's default input.
 
     A window is recorded on a stream of its own (`Voice.record_window`) and ends
-    within a tenth of a second of `stop` being set, as `Stopped`."""
+    within a tenth of a second of `stop` being set, as `Stopped`.
+
+    PortAudio lists the inputs once, as it starts. A chosen input that is not among
+    them has them listed again (`Voice.rescan`, at most each `RESCAN_EVERY` seconds),
+    so one plugged in after joe started is found; one that fails to open has them
+    listed again too, so one pulled out is said as not plugged in."""
 
     name = "microphone"
 
@@ -406,17 +413,26 @@ class Microphone:
         index = None
         if self.chosen is not None:
             index = Voice.device_now(self.chosen)
+            if index is None and Voice.rescan(RESCAN_EVERY) is None:
+                # Plugged in since PortAudio listed the inputs, perhaps.
+                index = Voice.device_now(self.chosen)
             if index is None:
-                raise SourceOff(f"the microphone chosen, {self.chosen.get('name')} "
-                                f"({self.chosen.get('hostapi')}), is not among this machine's "
-                                f"inputs now: plug it in, or choose another")
+                raise SourceOff(self._missing())
         try:
             samples, _ = Voice.record_window(seconds, index, target_rate=RATE, stop=stop)
         except Voice.Stopped as stopped:
             raise Stopped() from stopped
         except Voice.NoMicrophoneError as error:
+            # Pulled out since PortAudio listed it, perhaps: it is listed until it looks again.
+            if (self.chosen is not None and Voice.rescan() is None
+                    and Voice.device_now(self.chosen) is None):
+                raise SourceOff(self._missing()) from error
             raise SourceOff(f"no microphone could be recorded from: {error}") from error
         return np.asarray(samples, dtype=np.float32)
+
+    def _missing(self) -> str:
+        return (f"the microphone chosen, {self.chosen.get('name')} ({self.chosen.get('hostapi')}), "
+                f"is not among this machine's inputs now: plug it in, or choose another")
 
 
 class File:

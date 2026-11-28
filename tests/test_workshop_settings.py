@@ -20,7 +20,8 @@ from fastapi.testclient import TestClient
 
 import api
 from Modules import Heard, Voice, Workshop
-from tests.workshop_fixtures import HUB, JOB, SETTINGS, FakeHub, ended, job, listener, running
+from tests.workshop_fixtures import (HUB, JOB, SETTINGS, FakeHub, ended, fake_sounddevice, job, listener,
+                                     running, tone)
 
 PRINTER = {"kind": "printer", "port": "/dev/ttyUSB0", "path": "garage/printer_1", "identity": None}
 ROUTER = {"kind": "router", "port": "/dev/ttyUSB1", "path": "garage/router_1", "identity": None}
@@ -200,6 +201,123 @@ def test_a_listener_that_runs_takes_a_change_at_its_next_window_and_keeps_the_jo
     heard.started = True
     client.put("/api/workshop/settings", json={"hub": "http://127.0.0.1:6284"})
     assert api._workshop is made[0] and made[0].started and heard.started is False
+
+
+USB = {"index": 6, "name": "USB PnP Sound Device: Audio (hw:2,0)", "channels": 1, "default": False,
+       "hostapi": "ALSA"}
+CHOSEN = {k: USB[k] for k in ("index", "name", "hostapi")}
+
+
+def test_a_microphone_plugged_in_after_joe_started_is_heard_once_the_inputs_are_listed_again(
+        monkeypatch):
+    fake = fake_sounddevice(monkeypatch)
+    fake.plugged = fake.listed = [dict(INPUTS[0], name=INPUTS[0]["name"] + " (hw:0,0)")]
+    fake.plugged = fake.plugged + [USB]  # plugged in; PortAudio still lists what it found
+
+    window = Heard.Microphone(CHOSEN).read(0.5, threading.Event())
+
+    assert fake.starts == 1 and window.size == int(0.5 * Heard.RATE)
+    assert fake.opened[-1]["device"] == 6
+
+
+def test_a_microphone_pulled_out_is_said_as_not_plugged_in(monkeypatch):
+    fake = fake_sounddevice(monkeypatch)
+    fake.listed = [dict(USB)]       # PortAudio listed it when it started
+    fake.unopenable = {6}           # and it has been pulled out since
+
+    with pytest.raises(Heard.SourceOff, match="is not among this machine's inputs now: plug it in"):
+        Heard.Microphone(CHOSEN).read(0.5, threading.Event())
+    assert fake.starts == 1
+
+
+def test_an_alsa_card_that_moved_number_is_the_same_microphone(monkeypatch):
+    moved = dict(USB, index=4, name="USB PnP Sound Device: Audio (hw:1,0)")
+    monkeypatch.setattr(Voice, "list_input_devices", lambda: [INPUTS[0], moved])
+    assert Voice.device_now(CHOSEN) == 4
+    # Two of the same name are not guessed between.
+    twin = dict(moved, index=5, name="USB PnP Sound Device: Audio (hw:3,0)")
+    monkeypatch.setattr(Voice, "list_input_devices", lambda: [moved, twin])
+    assert Voice.device_now(CHOSEN) is None
+
+
+def test_the_inputs_are_not_listed_again_while_a_stream_of_joe_s_is_open(monkeypatch):
+    fake = fake_sounddevice(monkeypatch, every=0.05)
+    stop = threading.Event()
+
+    def record():
+        with pytest.raises(Voice.Stopped):
+            Voice.record_window(30.0, None, stop=stop)
+
+    recording = threading.Thread(target=record, daemon=True)
+    recording.start()
+    deadline = time.monotonic() + 5
+    while not fake.open and time.monotonic() < deadline:
+        time.sleep(0.01)
+
+    assert fake.open == 1
+    assert "a stream of joe's is open" in Voice.rescan()
+    assert fake.starts == 0
+
+    stop.set()
+    recording.join(5)
+    assert Voice.rescan() is None and fake.starts == 1
+
+
+def test_every_function_that_opens_a_stream_holds_the_backend():
+    # PortAudio started again ends every stream it has open, so each function of joe's
+    # that opens one is `holds_the_backend`, or is inside one that is.
+    import ast
+    from pathlib import Path
+
+    root = Path(api.__file__).parent
+    opens = {"rec", "play", "playrec", "InputStream", "OutputStream", "Stream", "RawInputStream",
+             "RawOutputStream", "RawStream"}
+    found, bare = 0, []
+    for path in [*root.glob("*.py"), *(root / "Modules").glob("*.py")]:
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+        # sounddevice under whatever name a file imports it, and its openers imported bare.
+        names = {alias.asname or alias.name for node in ast.walk(tree) if isinstance(node, ast.Import)
+                 for alias in node.names if alias.name == "sounddevice"}
+        bare += [f"{path.name}:{node.lineno} from sounddevice import {alias.name}"
+                 for node in ast.walk(tree) if isinstance(node, ast.ImportFrom)
+                 and node.module == "sounddevice" for alias in node.names if alias.name in opens]
+
+        def visit(node, held):
+            nonlocal found
+            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                held = held or any("holds_the_backend" in ast.unparse(d) for d in node.decorator_list)
+            if (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
+                    and isinstance(node.func.value, ast.Name) and node.func.value.id in names
+                    and node.func.attr in opens):
+                found += 1
+                if not held:
+                    bare.append(f"{path.name}:{node.lineno} {node.func.value.id}.{node.func.attr}")
+            for child in ast.iter_child_nodes(node):
+                visit(child, held)
+
+        visit(tree, False)
+    assert found >= 5 and bare == []
+
+
+def test_a_level_test_and_the_listener_take_turns_with_the_microphone(client):
+    class Mic:
+        name = "microphone"
+
+        def read(self, seconds, stop=None):
+            return tone(-40.0, seconds)
+
+    hub = FakeHub()
+    heard = api.Listener.Listener(SETTINGS, hub=hub.hub(), source=Mic(), turn=api._microphone_turn)
+    running(heard, JOB)
+
+    with api._microphone_turn:  # a level test is recording
+        assert heard.step() == "yield"
+        assert heard.state()["listening"]["why"] == "yielding the microphone: its level is being tested"
+    assert heard.step() == "heard"
+
+    with api._microphone_turn:  # the listener is recording a window
+        refused = client.post("/api/voice/level?duration=1")
+    assert refused.status_code == 409 and "stop listening to test it" in refused.json()["detail"]
 
 
 def test_the_machines_are_those_the_hub_s_jobs_name_each_once():

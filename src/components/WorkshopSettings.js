@@ -8,9 +8,11 @@ import { offNote } from './Capabilities.js';
  * It reads `GET /api/workshop/settings`, the hub's machines from
  * `GET /api/workshop/machines` and joe's inputs from `GET /api/voice/devices`, and
  * keeps each choice as it is made (`PUT /api/workshop/settings`): a listener that
- * runs listens on it at once. **Test** records one second from the microphone
- * chosen (`POST /api/voice/level`) and says how loud it was; nothing is kept, and it
- * waits while the listener holds the microphone. The token is written once
+ * runs listens on it from its next window. **Test** records one second from the
+ * microphone chosen (`POST /api/voice/level`) and says how loud it was; nothing is
+ * kept, it waits while the listener holds the microphone, and a chosen microphone
+ * that is not plugged in is said, never swapped for the default. ↻ beside the
+ * microphone has joe list its inputs again, for one plugged in since it started. The token is written once
  * (`PUT /api/workshop/token`), for the hub as it then stands, and never shown again:
  * the window says only whether one is kept, and for which hub when it is not this
  * one's. Everything it writes is text, never markup.
@@ -61,6 +63,7 @@ export class WorkshopSettings {
       this.keep({ hub: hub || null }).then(() => this.loadMachines());
     });
     this._part('workshop-machines-again').addEventListener('click', () => this.loadMachines());
+    this._part('workshop-devices-again').addEventListener('click', () => this.loadDevices({ again: true }));
     this._part('workshop-level').addEventListener('click', () => this.testLevel());
     this._part('workshop-token-keep').addEventListener('click', () => this.keepToken());
     this._part('workshop-token-forget').addEventListener('click', () => this.forgetToken());
@@ -94,20 +97,27 @@ export class WorkshopSettings {
     this._drawMachines();
   }
 
-  async loadDevices() {
+  /** joe's inputs; `again` has the audio backend list them afresh first, for one
+   * plugged in or out since joe started. */
+  async loadDevices({ again = false } = {}) {
     this._devicesOff = null;
+    let body = null;
     try {
-      const res = await this._fetch('/api/voice/devices', { cache: 'no-store' });
+      const res = await this._fetch(`/api/voice/devices${again ? '?again=true' : ''}`, { cache: 'no-store' });
       if (res.status === 403) {
         this.devices = [];
         this._devicesOff = true;
       } else {
-        this.devices = res.ok ? ((await res.json()).devices || []) : null;
+        body = res.ok ? await res.json() : null;
+        this.devices = body ? (body.devices || []) : null;
       }
     } catch {
       this.devices = null;
     }
     this._drawDevices();
+    if (again && body?.again && !body.again.listed) {
+      this._say('workshop-level-said', `joe's inputs were not listed again: ${body.again.why}.`);
+    }
   }
 
   /** Keep `changes`; the settings as they then stand are shown, or why they were not kept. */
@@ -151,7 +161,23 @@ export class WorkshopSettings {
       return this._say('workshop-level-said', 'The listener has the microphone: stop listening to test it.');
     }
     const value = this._part('workshop-device').value;
-    const device = value === '' || value === 'kept' ? '' : `&device=${encodeURIComponent(value)}`;
+    if (value === 'kept') {
+      const kept = this.settings?.device || {};
+      return this._say('workshop-level-said', `${kept.name} (${kept.hostapi}) is not plugged in: plug it in, then ↻ lists joe's inputs again.`);
+    }
+    if (value === 'none') return this._say('workshop-level-said', "joe's inputs could not be listed.");
+    let device = '';
+    if (value !== '') {
+      // Inputs are renumbered as one is plugged in or out: the one chosen is found
+      // again by its name and host API, and its number as it is now is the one tested.
+      const listed = (this.devices || []).find(d => String(d.index) === value);
+      await this.loadDevices();
+      const now = listed && (this.devices || []).find(d => sameDevice(d, listed));
+      if (!now) {
+        return this._say('workshop-level-said', `${listed?.name ?? 'That input'} is not among joe's inputs now: plug it in, then ↻ lists them again.`);
+      }
+      device = `&device=${encodeURIComponent(now.index)}`;
+    }
     this._say('workshop-level-said', 'Listening for a second…');
     try {
       const res = await this._fetch(`/api/voice/level?duration=1${device}`, { method: 'POST' });
