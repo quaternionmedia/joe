@@ -897,6 +897,14 @@ that drops is opened again with the last `id`), and posts to `POST
 `microphone` capability and stays off until `JOE_ALLOW_MICROPHONE=1`, or a
 recording played through (`JOE_WORKSHOP_SOURCE=file`).
 
+What it listens with -- the machine the microphone is at, the microphone, the
+window, whether it listens whenever joe starts, the hub and the hub's token for
+joe -- is chosen on joe's page, in the **Workshop** window, and kept under
+`Data/` (`GET`/`PUT /api/workshop/settings`, `PUT /api/workshop/token`). What the
+page kept wins over the environment's `JOE_WORKSHOP_*` settings, which are what a
+joe started with no page uses. The capabilities are not among them: `workshop`
+and `microphone` are turned on where joe is started, never from its page.
+
 ### `GET /api/workshop`
 
 The listener as it stands, whether or not it is started:
@@ -906,6 +914,9 @@ The listener as it stands, whether or not it is started:
   "started": true,
   "hub": "http://127.0.0.1:6283",
   "source": "microphone",
+  "machine": {"kind": "printer", "port": "/dev/ttyUSB0", "path": "garage/printer_1",
+              "identity": null},
+  "device": {"index": 3, "name": "USB PnP Sound Device: Audio", "hostapi": "ALSA"},
   "window_seconds": 10.0,
   "following": {"connected": true, "error": null, "reconnects": 0, "last_id": "47",
                 "events": 4, "missed": 0, "ignored": 0},
@@ -919,15 +930,20 @@ The listener as it stands, whether or not it is started:
                         "identity": null},
             "site": "garage", "started_at": "2026-11-16T12:03:00+00:00", "stage": "printing",
             "progress": 0.4}],
+  "elsewhere": 0,
   "heard": null,
   "last_observation": null
 }
 ```
 
-`jobs` are those running on the hub now, each with its `stage` when the hub says
-one (`null` when it does not). `token.set` says whether `JOE_WORKSHOP_TOKEN` is
-set, never what it is. `listening.why` says in plain words why nothing is being
-heard: no job runs, the microphone is off, no microphone could be recorded from,
+`jobs` are those running now on the machine the microphone is at (`machine`;
+every machine's when none is chosen), each with its `stage` when the hub says
+one (`null` when it does not); `elsewhere` counts those running on other
+machines, which are not heard. `device` is the microphone chosen, `null` for the
+default input. `token.set` says whether a token is kept or set, never what it is.
+`listening.why` says in plain words why nothing is being heard: no job runs (or
+none on this machine, with how many run elsewhere), the microphone is off, the
+microphone chosen is not plugged in, no microphone could be recorded from,
 or the microphone is another's (`yielded` is then `true`: a voice conversation,
 the backend's own recording or a watch holds it, and joe asks again each second). `posting.why` says why joe has stopped posting. `heard`
 is the newest window, and `last_observation` the newest observation with the
@@ -943,6 +959,62 @@ setting joe cannot read. `JOE_WORKSHOP_START=1` starts it with the API.
 ### `POST /api/workshop/stop`
 
 Ends both threads and answers the state. The listener also stops with the API.
+
+### `GET /api/workshop/settings`
+
+What the listener listens with, each with where it came from (`"page"`,
+`"environment"` or `"default"`), and every problem with them:
+
+```json
+{"hub": "http://127.0.0.1:6283",
+ "machine": {"kind": "printer", "port": "/dev/ttyUSB0", "path": "garage/printer_1", "identity": null},
+ "device": {"index": 3, "name": "USB PnP Sound Device: Audio", "hostapi": "ALSA"},
+ "window_seconds": 10.0, "start": true, "source": "microphone",
+ "token": {"set": true, "from": "page"},
+ "from": {"hub": "default", "machine": "page", "device": "page", "window": "default",
+          "start": "page", "source": "default"},
+ "hosts": [], "problems": [], "listener": {"started": false}}
+```
+
+`token` says only whether one is kept (`from: "page"`) or set where joe was
+started (`"environment"`). `hosts` is `JOE_WORKSHOP_HOSTS`, the names beyond
+loopback the hub may be on, which only the environment sets.
+
+### `PUT /api/workshop/settings`
+
+Keeps what a person chose, any of `hub` (an origin on loopback or a name
+`hosts` lists), `machine` (one of `GET /api/workshop/machines`, or `null` for
+every machine), `device` (one of `GET /api/voice/devices` as `{index, name,
+hostapi}`, or `null` for the default input), `window` (2 to 60 seconds) and
+`start` (listen whenever joe starts). `null` for `hub`, `window` or `start` takes
+the choice back to the environment's or the default. Answers the settings as
+they now stand; a listener that runs listens on them at once. `422` names each
+value that cannot be kept, and nothing is kept then. They are kept in
+`Data/workshop.json`, which is ignored.
+
+A chosen microphone is found by its name and host API each window, as devices
+are renumbered when one is plugged in or out. One that is not plugged in is said
+in `listening.why`, and nothing is heard: joe never opens another input in its
+place.
+
+### `PUT /api/workshop/token`
+
+`{"token": "..."}` keeps the token the hub showed for joe in `Data/workshop-token`,
+readable by this account alone, and answers the settings: the token is never
+answered back. `422` for a value joe could not send in a header, without
+repeating it. A listener that runs sends the new one at once.
+
+### `DELETE /api/workshop/token`
+
+Forgets the kept token and answers the settings; the environment's
+`JOE_WORKSHOP_TOKEN`, if any, is sent again.
+
+### `GET /api/workshop/machines`
+
+The hub's machines the microphone could be at: each machine the hub's `jobs`
+surface names (`{kind, port, path, identity}`), newest first, once. A machine is
+listed once it has run a job on the hub. A hub that cannot be read answers an
+empty list and the `error`.
 
 ### What is posted
 
@@ -998,11 +1070,12 @@ sent again, so joe reads `/surfaces/jobs` afresh each time it connects, and that
 is what keeps its jobs right. The analysis is loaded when the listener starts
 (`listening.why` says so until it is), because its first measure takes seconds.
 
-**The token.** `JOE_WORKSHOP_TOKEN`, the secret from the hub's table, is sent
-with every post as `Authorization: Bearer <token>` when it is set, and with
-nothing else. It is never logged, and is in no state, route or page. The hub's
-hub gives each member one, and its owner makes joe's with `apothecary family token
-joe`, shown once: `JOE_WORKSHOP_TOKEN` is that value. A hub answers `401` (with
+**The token.** The secret from the hub's table -- kept on the page
+(`PUT /api/workshop/token`), else `JOE_WORKSHOP_TOKEN` -- is sent with every post
+as `Authorization: Bearer <token>`, and with nothing else. It is never logged,
+and is in no state, route or page. The hub gives each member one, shown once,
+and its owner makes joe's on the hub's page or with `apothecary family token
+joe`. A hub answers `401` (with
 `WWW-Authenticate: Bearer`) for no token, a wrong one, another member's, or a member
 it holds none for. Against `apothecary serve --simulated` the published
 `simulated-joe-token` is joe's.

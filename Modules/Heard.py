@@ -253,20 +253,33 @@ def summary_body(job: dict, source: str, course: Course, at: datetime) -> dict:
 
 class Microphone:
     """joe's microphone, a window at a time. It is its own capability: while that
-    is off, `read` raises `SourceOff` saying so, before anything is opened."""
+    is off, `read` raises `SourceOff` saying so, before anything is opened.
+
+    `chosen` is the input a person chose on the page (`{index, name, hostapi}`),
+    found by name and host API each window, as devices are renumbered when one is
+    plugged in or out. A chosen input that is not there now is `SourceOff` saying so:
+    joe never falls back to another input, which would be another room's sound, or
+    a camera's. None is the audio backend's default input."""
 
     name = "microphone"
 
-    def __init__(self, device: int | str | None = None):
-        self.device = device
+    def __init__(self, chosen: dict | None = None):
+        self.chosen = chosen
 
     def read(self, seconds: float, stop=None) -> np.ndarray:
         if not Access.allowed("microphone"):
             raise SourceOff(Access.refusal("microphone"))
         from Modules import Voice
 
+        index = None
+        if self.chosen is not None:
+            index = Voice.device_now(self.chosen)
+            if index is None:
+                raise SourceOff(f"the microphone chosen, {self.chosen.get('name')} "
+                                f"({self.chosen.get('hostapi')}), is not among this machine's "
+                                f"inputs now: plug it in, or choose another")
         try:
-            samples, _ = Voice._capture(seconds, self.device, target_rate=RATE)
+            samples, _ = Voice._capture(seconds, index, target_rate=RATE)
         except Voice.NoMicrophoneError as error:
             raise SourceOff(f"no microphone could be recorded from: {error}") from error
         return np.asarray(samples, dtype=np.float32)

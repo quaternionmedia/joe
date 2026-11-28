@@ -8,6 +8,8 @@ const STATE = {
   started: true,
   hub: 'http://127.0.0.1:6283',
   source: 'microphone',
+  machine: { kind: 'printer', port: '/dev/ttyUSB0', path: 'garage/printer_1', identity: null },
+  device: { index: 3, name: 'USB PnP Sound Device: Audio', hostapi: 'ALSA' },
   window_seconds: 10,
   following: { connected: true, error: null, reconnects: 0, last_id: '43', events: 3, missed: 0, ignored: 0 },
   listening: { on: true, why: null },
@@ -40,7 +42,7 @@ test('the Workshop window says which job joe hears, what it measured, and whethe
   page.on('pageerror', err => errors.push(err.message));
   const calls = [];
   let state = STATE;
-  await page.route(url => url.pathname.startsWith('/api/workshop'), route => {
+  await page.route(url => ['/api/workshop', '/api/workshop/start', '/api/workshop/stop'].includes(url.pathname), route => {
     calls.push(`${route.request().method()} ${new URL(route.request().url()).pathname}`);
     if (route.request().method() === 'POST') state = { ...STATE, started: !state.started };
     route.fulfill({ json: state });
@@ -49,7 +51,8 @@ test('the Workshop window says which job joe hears, what it measured, and whethe
   await openWorkshop(page);
 
   await expect(page.getByTestId('workshop-following')).toHaveText('Following http://127.0.0.1:6283.');
-  await expect(page.getByTestId('workshop-listening')).toHaveText('Listening to microphone, 10 s at a time.');
+  await expect(page.getByTestId('workshop-listening'))
+    .toHaveText('Listening to the microphone USB PnP Sound Device: Audio at garage/printer_1, 10 s at a time.');
   await expect(page.getByTestId('workshop-jobs')).toHaveText(`print on garage/printer_1 (printing), since 12:03:00 (${JOB})`);
   await expect(page.getByTestId('workshop-stop-note'))
     .toHaveText('Stopping takes effect when the window being recorded ends, up to 10 s.');
@@ -91,4 +94,86 @@ test('the Workshop window says the listener is off and links the security notes'
 
   await expect(page.getByTestId('off-workshop')).toContainText('The workshop listener is off.');
   await expect(page.getByTestId('workshop-toggle')).toBeHidden();
+});
+
+// What the listener listens with, chosen on the page: GET /api/workshop/settings,
+// the hub's machines, joe's inputs and the level, all scripted here.
+const PRINTER = { kind: 'printer', port: '/dev/ttyUSB0', path: 'garage/printer_1', identity: null };
+const ROUTER = { kind: 'router', port: '/dev/ttyUSB1', path: 'garage/router_1', identity: null };
+const INPUTS = [
+  { index: 0, name: 'HDA Intel PCH: CS4206 Analog', channels: 2, default: true, hostapi: 'ALSA' },
+  { index: 3, name: 'USB PnP Sound Device: Audio', channels: 1, default: false, hostapi: 'ALSA' },
+];
+const SETTINGS = {
+  hub: 'http://127.0.0.1:6283', machine: null, device: null, window_seconds: 10, start: false,
+  source: 'microphone', token: { set: false, from: null },
+  from: { hub: 'default', machine: 'default', device: 'default', window: 'default', start: 'default', source: 'default' },
+  hosts: [], problems: [], listener: { started: false },
+};
+
+test('the Workshop window keeps the machine, the microphone and the token as a person chooses them', { tag: '@workshop' }, async ({ page }) => {
+  const errors = [];
+  page.on('pageerror', err => errors.push(err.message));
+  let settings = SETTINGS;
+  const kept = [];
+  let token = null;
+  await page.route(url => url.pathname === '/api/workshop', route =>
+    route.fulfill({ json: { ...STATE, started: false, jobs: [], heard: null, last_observation: null, machine: settings.machine, device: settings.device } }));
+  await page.route(url => url.pathname === '/api/workshop/settings', route => {
+    if (route.request().method() === 'PUT') {
+      const changes = route.request().postDataJSON();
+      kept.push(changes);
+      settings = { ...settings, ...changes, window_seconds: changes.window ?? settings.window_seconds };
+    }
+    route.fulfill({ json: settings });
+  });
+  await page.route(url => url.pathname === '/api/workshop/machines', route =>
+    route.fulfill({ json: { hub: SETTINGS.hub, machines: [PRINTER, ROUTER], error: null } }));
+  await page.route(url => url.pathname === '/api/voice/devices', route =>
+    route.fulfill({ json: { devices: INPUTS, microphone_available: true } }));
+  await page.route(url => url.pathname === '/api/voice/level', route => {
+    const device = new URL(route.request().url()).searchParams.get('device');
+    route.fulfill({ json: { device: Number(device), name: INPUTS[1].name, peak: 0.1, rms: 0.01, silent: false } });
+  });
+  await page.route(url => url.pathname === '/api/workshop/token', route => {
+    token = route.request().postDataJSON().token;
+    settings = { ...settings, token: { set: true, from: 'page' } };
+    route.fulfill({ json: settings });
+  });
+
+  await openWorkshop(page);
+
+  const machine = page.getByTestId('workshop-machine');
+  await expect(machine.locator('option')).toHaveText(['Every machine on the hub', 'garage/printer_1 (printer)', 'garage/router_1 (router)']);
+  await machine.selectOption({ label: 'garage/printer_1 (printer)' });
+  await expect.poll(() => kept.at(-1)).toEqual({ machine: PRINTER });
+
+  const device = page.getByTestId('workshop-device');
+  await expect(device.locator('option')).toHaveText(["This machine's default input",
+    'HDA Intel PCH: CS4206 Analog (ALSA)', 'USB PnP Sound Device: Audio (ALSA)']);
+  await device.selectOption({ label: 'USB PnP Sound Device: Audio (ALSA)' });
+  await expect.poll(() => kept.at(-1)).toEqual({ device: { index: 3, name: INPUTS[1].name, hostapi: 'ALSA' } });
+  await expect(page.getByTestId('workshop-settings-said')).toHaveText('Kept.');
+
+  await page.getByTestId('workshop-level').click();
+  await expect(page.getByTestId('workshop-level-said')).toHaveText('USB PnP Sound Device: Audio: peak -20.0 dBFS, level -40.0 dBFS.');
+
+  await page.getByTestId('workshop-start').check();
+  await expect.poll(() => kept.at(-1)).toEqual({ start: true });
+
+  await expect(page.getByTestId('workshop-token-said')).toHaveText('No token is kept: a hub that asks for one refuses what joe tells it.');
+  await page.getByTestId('workshop-token').fill('s3cret-Token_1.x');
+  await page.getByTestId('workshop-token-keep').click();
+  await expect(page.getByTestId('workshop-token-said')).toHaveText('A token is kept.');
+  expect(token).toBe('s3cret-Token_1.x');
+  await expect(page.getByTestId('workshop-token')).toHaveValue('');
+
+  // A microphone kept that is not plugged in now is said, not swapped for another.
+  settings = { ...settings, device: { index: 7, name: 'Gone Mic', hostapi: 'ALSA' } };
+  await page.reload();
+  await page.waitForSelector('canvas');
+  await page.getByTestId('panels-button').click();
+  await page.locator('#panels-menu [data-panel="workshop"]').click();
+  await expect(page.getByTestId('workshop-device').locator('option:checked')).toHaveText('Gone Mic (ALSA), not plugged in');
+  expect(errors).toEqual([]);
 });

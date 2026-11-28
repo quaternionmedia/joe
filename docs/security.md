@@ -63,15 +63,29 @@ leaves; it sends no machine a command. `JOE_WORKSHOP_SOURCE` (`microphone`, or
 by default) and `JOE_WORKSHOP_START=1` (start with the API) are read the same
 way.
 
-**The hub's secret for joe.** `JOE_WORKSHOP_TOKEN` is the token the hub's owner
-made for member `joe` (`apothecary family token joe`, shown once and handed
-over; the hub keeps only its hash). joe sends it as `Authorization: Bearer` with each post
-to the hub, and only to the hub it names. It is a secret: joe never logs it, and
-shows it in no route's answer, state, error or page (`GET /api/workshop` says
-only whether one is set). A value that cannot be a header (a space, a line break,
-a character beyond ASCII) stops joe starting, and the message does not repeat it.
-Put it in the environment of the process, not on a command line another account
-can read. While the workshop listener has the microphone, it yields it to a
+**The hub's secret for joe.** The token the hub's owner made for member `joe`
+(on the hub's page or with `apothecary family token joe`, shown once and handed
+over; the hub keeps only its hash) is pasted into joe's Workshop window, which
+keeps it in `Data/workshop-token`, readable by this account alone, or set as
+`JOE_WORKSHOP_TOKEN` where joe is started; the kept one wins. joe sends it as
+`Authorization: Bearer` with each post to the hub, and only to the hub it names.
+It is a secret: joe never logs it, and shows it in no route's answer, state,
+error or page (`GET /api/workshop` and `GET /api/workshop/settings` say only
+whether one is set and where from). A value that cannot be a header (a space, a
+line break, a character beyond ASCII) is refused, or stops joe starting, and the
+message does not repeat it. Set in the environment, it belongs in the process's
+environment, not on a command line another account can read.
+
+**What the page chooses, and what it cannot.** The Workshop window keeps the
+hub, the machine the microphone is at, the microphone, the window and whether
+joe listens whenever it starts in `Data/workshop.json` (this account's alone),
+and they win over the environment's. Whatever reaches joe's port can change them
+while `workshop` is on, as it can start and stop the listener. They cannot widen
+anything: the hub must still be on loopback or a name `JOE_WORKSHOP_HOSTS` lists,
+which only the environment sets, and the page turns on no capability -- the
+`workshop` and `microphone` capabilities are set where joe is started. A
+microphone chosen and not plugged in is said, and no other input is opened in
+its place. While the workshop listener has the microphone, it yields it to a
 voice conversation, the backend's own recording or a watch.
 
 Two more settings widen what joe answers to

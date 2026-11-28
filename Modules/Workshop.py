@@ -115,6 +115,16 @@ class Settings:
     window: float
     # The member's secret from the hub's table. Never in a repr, a log or a state.
     token: str | None = field(default=None, repr=False, compare=False)
+    # The machine the microphone is at, as the hub names it: its node `path`, the
+    # board's `identity`, its `port`, its `kind`. None hears every machine's jobs.
+    machine: dict | None = None
+    # The input the workshop records from, as `Modules/Voice.py` keeps one:
+    # `{index, name, hostapi}`. None is the audio backend's default input.
+    device: dict | None = None
+    # Whether the listener starts with the API.
+    start: bool = False
+    # Where each setting came from: "page", "environment" or "default".
+    came_from: dict = field(default_factory=dict, compare=False)
 
 
 def _header_value(text: str) -> bool:
@@ -165,25 +175,274 @@ def settings_problems(environ: Mapping[str, str] | None = None) -> list[str]:
 
 
 def settings(environ: Mapping[str, str] | None = None) -> Settings:
-    """The settings as they stand; ValueError naming the first that cannot be read."""
+    """The settings as they stand: what the page kept, else the environment, else the
+    default. ValueError naming the first that cannot be read."""
     env = _environ(environ)
-    problems = settings_problems(env)
+    problems = settings_problems(env) + kept_problems(env)
     if problems:
         raise ValueError(problems[0])
+    page = _kept_read()
     named = (env.get(FILE_SETTING) or "").strip()
     raw = env.get(WINDOW_SETTING)
+    came = {}
+
+    def chosen(name, setting, from_env, default):
+        if name in page:
+            came[name] = "page"
+            return page[name]
+        if setting is not None and (env.get(setting) or "").strip():
+            came[name] = "environment"
+            return from_env
+        came[name] = "default"
+        return default
+
+    hub = chosen("hub", HUB_SETTING, (env.get(HUB_SETTING) or "").strip().rstrip("/"), DEFAULT_HUB)
+    window = chosen("window", WINDOW_SETTING,
+                    float(raw) if raw is not None and raw.strip() else DEFAULT_WINDOW, DEFAULT_WINDOW)
+    start = chosen("start", START_SETTING,
+                   (env.get(START_SETTING) or "").strip().lower() in _ON, False)
+    machine = chosen("machine", None, None, None)
+    device = chosen("device", None, None, None)
+    token = _token_read()
+    if token is not None:
+        came["token"] = "page"
+    elif (env.get(TOKEN_SETTING) or "").strip():
+        token, came["token"] = env[TOKEN_SETTING].strip(), "environment"
+    else:
+        came["token"] = None
+    came["source"] = "environment" if (env.get(SOURCE_SETTING) or "").strip() else "default"
     return Settings(
-        hub=(env.get(HUB_SETTING) or DEFAULT_HUB).strip().rstrip("/"),
+        hub=hub,
         source=(env.get(SOURCE_SETTING) or DEFAULT_SOURCE).strip().lower(),
         file=Path(named) if named else None,
-        window=float(raw) if raw is not None and raw.strip() else DEFAULT_WINDOW,
-        token=(env.get(TOKEN_SETTING) or "").strip() or None,
+        window=float(window),
+        token=token,
+        machine=machine,
+        device=device,
+        start=bool(start),
+        came_from=came,
     )
 
 
 def starts_with_the_api(environ: Mapping[str, str] | None = None) -> bool:
-    """Whether the listener starts as the API does: `JOE_WORKSHOP_START=1`."""
+    """Whether the listener starts as the API does: the page's **Listen whenever joe
+    starts**, else `JOE_WORKSHOP_START=1`."""
+    page = _kept_read(quiet=True)
+    if "start" in page:
+        return page["start"] is True
     return (_environ(environ).get(START_SETTING) or "").strip().lower() in _ON
+
+
+# --- what the page keeps ------------------------------------------------------------------------
+#
+# A person chooses the workshop's hub, machine, microphone, window and token on joe's
+# page (the Workshop window). The choices are kept under Data/, which is ignored, as
+# `Modules/Voice.py` keeps the voice microphone: they are facts about one machine, not
+# the project. The token is a file of its own, readable by this account alone, written
+# and removed but never read back by any route. What the page kept wins over the
+# environment; the environment is what a joe started with no page uses.
+
+DATA = Path(__file__).resolve().parents[1] / "Data"
+KEPT = DATA / "workshop.json"
+TOKEN_FILE = DATA / "workshop-token"
+KEPT_FORMAT = "joe.workshop-settings/1"
+KEPT_NAMES = ("hub", "window", "start", "machine", "device")
+MACHINE_KEYS = ("kind", "port", "path", "identity")
+DEVICE_KEYS = ("index", "name", "hostapi")
+
+
+def _kept_read(quiet: bool = False) -> dict:
+    """What the page kept, or nothing when it kept nothing. A file that does not read
+    is a problem (`kept_problems`), and with `quiet` read as nothing kept."""
+    try:
+        text = KEPT.read_text(encoding="utf-8")
+    except FileNotFoundError:
+        return {}
+    try:
+        data = json.loads(text)
+        if not isinstance(data, dict) or not isinstance(data.get("settings"), dict):
+            raise ValueError("it holds no settings")
+        return {k: v for k, v in data["settings"].items() if k in KEPT_NAMES}
+    except ValueError:
+        if quiet:
+            return {}
+        raise
+
+
+def _token_read() -> str | None:
+    try:
+        token = TOKEN_FILE.read_text(encoding="ascii").strip()
+    except (FileNotFoundError, UnicodeDecodeError):
+        return None
+    return token or None
+
+
+def _machine_problem(value) -> str | None:
+    if value is None:
+        return None
+    if not isinstance(value, dict):
+        return "a machine is the hub's machine: {kind, port, path, identity}, or null for every one"
+    if not any(isinstance(value.get(k), str) and value[k] for k in ("path", "identity", "port")):
+        return "a machine names its path, its identity or its port, as the hub's jobs do"
+    if any(k in value and value[k] is not None and not isinstance(value[k], str)
+           for k in MACHINE_KEYS):
+        return "a machine's kind, port, path and identity are words"
+    return None
+
+
+def _device_problem(value) -> str | None:
+    if value is None:
+        return None
+    if (not isinstance(value, dict) or not isinstance(value.get("name"), str)
+            or not isinstance(value.get("hostapi"), str)
+            or not isinstance(value.get("index"), int) or isinstance(value.get("index"), bool)):
+        return ("a microphone is one of joe's inputs as it lists them: {index, name, hostapi}, "
+                "or null for the default input")
+    return None
+
+
+def _problems_of(values: dict, environ: Mapping[str, str]) -> list[str]:
+    found = []
+    for name in values:
+        if name not in KEPT_NAMES:
+            found.append(f"{name!r} is no workshop setting; they are {', '.join(KEPT_NAMES)}")
+    if "hub" in values:
+        hub = values["hub"]
+        problem = (hub_problem(hub.strip().rstrip("/"), environ) if isinstance(hub, str)
+                   else "the hub is an address, http://host[:port]")
+        if problem:
+            found.append(problem.replace(f"{HUB_SETTING}=", "the hub "))
+    if "window" in values:
+        low, high = WINDOW_SECONDS
+        window = values["window"]
+        if (isinstance(window, bool) or not isinstance(window, (int, float))
+                or not low <= window <= high):
+            found.append(f"a window is a number of seconds from {low:g} to {high:g}")
+    if "start" in values and not isinstance(values["start"], bool):
+        found.append("whether joe listens whenever it starts is true or false")
+    for problem in (_machine_problem(values.get("machine")), _device_problem(values.get("device"))):
+        if problem:
+            found.append(problem)
+    return found
+
+
+def kept_problems(environ: Mapping[str, str] | None = None) -> list[str]:
+    """Each setting the page kept that cannot be read now, in a sentence."""
+    try:
+        page = _kept_read()
+    except ValueError as error:
+        return [f"{KEPT} does not read ({error}): choose the workshop's settings again on the page"]
+    return [f"{problem} (kept in {KEPT})" for problem in _problems_of(page, _environ(environ))]
+
+
+def keep(changes: dict, environ: Mapping[str, str] | None = None) -> Settings:
+    """Keep what a person chose on the page, over what was kept; `null` takes a choice
+    back to the environment's or the default. ValueError naming each that cannot be
+    kept, and nothing is written then."""
+    if not isinstance(changes, dict):
+        raise ValueError("the settings are an object of the settings to change")
+    env = _environ(environ)
+    page = _kept_read(quiet=True)
+    taken_back = {name for name, value in changes.items()
+                  if value is None and name in ("hub", "window", "start")}
+    values = {name: value for name, value in changes.items() if name not in taken_back}
+    problems = _problems_of(values, env)
+    if problems:
+        raise ValueError("; ".join(problems))
+    for name in taken_back:
+        page.pop(name, None)
+    for name, value in values.items():
+        if name == "hub":
+            value = value.strip().rstrip("/")
+        elif name == "window":
+            value = float(value)
+        elif name == "machine" and value is not None:
+            value = {k: value.get(k) for k in MACHINE_KEYS}
+        elif name == "device" and value is not None:
+            value = {k: value[k] for k in DEVICE_KEYS}
+        page[name] = value
+    DATA.mkdir(parents=True, exist_ok=True)
+    _write_whole(KEPT, json.dumps({"format": KEPT_FORMAT, "settings": page}, indent=2) + "\n")
+    return settings(env)
+
+
+def keep_token(token) -> None:
+    """Keep the hub's token for joe, readable by this account alone. ValueError for a
+    value joe could not send in a header; the message never repeats it."""
+    if not isinstance(token, str) or not token.strip() or not _header_value(token.strip()):
+        raise ValueError("a token is the one the hub showed for joe: no spaces, line breaks or "
+                         "characters beyond ASCII")
+    DATA.mkdir(parents=True, exist_ok=True)
+    _write_whole(TOKEN_FILE, token.strip() + "\n", mode=0o600)
+
+
+def forget_token() -> None:
+    """The kept token removed; the environment's, if any, is used again."""
+    TOKEN_FILE.unlink(missing_ok=True)
+
+
+def _write_whole(path: Path, text: str, mode: int = 0o600) -> None:
+    """`text` written beside `path` and moved over it, readable by this account alone."""
+    temporary = path.with_name(f".{path.name}.writing")
+    fd = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, mode)
+    try:
+        os.fchmod(fd, mode)
+        with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as out:
+            fd = -1
+            out.write(text)
+    finally:
+        if fd != -1:
+            os.close(fd)
+    os.replace(temporary, path)
+
+
+def described(chosen: Settings, environ: Mapping[str, str] | None = None) -> dict:
+    """The settings as the page reads them: each value and where it came from, the
+    token only as whether one is set. Nothing secret is in it."""
+    return {
+        "hub": chosen.hub,
+        "machine": chosen.machine,
+        "device": chosen.device,
+        "window_seconds": chosen.window,
+        "start": chosen.start,
+        "source": chosen.source,
+        "token": {"set": bool(chosen.token), "from": chosen.came_from.get("token")},
+        "from": {name: chosen.came_from.get(name)
+                 for name in ("hub", "machine", "device", "window", "start", "source")},
+        "hosts": _hosts(_environ(environ)),
+    }
+
+
+def at_machine(machine: dict | None, chosen: dict | None) -> bool:
+    """Whether a job's `machine` is the machine the microphone is at. Nothing chosen
+    is every machine. They are the same machine by the node the port is pinned to when
+    both name one, else by the board's identity, else by the port."""
+    if chosen is None:
+        return True
+    machine = machine or {}
+    for key in ("path", "identity", "port"):
+        mine, theirs = chosen.get(key), machine.get(key)
+        if mine and theirs:
+            return mine == theirs
+    return False
+
+
+def machines_of(snapshot) -> list[dict]:
+    """The machines a hub's `jobs` surface names, each once, by what names it: those that
+    ran a job there, newest first."""
+    jobs = ((snapshot or {}).get("snapshot") or {}).get("jobs") if isinstance(snapshot, dict) else None
+    seen, found = set(), []
+    for body in jobs if isinstance(jobs, list) else []:
+        machine = body.get("machine") if isinstance(body, dict) else None
+        if not isinstance(machine, dict):
+            continue
+        mine = {k: machine.get(k) if isinstance(machine.get(k), str) else None for k in MACHINE_KEYS}
+        name = mine["path"] or mine["identity"] or mine["port"]
+        if not name or name in seen:
+            continue
+        seen.add(name)
+        found.append(mine)
+    return found
 
 
 # --- the stream -----------------------------------------------------------------------------

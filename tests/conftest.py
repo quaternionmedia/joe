@@ -16,12 +16,17 @@ MACHINE_SETTINGS = ("JOE_BARGE_FACTOR", "JOE_BARGE_IN", "JOE_DATAPOINTS", "JOE_I
 @pytest.fixture(autouse=True)
 def _none_of_the_machine_s_settings(monkeypatch, tmp_path):
     """No setting of the machine's reaches a test, nor the microphone saved in
-    the checkout's `Data/voice-device.json`: the suite is the same everywhere."""
-    from Modules import Voice
+    the checkout's `Data/voice-device.json`, nor the workshop's settings and token
+    the page kept under `Data/`: the suite is the same everywhere."""
+    from Modules import Voice, Workshop
 
-    for name in MACHINE_SETTINGS:
+    for name in MACHINE_SETTINGS + ("JOE_WORKSHOP_TOKEN",):
         monkeypatch.delenv(name, raising=False)
     monkeypatch.setattr(Voice, "SAVED_DEVICE", tmp_path / "voice-device.json")
+    kept = tmp_path / "workshop-data"
+    monkeypatch.setattr(Workshop, "DATA", kept)
+    monkeypatch.setattr(Workshop, "KEPT", kept / "workshop.json")
+    monkeypatch.setattr(Workshop, "TOKEN_FILE", kept / "workshop-token")
 
 
 def pytest_configure(config):

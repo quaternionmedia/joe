@@ -43,6 +43,11 @@ answers 403 while it is off; a fresh joe has only [media] on
     GET  /api/workshop              The workshop listener: the hub it follows, the job it hears, what it measured, what it told the hub  [workshop]
     POST /api/workshop/start        Start following the hub's jobs and listening while one runs  [workshop]
     POST /api/workshop/stop         Stop listening  [workshop]
+    GET  /api/workshop/settings     What the workshop listens with: the hub, the machine, the microphone, the window  [workshop]
+    PUT  /api/workshop/settings     Keep what a person chose for those on the page  [workshop]
+    PUT  /api/workshop/token        Keep the hub's token for joe, never answered back  [workshop]
+    DELETE /api/workshop/token      Forget the kept token  [workshop]
+    GET  /api/workshop/machines     The hub's machines the microphone could be at  [workshop]
 
 Run directly, with JOE_ALLOW_<NAME>=1 in the environment for each capability
 to turn on:
@@ -1289,3 +1294,97 @@ def workshop_stop():
     """Stop listening and following; the state says it stopped."""
     _workshop.stop()
     return _workshop.state()
+
+
+def _settings_now() -> dict:
+    """The settings as the page reads them, and each problem with them, if any."""
+    problems = Workshop.settings_problems() + Workshop.kept_problems()
+    try:
+        chosen = Workshop.settings()
+    except ValueError:
+        chosen = Workshop.Settings(hub=Workshop.DEFAULT_HUB, source=Workshop.DEFAULT_SOURCE,
+                                   file=None, window=Workshop.DEFAULT_WINDOW)
+    return {**Workshop.described(chosen), "problems": problems,
+            "listener": {"started": _workshop.started}}
+
+
+def _again_if_started() -> None:
+    """A listener that runs is started again on the settings as they now stand."""
+    global _workshop
+    if _workshop.started:
+        _workshop.stop()
+        _workshop = _make_listener()
+        _workshop.start()
+
+
+@app.get("/api/workshop/settings", dependencies=WORKSHOP)
+def workshop_settings():
+    """What the workshop listens with: the hub, the machine the microphone is at, the
+    microphone, the window and whether it listens whenever joe starts, each with where
+    it came from (the page, the environment or the default). The token is said only as
+    whether one is set."""
+    return _settings_now()
+
+
+@app.put("/api/workshop/settings", dependencies=WORKSHOP)
+async def workshop_keep(request: Request):
+    """Keep what a person chose on the page: any of `hub`, `machine`, `device`,
+    `window`, `start`. `null` takes a choice back. A listener that runs listens on the
+    new settings at once. 422 naming each value that cannot be kept; nothing is kept
+    then."""
+    try:
+        changes = await request.json()
+    except ValueError:
+        raise HTTPException(status_code=422, detail="the settings are a JSON object")
+    try:
+        Workshop.keep(changes)
+        _again_if_started()
+    except ValueError as error:
+        raise HTTPException(status_code=422, detail=str(error))
+    return _settings_now()
+
+
+@app.put("/api/workshop/token", dependencies=WORKSHOP)
+async def workshop_token(request: Request):
+    """Keep the token the hub showed for joe (`{"token": ...}`), readable by this
+    account alone. It is never answered back. A listener that runs sends it at once."""
+    try:
+        body = await request.json()
+    except ValueError:
+        body = None
+    try:
+        Workshop.keep_token(body.get("token") if isinstance(body, dict) else None)
+        _again_if_started()
+    except ValueError as error:
+        raise HTTPException(status_code=422, detail=str(error))
+    return _settings_now()
+
+
+@app.delete("/api/workshop/token", dependencies=WORKSHOP)
+def workshop_forget_token():
+    """Forget the kept token; the environment's, if any, is sent again."""
+    Workshop.forget_token()
+    try:
+        _again_if_started()
+    except ValueError as error:
+        raise HTTPException(status_code=422, detail=str(error))
+    return _settings_now()
+
+
+@app.get("/api/workshop/machines", dependencies=WORKSHOP)
+def workshop_machines():
+    """The hub's machines that the microphone could be at: each one its `jobs` surface
+    names, newest first. A hub that cannot be read says why, and lists none."""
+    try:
+        chosen = Workshop.settings()
+    except ValueError as error:
+        return {"hub": None, "machines": [], "error": str(error)}
+    hub = Workshop.Hub(chosen.hub)
+    try:
+        return {"hub": chosen.hub, "machines": Workshop.machines_of(hub.read(Workshop.SURFACE)),
+                "error": None}
+    except (Workshop.HubError, OSError) as error:
+        return {"hub": chosen.hub, "machines": [],
+                "error": f"the hub at {chosen.hub} could not be read: {error}"}
+    finally:
+        hub.close()

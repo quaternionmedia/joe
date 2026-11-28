@@ -1,0 +1,191 @@
+"""The workshop's settings as a person chooses them on joe's page: the hub, the
+machine the microphone is at, the microphone, the window, whether joe listens
+whenever it starts, and the hub's token.
+
+None of these needs apothecary or a microphone: the hub is the stand-in of
+`tests/workshop_fixtures.py`, and the inputs are a listing the test gives.
+Every test keeps its choices in a folder of its own (`tests/conftest.py`).
+"""
+
+import json
+import stat
+
+import pytest
+from fastapi.testclient import TestClient
+
+import api
+from Modules import Heard, Voice, Workshop
+from tests.workshop_fixtures import HUB, JOB, SETTINGS, FakeHub, job, listener
+
+PRINTER = {"kind": "printer", "port": "/dev/ttyUSB0", "path": "garage/printer_1", "identity": None}
+ROUTER = {"kind": "router", "port": "/dev/ttyUSB1", "path": "garage/router_1", "identity": None}
+INPUTS = [
+    {"index": 0, "name": "HDA Intel PCH: CS4206 Analog", "channels": 2, "default": True, "hostapi": "ALSA"},
+    {"index": 3, "name": "USB PnP Sound Device: Audio", "channels": 1, "default": False, "hostapi": "ALSA"},
+]
+
+
+@pytest.fixture
+def client():
+    with TestClient(api.app) as c:
+        yield c
+    api._workshop.stop()
+
+
+def test_what_the_page_keeps_wins_over_the_environment_and_null_takes_it_back(monkeypatch):
+    monkeypatch.setenv("JOE_WORKSHOP_WINDOW", "5")
+    assert Workshop.settings().window == 5.0
+    assert Workshop.settings().came_from["window"] == "environment"
+
+    kept = Workshop.keep({"window": 20, "machine": PRINTER, "start": True})
+
+    assert kept.window == 20.0 and kept.machine == PRINTER and kept.start is True
+    assert kept.came_from["window"] == "page" and kept.came_from["hub"] == "default"
+    assert json.loads(Workshop.KEPT.read_text())["format"] == "joe.workshop-settings/1"
+    assert Workshop.starts_with_the_api() is True
+
+    back = Workshop.keep({"window": None, "start": None})
+    assert back.window == 5.0 and back.came_from["window"] == "environment"
+    assert back.machine == PRINTER and back.start is False
+
+
+def test_a_choice_that_cannot_be_kept_is_said_and_nothing_is_written():
+    Workshop.keep({"window": 12})
+    before = Workshop.KEPT.read_text()
+
+    with pytest.raises(ValueError) as said:
+        Workshop.keep({"hub": "http://192.168.1.20:6283", "window": 600, "machine": {"kind": "printer"},
+                       "device": {"name": "USB"}, "colour": "red"})
+
+    message = str(said.value)
+    for part in ("'colour' is no workshop setting", "not on this machine's loopback",
+                 "seconds from 2 to 60", "names its path, its identity or its port",
+                 "{index, name, hostapi}"):
+        assert part in message
+    assert Workshop.KEPT.read_text() == before
+
+
+def test_a_kept_file_that_does_not_read_is_a_problem_and_never_read_as_fewer():
+    Workshop.DATA.mkdir(parents=True)
+    Workshop.KEPT.write_text("{not json")
+
+    assert "does not read" in Workshop.kept_problems()[0]
+    with pytest.raises(ValueError, match="does not read"):
+        Workshop.settings()
+
+
+def test_the_token_is_kept_for_this_account_alone_and_never_answered_back(client):
+    secret = "s3cret-Token_1.x"
+
+    answer = client.put("/api/workshop/token", json={"token": secret})
+
+    assert answer.status_code == 200
+    assert answer.json()["token"] == {"set": True, "from": "page"}
+    assert secret not in answer.text
+    assert stat.S_IMODE(Workshop.TOKEN_FILE.stat().st_mode) == 0o600
+    assert Workshop.settings().token == secret
+    settings = client.get("/api/workshop/settings")
+    assert secret not in settings.text and settings.json()["token"]["set"] is True
+
+    refused = client.put("/api/workshop/token", json={"token": "a secret with spaces"})
+    assert refused.status_code == 422 and "secret" not in refused.json()["detail"]
+    assert Workshop.settings().token == secret
+
+    assert client.delete("/api/workshop/token").json()["token"] == {"set": False, "from": None}
+    assert not Workshop.TOKEN_FILE.exists()
+
+
+def test_the_settings_route_keeps_a_choice_and_says_where_each_came_from(client):
+    answer = client.put("/api/workshop/settings", json={"machine": PRINTER, "device": INPUTS[1]})
+
+    assert answer.status_code == 200
+    body = answer.json()
+    assert body["machine"] == PRINTER
+    assert body["device"] == {"index": 3, "name": "USB PnP Sound Device: Audio", "hostapi": "ALSA"}
+    assert body["from"]["machine"] == "page" and body["from"]["hub"] == "default"
+    assert body["problems"] == [] and body["listener"] == {"started": False}
+    assert client.get("/api/workshop/settings").json()["device"]["name"] == INPUTS[1]["name"]
+
+    refused = client.put("/api/workshop/settings", json={"window": "ten"})
+    assert refused.status_code == 422 and "seconds from 2 to 60" in refused.json()["detail"]
+
+
+def test_a_listener_that_runs_listens_on_a_new_choice_at_once(client, monkeypatch):
+    started = []
+
+    class Stand:
+        def __init__(self, settings):
+            self.settings, self.started = settings, False
+
+        def start(self):
+            self.started = True
+            started.append(self.settings)
+
+        def stop(self):
+            self.started = False
+
+        def state(self):
+            return {"started": self.started}
+
+    monkeypatch.setattr(api, "_make_listener", lambda: Stand(Workshop.settings()))
+    monkeypatch.setattr(api, "_workshop", Stand(SETTINGS))
+    api._workshop.start()
+
+    client.put("/api/workshop/settings", json={"machine": ROUTER})
+
+    assert started[-1].machine == ROUTER and api._workshop.started is True
+
+
+def test_the_machines_are_those_the_hub_s_jobs_name_each_once():
+    snapshot = {"snapshot": {"jobs": [
+        {"id": "a", "machine": PRINTER}, {"id": "b", "machine": ROUTER},
+        {"id": "c", "machine": dict(PRINTER, port="/dev/ttyUSB4")}, {"id": "d"}]}}
+
+    assert Workshop.machines_of(snapshot) == [PRINTER, ROUTER]
+    assert Workshop.machines_of({}) == []
+
+
+def test_a_job_is_at_the_machine_by_its_node_then_its_board_then_its_port():
+    assert Workshop.at_machine(PRINTER, None) is True
+    assert Workshop.at_machine(dict(PRINTER, port="/dev/ttyUSB7"), PRINTER) is True
+    assert Workshop.at_machine(ROUTER, PRINTER) is False
+    by_board = {"kind": "printer", "port": "/dev/ttyUSB2", "path": None, "identity": "A106ZTEU"}
+    assert Workshop.at_machine(dict(by_board, port="/dev/ttyUSB5"), by_board) is True
+    assert Workshop.at_machine({"port": "/dev/ttyUSB2"}, {"port": "/dev/ttyUSB2"}) is True
+    assert Workshop.at_machine({"port": "/dev/ttyUSB2"}, {"path": "garage/printer_1"}) is False
+
+
+def test_the_microphone_hears_only_the_machine_it_is_at():
+    hub = FakeHub()
+    at_router = Workshop.Settings(hub=HUB, source="microphone", file=None, window=2.0,
+                                   machine={"kind": "printer", "port": None,
+                                            "path": "garage/router_1", "identity": None})
+    heard, _ = listener(hub, settings=at_router)
+    heard.fold.seed({"jobs": [job()]})  # on garage/printer_1
+
+    assert heard.step() == "idle"
+    state = heard.state()
+    assert state["jobs"] == [] and state["elsewhere"] == 1
+    assert state["listening"]["why"] == ("no job is running on garage/router_1: 1 running "
+                                         "elsewhere, not heard by this microphone")
+    assert hub.posted == []
+
+    heard.settings = SETTINGS  # every machine
+    assert heard.step() == "heard"
+    assert [p["key"] for p in hub.posted] == [JOB]
+
+
+def test_a_chosen_microphone_that_is_not_plugged_in_is_said_and_no_other_is_opened(monkeypatch):
+    opened = []
+    monkeypatch.setattr(Voice, "list_input_devices", lambda: INPUTS[:1])
+    monkeypatch.setattr(Voice, "_capture", lambda *a, **k: opened.append(a) or ([0.0] * 10, 0))
+    chosen = {"index": 3, "name": "USB PnP Sound Device: Audio", "hostapi": "ALSA"}
+
+    with pytest.raises(Heard.SourceOff, match="is not among this machine's inputs now"):
+        Heard.Microphone(chosen).read(2.0)
+    assert opened == []
+
+    # Plugged in again under another number, it is found by its name.
+    monkeypatch.setattr(Voice, "list_input_devices", lambda: [INPUTS[0], dict(INPUTS[1], index=5)])
+    Heard.Microphone(chosen).read(2.0)
+    assert opened[-1][1] == 5

@@ -58,6 +58,11 @@ ROUTES = {
     ("GET", "/api/workshop"): "workshop",
     ("POST", "/api/workshop/start"): "workshop",
     ("POST", "/api/workshop/stop"): "workshop",
+    ("GET", "/api/workshop/settings"): "workshop",
+    ("PUT", "/api/workshop/settings"): "workshop",
+    ("PUT", "/api/workshop/token"): "workshop",
+    ("DELETE", "/api/workshop/token"): "workshop",
+    ("GET", "/api/workshop/machines"): "workshop",
 }
 
 

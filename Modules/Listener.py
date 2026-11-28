@@ -33,6 +33,11 @@ is in the state and in each observation, and a job's baseline begins again with
 each stage. A hub that says none is read as before: the jobs are read again on
 every connection, as the hub does not replay what was said while joe was away.
 
+**The microphone is at one machine.** A person chooses it on the page
+(`Modules/Workshop.py`'s `keep`): the jobs of that machine are heard, and the
+others are counted in the state and not heard, as a microphone by the printer
+does not hear the router. None chosen hears every machine's.
+
 **The microphone has one holder.** While a voice conversation, a backend
 recording or a watch has it (`yield_to`, which `api.py` answers), the listener
 takes no window and says so in its state, and asks again a second later.
@@ -50,7 +55,7 @@ from datetime import datetime
 
 import httpx
 
-from Modules import Heard
+from Modules import Heard, Workshop
 from Modules.Workshop import (TOKEN_SETTING, Answer, Changes, Hub, HubError, Parser, Settings, StreamError,
                               SURFACE, Transition)
 
@@ -118,7 +123,7 @@ class Listener:
                 self.hub = Hub(self.settings.hub, token=self.settings.token)
             if self.source is None:
                 self.source = (Heard.File(self.settings.file) if self.settings.source == "file"
-                               else Heard.Microphone())
+                               else Heard.Microphone(self.settings.device))
             self._stop.clear()
             self._posting = {"on": True, "why": None}
             self._untaken = 0
@@ -250,9 +255,15 @@ class Listener:
         window was taken, measured and posted for each job that ran through it."""
         self._flush_summaries()
         with self._lock:
-            began = {job["id"]: job for job in self.fold.running()}
+            began = {job["id"]: job for job in self._here()}
+            elsewhere = len(self.fold.running()) - len(began)
         if not began:
-            self._listening_is(False, "no job is running on the hub")
+            if elsewhere:
+                self._listening_is(False, f"no job is running on {self._machine_name()}: "
+                                          f"{elsewhere} running elsewhere, not heard by this "
+                                          f"microphone")
+            else:
+                self._listening_is(False, "no job is running on the hub")
             return "idle"
         if self._yield_to is not None and self.source.name == "microphone":
             held = self._yield_to()
@@ -280,6 +291,16 @@ class Listener:
         for job in ran_through:
             self._heard_in(job, start, end, measures)
         return "heard"
+
+    def _here(self) -> list[dict]:
+        """The running jobs on the machine the microphone is at: every machine's, when
+        none is chosen."""
+        return [job for job in self.fold.running()
+                if Workshop.at_machine(job.get("machine"), self.settings.machine)]
+
+    def _machine_name(self) -> str:
+        chosen = self.settings.machine or {}
+        return chosen.get("path") or chosen.get("identity") or chosen.get("port") or "every machine"
 
     def _heard_in(self, job: dict, start: datetime, end: datetime, measures: dict) -> None:
         with self._lock:
@@ -394,6 +415,8 @@ class Listener:
                 "started": self.started,
                 "hub": self.settings.hub,
                 "source": self.settings.source,
+                "machine": self.settings.machine,
+                "device": self.settings.device,
                 "window_seconds": self.settings.window,
                 "following": {**self._following, "last_id": self._parser.last_id,
                               "events": self.fold.events, "missed": self.fold.missed,
@@ -403,7 +426,8 @@ class Listener:
                 "token": {"set": bool(self.settings.token)},
                 "jobs": [{key: job[key] for key in ("id", "kind", "machine", "site", "started_at",
                                                     "stage", "progress")}
-                         for job in self.fold.running()],
+                         for job in self._here()],
+                "elsewhere": len(self.fold.running()) - len(self._here()),
                 "heard": self._heard,
                 "last_observation": self._last,
             }

@@ -853,6 +853,22 @@ button.tb-icon { font-size: 0.9rem; letter-spacing: 0; padding: 2px 8px; line-he
   opacity: 0.6;
 }
 
+.workshop-settings {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+  align-items: center;
+  padding-bottom: 10px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+}
+.workshop-settings[hidden] { display: none; }
+.workshop-settings label { display: inline-flex; gap: 6px; align-items: center; }
+.workshop-settings select { max-width: 22em; }
+.workshop-settings input[type="number"] { width: 4.5em; }
+.workshop-settings input[type="url"],
+.workshop-settings input[type="password"] { width: 14em; }
+.workshop-settings .workshop-line { flex-basis: 100%; }
+
 .workshop-line,
 .workshop-said { margin: 0; opacity: 0.85; }
 .workshop-said { font-weight: 600; opacity: 1; }

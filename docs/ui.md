@@ -92,8 +92,13 @@ listening to a hub's jobs ([api.md](api.md#listening-to-the-workshop)), as
 whether joe follows the hub, the jobs it hears, why it hears nothing when it
 does not (the microphone being off among the reasons), the newest window's
 measures with their change from the job's baseline, the sentence of what was
-heard, and the last observation with whether the hub took it. **Start
-listening** and **Stop listening** are its one control; joe drives nothing. While
+heard, and the last observation with whether the hub took it. Above them, what
+it listens with, each kept as it is chosen: **Machine** (the hub's machines, by
+the jobs it has run; ↻ asks again), **Microphone** (joe's inputs, and **Test**,
+a second's level from the one picked), **Window**, **Listen whenever joe
+starts**, **Hub**, and **The hub's token for joe** (**Keep token** writes it, and
+the window says only whether one is kept). **Start listening** and **Stop
+listening** start and stop it; joe drives nothing. While
 the workshop capability is off it says so, with a link to
 [security.md](security.md). It reopens as a tab beside Results, Library or
 Transcript.

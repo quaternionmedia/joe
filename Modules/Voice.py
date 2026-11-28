@@ -555,10 +555,20 @@ def saved_input_device() -> int | None:
         saved = json.loads(SAVED_DEVICE.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return None
-    identity = (saved.get("name"), saved.get("hostapi"))
+    return device_now(saved)
+
+
+def device_now(record) -> int | None:
+    """The index a kept device (`{index, name, hostapi}`) has as the devices stand
+    now, or None when it is not among them: found at its index when that is still it,
+    else by its name and host API, since PortAudio renumbers devices as they are
+    plugged in and out."""
+    if not isinstance(record, dict):
+        return None
+    identity = (record.get("name"), record.get("hostapi"))
     devices = list_input_devices()
     for d in devices:
-        if d["index"] == saved.get("index") and (d["name"], d["hostapi"]) == identity:
+        if d["index"] == record.get("index") and (d["name"], d["hostapi"]) == identity:
             return d["index"]
     for d in devices:
         if (d["name"], d["hostapi"]) == identity:

@@ -11,9 +11,55 @@ exposes; [api.md](../api.md#listening-to-the-workshop) has the routes.
 This lane's checks are Python tests, and one spec for the window:
 
 ```bash
-uv run pytest tests/test_workshop.py tests/test_listener.py tests/test_access.py
+uv run pytest tests/test_workshop.py tests/test_listener.py tests/test_workshop_settings.py tests/test_access.py
 npx playwright test --grep @workshop
 ```
+
+## 0. Choose what joe listens with, on its page
+
+A person sets the listener up in the **Workshop** window, as they would any
+program: no setting is typed into a shell. What they choose is kept under
+`Data/`, which is ignored, and wins over the environment's settings, which are
+what a joe started with no page uses. The capabilities are the exception: the
+`workshop` and `microphone` capabilities are turned on where joe is started, and
+no page of joe's can turn them on, for whatever reaches joe's port could then
+turn on the microphone.
+
+1. **The machine.** The window lists the machines the hub's jobs name, and a
+   person picks the one the microphone is at; that machine's jobs are heard, and
+   a job on another is counted and not heard, as a microphone by the printer does
+   not hear the router. "Every machine on the hub" hears them all.
+
+   - test: tests/test_workshop_settings.py::test_the_machines_are_those_the_hub_s_jobs_name_each_once
+   - test: tests/test_workshop_settings.py::test_a_job_is_at_the_machine_by_its_node_then_its_board_then_its_port
+   - test: tests/test_workshop_settings.py::test_the_microphone_hears_only_the_machine_it_is_at
+
+2. **The microphone.** The window lists joe's inputs, and **Test** records a
+   second from the one picked and says how loud it was, keeping nothing; a person
+   runs a fan or taps the printer and watches the level move. The chosen input is
+   found by its name each window, as inputs are renumbered when one is plugged in
+   or out; one that is not plugged in is said, and no other input is opened in
+   its place -- which would be another room's sound, or a camera's.
+
+   - test: tests/test_workshop_settings.py::test_a_chosen_microphone_that_is_not_plugged_in_is_said_and_no_other_is_opened
+
+3. **The window, the hub, and listening whenever joe starts** are kept the same
+   way, and `null` takes a choice back. A value that cannot be kept is said and
+   nothing is written; a kept file that does not read is a problem, never read
+   as fewer. A listener that runs listens on a new choice at once.
+
+   - test: tests/test_workshop_settings.py::test_what_the_page_keeps_wins_over_the_environment_and_null_takes_it_back
+   - test: tests/test_workshop_settings.py::test_a_choice_that_cannot_be_kept_is_said_and_nothing_is_written
+   - test: tests/test_workshop_settings.py::test_a_kept_file_that_does_not_read_is_a_problem_and_never_read_as_fewer
+   - test: tests/test_workshop_settings.py::test_the_settings_route_keeps_a_choice_and_says_where_each_came_from
+   - test: tests/test_workshop_settings.py::test_a_listener_that_runs_listens_on_a_new_choice_at_once
+   - spec: the Workshop window keeps the machine, the microphone and the token as a person chooses them
+
+4. **The hub's token for joe**, pasted from the hub's page where it was shown
+   once, is kept readable by this account alone and never answered back: the
+   window says only whether one is kept.
+
+   - test: tests/test_workshop_settings.py::test_the_token_is_kept_for_this_account_alone_and_never_answered_back
 
 ## 1. Turn it on, and point joe at the hub
 
@@ -44,9 +90,9 @@ npx playwright test --grep @workshop
    - test: tests/test_listener.py::test_a_microphone_that_is_off_is_said_and_never_listened_through
    - test: tests/test_workshop.py::test_a_recording_is_played_through_in_windows_and_looped
 
-4. A hub that asks a member for its secret is given it: `JOE_WORKSHOP_TOKEN`,
-   the token the hub's owner made for joe (`apothecary family token joe`), is sent with every post as `Authorization:
-   Bearer` when it is set. It is never logged and never in the state or the
+4. A hub that asks a member for its secret is given it: the token kept on the
+   page (step 0.4), else `JOE_WORKSHOP_TOKEN`, is sent with every post as
+   `Authorization: Bearer` when one is set. It is never logged and never in the state or the
    page, and a value that cannot be a header is a setting joe cannot read.
 
    - test: tests/test_listener.py::test_a_token_is_sent_when_set_and_never_shown

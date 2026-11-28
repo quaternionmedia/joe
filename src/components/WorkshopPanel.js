@@ -1,4 +1,5 @@
 import { offNote } from './Capabilities.js';
+import { WorkshopSettings } from './WorkshopSettings.js';
 
 /**
  * WorkshopPanel — the Workshop window: joe listening to a hub's jobs.
@@ -8,7 +9,9 @@ import { offNote } from './Capabilities.js';
  * shows `GET /api/workshop`: whether joe follows the hub, which jobs it hears,
  * why it is not listening when it is not, the newest window's measures, and the
  * last observation with whether the hub took it. **Start listening** and **Stop
- * listening** post to the same route's `start` and `stop`. joe drives nothing,
+ * listening** post to the same route's `start` and `stop`. Above them, what the
+ * listener listens with is chosen as a person would (`WorkshopSettings.js`): the
+ * machine, the microphone, the window, the hub and its token. joe drives nothing,
  * and this window has no control that does.
  *
  * It reads the state while it is open and the page is shown, and not otherwise.
@@ -37,6 +40,9 @@ export class WorkshopPanel {
     this._button = el.querySelector('[data-testid="workshop-toggle"]');
     this._part = name => el.querySelector(`[data-testid="${name}"]`);
     this.state = null;
+    this.settings = new WorkshopSettings(this._part('workshop-settings'), {
+      fetchImpl, doc, listening: () => this.state?.started === true, changed: () => this.refresh(),
+    });
   }
 
   mount() {
@@ -45,6 +51,7 @@ export class WorkshopPanel {
       if (this._doc.visibilityState === 'visible') this._poll();
     });
     this._poll();
+    this.settings.mount();
   }
 
   destroy() { clearTimeout(this._timer); }
@@ -87,6 +94,7 @@ export class WorkshopPanel {
   _off() {
     this.state = null;
     this._button.hidden = true;
+    this._part('workshop-settings').hidden = true;
     for (const name of ['workshop-listening', 'workshop-said', 'workshop-observation', 'workshop-heard-job',
                         'workshop-stop-note']) {
       this._say(name, '');
@@ -104,6 +112,7 @@ export class WorkshopPanel {
   render(state) {
     this.state = state;
     this._button.hidden = false;
+    this._part('workshop-settings').hidden = false;
     this._button.textContent = state.started ? 'Stop listening' : 'Start listening';
     const following = state.following || {};
     this._say('workshop-following', !state.started
@@ -112,8 +121,11 @@ export class WorkshopPanel {
         ? `Following ${state.hub}.`
         : `Not following ${state.hub}${following.error ? `: ${following.error}` : ''}.`);
     const listening = state.listening || {};
+    const heardBy = state.source !== 'microphone' ? state.source
+      : state.device ? `the microphone ${state.device.name}` : "this machine's default input";
+    const at = state.machine ? ` at ${state.machine.path || state.machine.identity || state.machine.port}` : '';
     this._say('workshop-listening', !state.started ? '' : listening.on
-      ? `Listening to ${state.source}, ${state.window_seconds} s at a time.`
+      ? `Listening to ${heardBy}${at}, ${state.window_seconds} s at a time.`
       : `Hearing nothing: ${listening.why}`);
 
     const jobs = this._part('workshop-jobs');
@@ -126,7 +138,10 @@ export class WorkshopPanel {
     }));
     if (state.started && !(state.jobs || []).length) {
       const li = this._doc.createElement('li');
-      li.textContent = 'No job is running on the hub.';
+      const where = state.machine ? (state.machine.path || state.machine.identity || state.machine.port) : 'the hub';
+      li.textContent = state.elsewhere
+        ? `No job is running on ${where}; ${state.elsewhere} elsewhere, not heard by this microphone.`
+        : `No job is running on ${where}.`;
       jobs.append(li);
     }
 
