@@ -398,6 +398,19 @@ def _call(method: str, url: str, body: dict | None = None):
         return error.code, json.loads(error.read())
 
 
+def _started_by(pid: int) -> int | None:
+    """The process that started `pid`, on Windows.
+
+    A venv's python.exe there is a launcher that starts the base interpreter as
+    its child, so the API a test starts answers with that child's pid.
+    """
+    out = subprocess.run(
+        ["powershell", "-NoProfile", "-Command",
+         f"(Get-CimInstance Win32_Process -Filter 'ProcessId={pid}').ParentProcessId"],
+        capture_output=True, text=True, timeout=60, check=False).stdout.strip()
+    return int(out) if out.isdigit() else None
+
+
 def test_a_cue_s_take_runs_through_the_real_pipeline_and_is_reported(tmp_path):
     """`joe serve`'s API, under uvicorn from the checkout, and main.py for real.
 
@@ -433,7 +446,9 @@ def test_a_cue_s_take_runs_through_the_real_pipeline_and_is_reported(tmp_path):
             time.sleep(0.25)
 
         status, identity = _call("GET", f"{base}/family/identity")
-        assert status == 200 and identity["member"] == "joe" and identity["pid"] == server.pid
+        ours = identity["pid"] == server.pid or (
+            sys.platform == "win32" and _started_by(identity["pid"]) == server.pid)
+        assert status == 200 and identity["member"] == "joe" and ours, (identity, server.pid)
 
         status, accepted = _call("POST", f"{base}/family/cue", {"cue": CUE, "action": TAKE})
         assert status == 202, accepted
