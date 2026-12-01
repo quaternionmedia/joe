@@ -630,10 +630,11 @@ def take_confidence(segments) -> float | None:
     return round(min(probs), 3) if probs else None
 
 
-def decode_options(hint: str | None, seconds: float, cuda: bool = False) -> dict:
+def decode_options(hint: str | None, seconds: float, cuda: bool = False,
+                   language: str | None = None) -> dict:
     """How one take is decoded.
 
-    - **English, unless `JOE_LANGUAGE` says otherwise** ("auto" detects). On a
+    - **English, unless `language` or `JOE_LANGUAGE` says otherwise** ("auto" detects). On a
       one-word clip whisper's language detection has almost nothing to go on,
       and a wrong guess transcribes "yes" in another language.
     - **One utterance, not a stream.** `condition_on_previous_text` carries a
@@ -645,7 +646,7 @@ def decode_options(hint: str | None, seconds: float, cuda: bool = False) -> dict
     - **A beam on a short take.**
     """
     options: dict = {"condition_on_previous_text": False, "fp16": cuda}
-    language = os.environ.get("JOE_LANGUAGE", "en")
+    language = language or os.environ.get("JOE_LANGUAGE", "en")
     if language != "auto":
         options["language"] = language
     prompt = hint_prompt(hint)
@@ -708,13 +709,15 @@ class Voice:
         return {"text": result.get("text", "").strip(), "segments": parts,
                 "language": result.get("language"), "info": info}
 
-    def transcribe(self, file_path: str, hint: str | None = None) -> dict:
+    def transcribe(self, file_path: str, hint: str | None = None,
+                   language: str | None = None) -> dict:
         """Transcribe an existing audio file to text.
 
         Loads the audio with librosa (soundfile-backed) rather than handing
         whisper a path, so this does not depend on an `ffmpeg` binary being
         on PATH — whisper only shells out to ffmpeg when given a path.
-        `hint` is the words the audio is expected to be (`decode_options`).
+        `hint` is the words the audio is expected to be, and `language` the
+        language they are in when it is not `JOE_LANGUAGE`'s (`decode_options`).
 
         Returns: {"text": str, "segments": list, "language": str}
         """
@@ -727,7 +730,7 @@ class Voice:
         # The model's own device decides fp16, rather than importing torch to
         # ask whether a GPU exists that the model may not be on.
         cuda = getattr(getattr(model, "device", None), "type", None) == "cuda"
-        result = model.transcribe(audio, **decode_options(hint, len(audio) / 16000, cuda))
+        result = model.transcribe(audio, **decode_options(hint, len(audio) / 16000, cuda, language))
         return {
             "text": result.get("text", "").strip(),
             "segments": result.get("segments", []),

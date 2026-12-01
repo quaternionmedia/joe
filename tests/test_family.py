@@ -243,7 +243,8 @@ def test_a_body_that_is_not_json_is_422_not_500(client, raw):
 def test_an_unknown_action_says_what_joe_understands(client):
     res = client.post("/family/cue", json={"cue": CUE, "action": {"clock": "start"}})
     assert res.json() == {"ok": False,
-                          "error": "joe understands one action, {\"take\": {...}}; got ['clock']"}
+                          "error": "joe understands one action, {\"take\": {...}}, {\"say\": {...}} "
+                                   "or {\"listen\": {...}}; got ['clock']"}
 
 
 def test_a_cue_joe_fails_taking_is_500_in_the_contract_s_shape_and_changes_nothing(
@@ -278,7 +279,7 @@ def test_the_identity_says_what_joe_is_and_which_contract_it_keeps(client):
     identity = res.json()
     instance = identity.pop("instance")
     assert identity == {"member": "joe", "family": "performer-display", "version": "0",
-                        "contract": "family/1", "conformance": "0.0.1", "verbs": ["take"],
+                        "contract": "family/1", "conformance": "0.0.1", "verbs": ["take", "say", "listen"],
                         "pid": os.getpid()}
     assert len(instance) == 12 and int(instance, 16) >= 0
 
