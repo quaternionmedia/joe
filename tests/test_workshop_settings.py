@@ -9,6 +9,7 @@ Every test keeps its choices in a folder of its own (`tests/conftest.py`).
 
 import asyncio
 import json
+import os
 import stat
 import threading
 import time
@@ -88,7 +89,8 @@ def test_the_token_is_kept_for_this_account_alone_and_never_answered_back(client
     assert answer.status_code == 200
     assert answer.json()["token"] == {"set": True, "from": "page", "kept_for": HUB}
     assert secret not in answer.text
-    assert stat.S_IMODE(Workshop.TOKEN_FILE.stat().st_mode) == 0o600
+    if os.name == "posix":  # Windows has no owner-only mode bits: the account's own folder is what keeps it
+        assert stat.S_IMODE(Workshop.TOKEN_FILE.stat().st_mode) == 0o600
     assert Workshop.settings().token == secret
     settings = client.get("/api/workshop/settings")
     assert secret not in settings.text and settings.json()["token"]["set"] is True

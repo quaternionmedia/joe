@@ -66,7 +66,8 @@ way.
 **The hub's secret for joe.** The token the hub's owner made for member `joe`
 (on the hub's page or with `apothecary family token joe`, shown once and handed
 over; the hub keeps only its hash) is pasted into joe's Workshop window, which
-keeps it in `Data/workshop-token`, readable by this account alone, or set as
+keeps it in `Data/workshop-token`, readable by this account alone (on Windows,
+by whoever the folder it is in lets read it), or set as
 `JOE_WORKSHOP_TOKEN` where joe is started; the kept one wins. joe sends it as
 `Authorization: Bearer` with each post to the hub it was given for, and to no
 other: the page's token is kept with the hub it was kept for, and the
