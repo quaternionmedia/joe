@@ -467,7 +467,8 @@ def _write_whole(path: Path, text: str, mode: int = 0o600) -> None:
     temporary = path.with_name(f".{path.name}.writing")
     fd = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, mode)
     try:
-        os.fchmod(fd, mode)
+        if hasattr(os, "fchmod"):  # not on Windows, where the mode given to os.open is all there is
+            os.fchmod(fd, mode)
         with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as out:
             fd = -1
             out.write(text)
