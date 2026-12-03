@@ -231,8 +231,11 @@ export class WorkshopSettings {
   /** Show settings as `GET /api/workshop/settings` answers them. */
   render(settings) {
     this.settings = settings;
-    this._part('workshop-hub').value = settings.hub || '';
-    this._part('workshop-window').value = settings.window_seconds ?? '';
+    // A field a person is typing in keeps what they typed: an answer to an earlier
+    // change must not put the old value back under them.
+    const typing = part => part.matches(':focus');
+    if (!typing(this._part('workshop-hub'))) this._part('workshop-hub').value = settings.hub || '';
+    if (!typing(this._part('workshop-window'))) this._part('workshop-window').value = settings.window_seconds ?? '';
     this._part('workshop-start').checked = settings.start === true;
     const token = settings.token || {};
     this._say('workshop-token-said', token.set

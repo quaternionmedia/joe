@@ -117,13 +117,21 @@ test('the Workshop window keeps the machine, the microphone and the token as a p
   let token = null;
   await page.route(url => url.pathname === '/api/workshop', route =>
     route.fulfill({ json: { ...STATE, started: false, jobs: [], heard: null, last_observation: null, machine: settings.machine, device: settings.device } }));
-  await page.route(url => url.pathname === '/api/workshop/settings', route => {
+  let answeredLate;
+  const lateAnswer = new Promise(resolve => { answeredLate = resolve; });
+  await page.route(url => url.pathname === '/api/workshop/settings', async route => {
+    let late = false;
     if (route.request().method() === 'PUT') {
       const changes = route.request().postDataJSON();
       kept.push(changes);
       settings = { ...settings, ...changes, window_seconds: changes.window ?? settings.window_seconds };
+      // The answer to the checkbox arrives while the window is being typed, as on a slow machine.
+      late = 'start' in changes;
     }
-    route.fulfill({ json: settings });
+    const answer = settings;
+    if (late) await new Promise(resolve => setTimeout(resolve, 400));
+    await route.fulfill({ json: answer });
+    if (late) answeredLate();
   });
   await page.route(url => url.pathname === '/api/workshop/machines', route =>
     route.fulfill({ json: { hub: SETTINGS.hub, machines: [PRINTER, ROUTER], error: null } }));
@@ -169,6 +177,11 @@ test('the Workshop window keeps the machine, the microphone and the token as a p
   // A window is kept as typed, and emptied it is taken back, never kept as 0.
   const windowField = page.getByTestId('workshop-window');
   await windowField.fill('20');
+  // The checkbox's answer lands on a field with typing in it, and the typing stays.
+  await lateAnswer;
+  await expect(page.getByTestId('workshop-start')).toBeChecked();
+  await page.waitForTimeout(150);
+  await expect(windowField).toHaveValue('20');
   await windowField.press('Tab');
   await expect.poll(() => kept.at(-1)).toEqual({ window: 20 });
   await windowField.fill('');
