@@ -40,6 +40,7 @@ naming the setting, before judging anything it was asked.
 | `microphone` | `JOE_ALLOW_MICROPHONE` | off | Recording from this machine's microphone (`/api/capture/*`, listen, watch, level, devices) and the controls of a take (answer, hold, strike, control, unwatch, and the state a dialog posts) | can record from this machine's microphone, and answer a question being asked as if by key |
 | `transcripts` | `JOE_ALLOW_TRANSCRIPTS` | off | What was said and heard: the conversation as it happens, the take being transcribed, every take kept | can read every conversation joe has heard, as it happens and from the start |
 | `library` | `JOE_ALLOW_LIBRARY` | off | `Data/Audio/`: listing, serving and taking recordings, transcribing them and `Data/Voice/`'s by name, and running the pipeline on them | can download every recording in `Data/Audio/`, transcribe any in `Data/Voice/`, add files, and run the pipeline |
+| `family` | `JOE_ALLOW_FAMILY` | off | `/family`: a hub's cue taken -- a take synthesized into `Data/Audio/` and run through the pipeline -- and what the last cue came to | can have this machine synthesize takes into `Data/Audio/` and run the pipeline on them, and read the last cue and what it came to |
 
 `1`, `true`, `yes` and `on` turn one on; `0`, `false`, `no`, `off` and empty
 turn it off. A `JOE_ALLOW_` setting joe cannot read, or one naming no
@@ -82,6 +83,7 @@ joe: on   media        /api/media: audio and video uploaded, then transcribed an
 joe: off  microphone   records from this machine's microphone when asked, and takes answers by key -- a voice loop's, such as qmcp's (JOE_ALLOW_MICROPHONE=1 turns it on)
 joe: off  transcripts  serves what was said and heard: the conversation as it happens, the take being transcribed, and every take kept (JOE_ALLOW_TRANSCRIPTS=1 turns it on)
 joe: off  library      Data/Audio/: lists, serves and takes recordings, transcribes them and Data/Voice/'s by name, and runs the pipeline on them (JOE_ALLOW_LIBRARY=1 turns it on)
+joe: off  family       /family: takes a hub's cue -- a take synthesized into Data/Audio/ and run through the pipeline -- and says what the last cue came to (JOE_ALLOW_FAMILY=1 turns it on)
 ```
 
 and, for each capability on, a line such as
@@ -108,7 +110,8 @@ joe: !!! WARNING: answering 192.168.1.20, which is not this machine's loopback. 
 | ...and joe's page showing that conversation (the voice panel, the transcript pane) | `GET /api/voice/conversation` (events), `GET /api/voice/history`, `GET /api/voice/vocabulary`, and `GET /api/voice/takes/{take}/audio` for a take shown on the visualiser; the page's keys and buttons post `answer`, `hold` and `strike` | `JOE_ALLOW_TRANSCRIPTS=1` as well |
 | **vox's voice loop**, against a running joe: `vox doctor`, `vox self-report` (live) | `GET /api/health`, `GET /api/voice/devices`, `POST /api/voice/listen` | `JOE_ALLOW_MICROPHONE=1` |
 | `vox loop`, `vox self-report FILE` | `POST /api/voice/transcribe?filename=`, on a file it writes where joe resolves names (`--echo-dir`, joe's `Data/Voice/` or `Data/Audio/`) | `JOE_ALLOW_LIBRARY=1` |
-| **The family hub**: the performing family's demo, which starts joe with `joe serve` and checks it with `joe check` (joe's `feat/family-control`, not on this branch) | joe's page through Vite: the library, the pipeline and its results; and the hub's `POST /family/cue` and `GET /family/state`, which that branch adds | `JOE_ALLOW_LIBRARY=1`. The `/family` routes write into the library and run the pipeline, and have no capability yet: when that branch lands they belong to `library` or to one of their own |
+| **A family's hub**: one that fires cues at joe's API alone | `POST /family/cue`, and `GET /family/state`, `/family/events` and `/family/identity` | `JOE_ALLOW_FAMILY=1`. A cue's take is written into `Data/Audio/` and run through the pipeline, and nothing of the library is handed out |
+| ...and the performing family's demo, which starts joe with `joe serve` and checks it with `joe check` | joe's page through Vite as well: the library, the pipeline and its results | `joe serve`, which turns every one on, as `joe dev` does, and tells the API to take requests from the page on the port it was given; `--allow` names fewer |
 | **joe's own page** (`joe dev`) | **Library**, **Process**, **Results → Fetch Latest**, playing a recording: `library`. **joe's mic** capture: `microphone` (and `library` to play it back). The voice panel and the transcript pane: `transcripts`. Answering by key or button, holding the talk key, striking a word: `microphone` | `uv run joe dev`, which turns every one on; `--allow` names fewer. With one off, its button is greyed, its tooltip naming the setting; the Library, the transcript pane and Results say it is off and link this page; the first-run hint keeps the steps that work |
 
 Without its setting, a consumer meets the 403 at its first request; alfred
@@ -200,6 +203,10 @@ apart: the binding and the capabilities are its whole access control.
 | `POST /api/voice/transcribe?filename=` | `library` | Transcribes a file in `Data/Audio/` or `Data/Voice/` by name |
 | `POST /api/run`, `/api/run/{filename}` | `library` | Runs the pipeline (`main.py`, up to 120 s) on the newest recording, those named, every one, or the one in the path; answers its output |
 | `GET /api/results/latest` | `library` | The latest pipeline output: every note found |
+| `POST /family/cue` | `family` | Takes a hub's cue: synthesizes up to 16 notes, 64 s at most, into `Data/Audio/` and runs the pipeline on that recording, one take at a time |
+| `GET /family/state` | `family` | The last cue taken, the latest take's file name and note count, and whether one is running |
+| `GET /family/events` | `family` | That state at every change, as server-sent events |
+| `GET /family/identity` | `family` | What this joe is: its family, the contract it keeps, its version, and the running process's id and instance |
 
 `tests/test_access.py` holds every route to this table: a route added
 without a capability fails it.

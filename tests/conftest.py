@@ -38,7 +38,7 @@ def _every_capability_on(monkeypatch):
     for name in list(os.environ):
         if name.startswith("JOE_ALLOW_"):
             monkeypatch.delenv(name)
-    for name in ("MICROPHONE", "TRANSCRIPTS", "LIBRARY"):
+    for name in ("MICROPHONE", "TRANSCRIPTS", "LIBRARY", "FAMILY"):
         monkeypatch.setenv(f"JOE_ALLOW_{name}", "1")
 
 

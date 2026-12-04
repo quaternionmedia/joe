@@ -2,24 +2,10 @@
 
 ## Local Setup
 
-### Recommended: uv
-
-[`uv`](https://docs.astral.sh/uv/) manages the Python environment and exposes the `joe` CLI:
-
-```powershell
-uv sync          # install Python deps (including fastapi, uvicorn, typer)
-npm install      # install Node deps
-```
-
-`uv.lock` is the one source of truth for Python dependencies; there is no
-pip or pdm fallback. Use Python `3.11.x` for compatibility with
-`pyproject.toml`.
-
-### Playwright (one-time)
-
-```powershell
-npx playwright install --with-deps chromium
-```
+[`walkthrough/01-onboarding.md`](../walkthrough/01-onboarding.md) is the
+setup, and it runs: what to install, in what order, and the failure modes,
+each checked on the machine that reads it. This guide does not repeat it, so
+the two cannot disagree.
 
 ## Dev Server Workflow
 
@@ -112,9 +98,14 @@ Run before opening a PR. `tests.yml` runs the same suite, less the test marked
 server, leave out; `deploy.yml` runs the same build ([CI](#ci)):
 
 ```powershell
-uv run --frozen pytest tests/ -q
+uv run pytest tests walkthrough --doctest-glob=*.md
 npm run build
 ```
+
+The first runs the Python suite and every walkthrough page, the browser page
+among them, and redraws the pictures in `walkthrough/media/`. They are
+recorded, never compared: if one changed, look at it, and commit the redrawn
+pictures with the change that redrew them.
 
 The media tests skip without ffmpeg. With none on `PATH`, name one in
 `JOE_FFMPEG`, so they run here as they do in CI on Linux.
@@ -138,6 +129,9 @@ job runs:
 ```powershell
 uv run python main.py
 ```
+
+What no automated check reaches -- a real microphone, a real voice, the tones
+-- is in [`docs/manual-test-plan.md`](manual-test-plan.md).
 
 ## Frontend Testing
 
@@ -194,8 +188,8 @@ GitHub Actions runs three workflows, none of them filtered by path:
 
 | Workflow | When | Runs on | What it does |
 | --- | --- | --- | --- |
-| `tests.yml` | Every PR, and every push to `main` | `windows-latest` and `ubuntu-latest`, neither cancelled when the other fails | `uv sync --frozen`, then `uv run --frozen pytest tests/ -q -m "not local"`. Linux installs `ffmpeg` first and no audio library; Windows installs no ffmpeg, so the media tests that need one skip there |
-| `e2e.yml` | Every PR, every push to `main`, and by hand | `windows-latest`, Node 22 | `npm ci`, `npx playwright install --with-deps chromium`, `npm run check:paths`, then `npm run test:e2e` |
+| `tests.yml` | Every PR, and every push to `main` | `windows-latest` and `ubuntu-latest`, neither cancelled when the other fails | `uv sync --frozen`, then the suite and the hermetic walkthrough pages: `uv run --frozen pytest tests walkthrough/01-onboarding.md walkthrough/02-cookbook.md --doctest-glob=*.md -q -m "not local"`. Linux installs `ffmpeg` first and no audio library; Windows installs no ffmpeg, so the media tests that need one skip there |
+| `e2e.yml` | Every PR, every push to `main`, and by hand | `windows-latest`, Node 22 | `npm ci`, `npx playwright install --with-deps chromium`, `npm run check:paths`, then `npm run test:e2e`; then `uv sync --frozen`, Python's own Chromium, and the browser walkthrough page, `walkthrough/03-in-the-browser.md`, keeping its pictures as a build artifact |
 | `deploy.yml` | Every PR against `main`, every push to `main`, and by hand | `ubuntu-latest` | `npm ci` and `npm run build`; then, only for a push to `main` or a run by hand on `main`, publishes `dist/` to the `gh-pages` branch |
 
 A PR's build is checked, never published. Only `deploy.yml`'s publish can

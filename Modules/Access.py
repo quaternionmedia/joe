@@ -10,7 +10,8 @@ whatever can reach the port. docs/security.md is the threat model.
 out.** Each capability is a setting, `JOE_ALLOW_<NAME>`, `1` or `0`. `media` is
 on until it is turned off: a video editor's uploads, transcribed and analysed
 by an id only the uploader is given. The rest wait to be turned on: the
-microphone, the transcripts of what was said and heard, and the audio library.
+microphone, the transcripts of what was said and heard, the audio library, and
+the family routes a hub's cue arrives by.
 Each one on is announced with a warning when the server starts (`banner`); a
 route of one that is off answers 403 naming its setting (`refusal`); and a
 setting joe cannot read stops it starting (`problems`) rather than being
@@ -115,6 +116,13 @@ CAPABILITIES = {
             "by name, and runs the pipeline on them",
             "can download every recording in Data/Audio/, transcribe any in Data/Voice/, add "
             "files, and run the pipeline",
+        ),
+        Capability(
+            "family", "the family routes", False,
+            "/family: takes a hub's cue -- a take synthesized into Data/Audio/ and run through "
+            "the pipeline -- and says what the last cue came to",
+            "can have this machine synthesize takes into Data/Audio/ and run the pipeline on "
+            "them, and read the last cue and what it came to",
         ),
     )
 }

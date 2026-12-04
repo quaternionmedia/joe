@@ -14,6 +14,7 @@
 > | Recording from the microphone | `JOE_ALLOW_MICROPHONE=1` | `--allow microphone` |
 > | The transcripts of what was said | `JOE_ALLOW_TRANSCRIPTS=1` | `--allow transcripts` |
 > | The audio library and pipeline | `JOE_ALLOW_LIBRARY=1` | `--allow library` |
+> | A hub's cues, as a member of a family | `JOE_ALLOW_FAMILY=1` | `--allow family` |
 >
 > `joe dev`, for working on joe on this machine, turns every one on unless
 > `--allow` names fewer. [docs/security.md](docs/security.md) is the threat
@@ -25,6 +26,21 @@ The repo has two primary parts:
 
 - Python backend/analysis pipeline (`Modules/`, `main.py`, `api.py`)
 - p5.js + Vite frontend (`src/`)
+
+![The piano roll after a recording has been through the pipeline](walkthrough/media/03-in-the-browser-results.png)
+
+## Start here
+
+[`walkthrough/`](walkthrough/) is the path in, and every example in it runs:
+[01-onboarding.md](walkthrough/01-onboarding.md) is the first build,
+[02-cookbook.md](walkthrough/02-cookbook.md) the command table, and
+[03-in-the-browser.md](walkthrough/03-in-the-browser.md) a recording taken
+through the pipeline onto the piano roll in real Chromium, which is where the
+picture above comes from. One command runs the suite and all of them:
+
+```powershell
+uv run pytest tests walkthrough --doctest-glob=*.md
+```
 
 ## Quickstart
 
@@ -57,7 +73,7 @@ Open `http://localhost:3000/joe`, click **Results → Fetch Latest**.
 | Command | What it does |
 | --- | --- |
 | `uv run joe frontend` | Vite dev server only (`localhost:3000`) |
-| `uv run joe backend [--allow CAPABILITY]` | FastAPI API server only (`127.0.0.1:8000`); the media API alone unless `--allow` turns on `microphone`, `transcripts`, `library` or `all` |
+| `uv run joe backend [--allow CAPABILITY]` | FastAPI API server only (`127.0.0.1:8000`); the media API alone unless `--allow` turns on `microphone`, `transcripts`, `library`, `family` or `all` |
 | `uv run joe dev [--allow CAPABILITY]` | Both servers (Ctrl+C to stop); the API on loopback with every capability on, or, given `--allow`, as `backend` starts it |
 | `uv run joe run [NAME...] [--all]` | Run the pipeline once: on the newest recording in `Data/Audio/`, those named, or every one |
 | `uv run joe voice setup` | **Start here for voice.** Find your microphone while you talk, save it, and prove it with a transcribed sentence |
@@ -192,10 +208,12 @@ npm run test:e2e
 
 ## Verify Setup
 
-Run Python tests:
+Run the Python tests and the walkthrough
+([01-onboarding.md](walkthrough/01-onboarding.md) says what the browser page
+needs):
 
 ```powershell
-uv run --frozen pytest tests/ -q
+uv run pytest tests walkthrough --doctest-glob=*.md
 ```
 
 The media tests need ffmpeg and skip without it; name one with `JOE_FFMPEG`.
@@ -272,6 +290,7 @@ Each user path, step by step, is a page in [docs/paths/](docs/paths/README.md).
 | [docs/api.md](docs/api.md) | FastAPI endpoint reference with `curl` examples |
 | [docs/media.md](docs/media.md) | The media API a video editor uses: uploads, transcripts with word times, analysis |
 | [docs/security.md](docs/security.md) | The threat model: what joe serves without authentication, the setting for each part, which each program using joe needs, and the review's findings |
+| [docs/manual-test-plan.md](docs/manual-test-plan.md) | What only a person with a microphone can check, step by step |
 | [docs/modules.md](docs/modules.md) | Python module architecture and data flow |
 
 ## Contributing
