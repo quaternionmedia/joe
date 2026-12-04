@@ -72,7 +72,7 @@ from starlette.requests import ClientDisconnect
 
 from capture import AudioCapture
 
-from Modules import Access, Analysis, Cue, Family, Media
+from Modules import Access, Analysis, Bench, Cue, Family, Media
 from Modules.Control import Control
 from Modules.Transcript import Datapoints, LiveTranscript
 from Modules.Conversation import POSTED, Conversation
@@ -1121,7 +1121,11 @@ def _run_pipeline(path: Path) -> int:
 # the pipeline writes: main.py resolves Data/ against the checkout, whatever
 # this process's working directory.
 family = Family.Member(audio_dir=AUDIO_DIR, output_dir=_PROJECT_ROOT / "Data" / "Output",
-                       run=_run_pipeline, version=app.version)
+                       run=_run_pipeline, version=app.version,
+                       # joe is the family's audio at the bench: say through vox,
+                       # listen through the bench's microphone (Modules/Bench.py).
+                       speak=functools.partial(Bench.speak, out_dir=_PROJECT_ROOT / "Data" / "Voice" / "out"),
+                       hear=Bench.hear)
 
 # The contract's GET routes answer a page at any origin, since a follower is
 # often a page served elsewhere. `Access.Guard` still refuses, before routing,

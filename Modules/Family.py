@@ -1,14 +1,22 @@
 """joe in the performing family: a hub's cue, taken and reported.
 
 The hub fires a cue and delivers each member its part of the cue's `family`
-block. joe's part is a take: `{"take": {"notes": ["C4", "E4"],
-"seconds_per_note": 0.5}}`. joe synthesizes those notes as a recording, saves
-it where the page's own recordings go, and runs the pipeline on it. The
-pipeline takes seconds, so the cue is answered at once with `busy` and the
-take runs on a worker of its own; `GET /family/state` says when it is done,
-naming the file and how many note events the pipeline found in it.
+block. joe's part is one of three, and joe is the family's audio at the bench:
 
-Takes run one at a time, in the order the cues came. A cue that is not
+- a take: `{"take": {"notes": ["C4", "E4"], "seconds_per_note": 0.5}}`. joe
+  synthesizes those notes as a recording, saves it where the page's own
+  recordings go, and runs the pipeline on it; the state names the file and how
+  many note events the pipeline found in it.
+- `{"say": {"text": "...", "voice": "system" | "formant"}}`: speech at the bench,
+  through vox's synthesizer and joe's output; the state names what was said.
+- `{"listen": {"seconds": 4, "hint": "koppen", "language": "sv"}}`: the bench's
+  microphone for that long, transcribed; the state says what was heard and, with
+  a hint, whether every word of it was.
+
+Each takes seconds, so the cue is answered at once with `busy` and the work runs
+on a worker of its own; `GET /family/state` says when it is done.
+
+Work runs one piece at a time, in the order the cues came. A cue that is not
 understood is refused whole and changes nothing, not even the last cue.
 
 These are the routes of the family contract, `family/1`, which hearth
@@ -36,7 +44,7 @@ CONTRACT = "family/1"
 CONFORMANCE = "0.0.1"
 NAME = "joe"
 FAMILY = "performer-display"
-VERBS = ("take",)
+VERBS = ("take", "say", "listen")
 
 NOTE = re.compile(r"^([A-G])([#b]?)(-?\d)$")
 SEMITONE = {"C": 0, "D": 2, "E": 4, "F": 5, "G": 7, "A": 9, "B": 11}
@@ -45,6 +53,11 @@ MAX_NOTES = 16
 SECONDS_PER_NOTE = (0.1, 4.0)
 DEFAULT_SECONDS_PER_NOTE = 0.5
 RATE = 22050
+MAX_SAY = 500                  # characters
+VOICES = ("system", "formant")  # vox's real system voice, and its formant synthesizer
+LISTEN_SECONDS = (0.5, 30.0)
+LANGUAGE = re.compile(r"^(auto|[a-z]{2,3})$")
+WORD = re.compile(r"[^\w']+")
 
 
 class NotUnderstood(ValueError):
@@ -63,11 +76,67 @@ def note_number(name) -> int:
     return number
 
 
+def parse_action(action) -> tuple[str, tuple]:
+    """The verb an action names and what it asks of it, or NotUnderstood."""
+    if not isinstance(action, dict) or len(action) != 1 or next(iter(action)) not in VERBS:
+        keys = sorted(action) if isinstance(action, dict) else type(action).__name__
+        raise NotUnderstood('joe understands one action, {"take": {...}}, {"say": {...}} '
+                            f'or {{"listen": {{...}}}}; got {keys}')
+    verb = next(iter(action))
+    return verb, {"take": parse_take, "say": parse_say, "listen": parse_listen}[verb](action)
+
+
+def parse_say(action) -> tuple[str, str]:
+    """What to say, and in which of vox's voices."""
+    say = action["say"]
+    if not isinstance(say, dict):
+        raise NotUnderstood("say must be an object with text and, if you like, voice")
+    unknown = sorted(set(say) - {"text", "voice"})
+    if unknown:
+        raise NotUnderstood(f"say has keys joe does not know: {unknown}")
+    text = say.get("text")
+    if not isinstance(text, str) or not text.strip() or len(text) > MAX_SAY:
+        raise NotUnderstood(f"say.text must be words, 1 to {MAX_SAY} characters")
+    voice = say.get("voice", "system")
+    if voice not in VOICES:
+        raise NotUnderstood(f"say.voice must be one of {', '.join(VOICES)}")
+    return text.strip(), voice
+
+
+def parse_listen(action) -> tuple[float, str | None, str | None]:
+    """How long to listen, the words expected if any, and their language."""
+    listen = action["listen"]
+    if not isinstance(listen, dict):
+        raise NotUnderstood("listen must be an object with seconds, and hint and language if you like")
+    unknown = sorted(set(listen) - {"seconds", "hint", "language"})
+    if unknown:
+        raise NotUnderstood(f"listen has keys joe does not know: {unknown}")
+    seconds = listen.get("seconds", 4)
+    lo, hi = LISTEN_SECONDS
+    if isinstance(seconds, bool) or not isinstance(seconds, (int, float)) or not lo <= seconds <= hi:
+        raise NotUnderstood(f"listen.seconds must be a number from {lo} to {hi}")
+    hint = listen.get("hint")
+    if hint is not None and (not isinstance(hint, str) or not hint.strip() or len(hint) > MAX_SAY):
+        raise NotUnderstood("listen.hint must be the words expected")
+    language = listen.get("language")
+    if language is not None and (not isinstance(language, str) or not LANGUAGE.match(language)):
+        raise NotUnderstood("listen.language must be a language code like sv or en, or auto")
+    return float(seconds), (hint.strip() if hint else None), language
+
+
+def words(text: str) -> list[str]:
+    """Text as the words in it, for comparing what was heard with what was hoped for."""
+    return [w for w in WORD.split(text.casefold()) if w]
+
+
+def heard_all(hint: str, text: str) -> bool:
+    """Whether every word of the hint is among the words heard."""
+    said = set(words(text))
+    return all(w in said for w in words(hint))
+
+
 def parse_take(action) -> tuple[list[int], float]:
     """The MIDI notes and seconds per note an action asks for, or NotUnderstood."""
-    if not isinstance(action, dict) or set(action) != {"take"}:
-        keys = sorted(action) if isinstance(action, dict) else type(action).__name__
-        raise NotUnderstood(f'joe understands one action, {{"take": {{...}}}}; got {keys}')
     take = action["take"]
     if not isinstance(take, dict):
         raise NotUnderstood("take must be an object with notes and seconds_per_note")
@@ -135,11 +204,16 @@ class Member:
 
     `run(path)` runs the pipeline on one recording and returns its exit
     status; `output_dir` is where the pipeline writes its Process_Data.
-    `version` is the API's own.
+    `speak(text, voice)` says text at the bench and returns what it made, and
+    `hear(seconds, hint, language)` listens and returns `{"text", ...}`; a joe
+    given neither refuses say and listen. `version` is the API's own.
     """
 
     def __init__(self, audio_dir: Path, output_dir: Path, run: Callable[[Path], int],
-                 version: str = "0"):
+                 version: str = "0", speak: Callable[[str, str], dict] | None = None,
+                 hear: Callable[[float, str | None, str | None], dict] | None = None):
+        self.speak = speak
+        self.hear = hear
         self.audio_dir = Path(audio_dir)
         self.output_dir = Path(output_dir)
         self.run = run
@@ -188,7 +262,11 @@ class Member:
         """Accept a cue's take and start it, returning the state; or NotUnderstood."""
         if not isinstance(cue, dict):
             raise NotUnderstood("cue must be an object: number, name and fired_at")
-        midi, seconds = parse_take(action)
+        verb, asked = parse_action(action)
+        if verb == "say" and self.speak is None:
+            raise NotUnderstood("this joe has no voice out: say is not taken here")
+        if verb == "listen" and self.hear is None:
+            raise NotUnderstood("this joe has no microphone in: listen is not taken here")
         with self._lock:
             if self._worker is None:
                 # One worker for the life of the process, so takes run in turn.
@@ -200,14 +278,15 @@ class Member:
             self.cue = cue
             self._pending += 1
             self._changes += 1
-            self._takes.put((cue, midi, seconds))
+            self._takes.put((verb, cue, asked))
             return self._state()
 
     def _work(self) -> None:
         while True:
-            cue, midi, seconds = self._takes.get()
+            verb, cue, asked = self._takes.get()
             try:
-                latest, error = self._take(cue, midi, seconds), None
+                doing = {"take": self._take, "say": self._say, "listen": self._listen}[verb]
+                latest, error = doing(cue, *asked), None
             except Exception as exc:  # noqa: BLE001 -- reported in the state, not raised
                 latest, error = None, f"{type(exc).__name__}: {exc}"
             with self._lock:
@@ -231,3 +310,12 @@ class Member:
         if data is None:
             raise RuntimeError(f"the pipeline wrote no result for {name} under {self.output_dir}")
         return {"file": name, "events": events(data, track)}
+
+    def _say(self, cue: dict, text: str, voice: str) -> dict:
+        return {"said": text, "voice": voice, **(self.speak(text, voice) or {})}
+
+    def _listen(self, cue: dict, seconds: float, hint: str | None, language: str | None) -> dict:
+        heard = self.hear(seconds, hint, language) or {}
+        text = str(heard.get("text", "")).strip()
+        return {"heard": text, "hint": hint, "language": language, "seconds": seconds,
+                "matched": heard_all(hint, text) if hint else None}
