@@ -62,8 +62,12 @@ def output_device(fragment: str | None = None):
         return None
     import sounddevice as sd
 
-    apis = [a["name"] for a in sd.query_hostapis()]
-    matches = [(i, d) for i, d in enumerate(sd.query_devices())
+    from Modules.Voice import _backend
+
+    with _backend:
+        apis = [a["name"] for a in sd.query_hostapis()]
+        devices = list(sd.query_devices())
+    matches = [(i, d) for i, d in enumerate(devices)
                if d["max_output_channels"] > 0 and fragment.lower() in d["name"].lower()]
     if not matches:
         raise ValueError(f"no output matches {fragment!r}")
@@ -82,11 +86,17 @@ def play(kind: str, settle: bool = False) -> bool:
     """Play a cue to the end. Returns whether it played."""
     if not enabled():
         return False
-    try:
+    from Modules.Voice import holds_the_backend
+
+    @holds_the_backend
+    def sound():
         import sounddevice as sd
 
         sd.play(samples(kind), RATE, device=output_device())
         sd.wait()
+
+    try:
+        sound()
     except Exception:
         return False
     if settle:

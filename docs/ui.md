@@ -10,7 +10,7 @@ of windows, and below it the first-run hint and the transport.
 it, so nothing is drawn over the piano roll's last lines.
 
 **The default arrangement** is the visualiser alone. A window opens beside it:
-Library, Results and Transcript as tabs of one stack, in a column to the right
+Library, Results, Transcript and Workshop as tabs of one stack, in a column to the right
 of the visualiser; Voice in a stack of its own above them, so a conversation and
 its transcript are both on screen.
 
@@ -83,6 +83,25 @@ Id `voice`. The conversation as it goes: whose turn it is, the microphone's
 level, the take being written, the question's options as buttons, **Repeat**
 (`R`), **Stop** (`Shift`+`Esc`) and the held `~` that keeps the turn open,
 qmcp's queue, and what **Instruct by voice** recorded.
+
+### Workshop
+
+Id `workshop`. Opened from the **Panels** menu (it has no transport button). joe
+listening to a hub's jobs ([api.md](api.md#listening-to-the-workshop)), as
+`GET /api/workshop` says it while the window is open and the page shown:
+whether joe follows the hub, the jobs it hears, why it hears nothing when it
+does not (the microphone being off among the reasons), the newest window's
+measures with their change from the job's baseline, the sentence of what was
+heard, and the last observation with whether the hub took it. Above them, what
+it listens with, each kept as it is chosen: **Machine** (the hub's machines, by
+the jobs it has run; ↻ asks again), **Microphone** (joe's inputs, and **Test**,
+a second's level from the one picked), **Window**, **Listen whenever joe
+starts**, **Hub**, and **The hub's token for joe** (**Keep token** writes it, and
+the window says only whether one is kept). **Start listening** and **Stop
+listening** start and stop it; joe drives nothing. While
+the workshop capability is off it says so, with a link to
+[security.md](security.md). It reopens as a tab beside Results, Library or
+Transcript.
 
 ## The transport
 

@@ -84,4 +84,5 @@ export const REOPEN = Object.freeze({
   results: { tabs: ['library', 'transcript'], above: [] },
   transcript: { tabs: ['library', 'results'], above: [] },
   voice: { tabs: [], above: ['transcript', 'library', 'results'] },
+  workshop: { tabs: ['results', 'library', 'transcript'], above: [] },
 });

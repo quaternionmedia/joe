@@ -21,6 +21,7 @@ const OFF_TEXT = {
   microphone:  'The microphone is off. Turning it on lets anything that reaches this port record from this machine.',
   transcripts: 'The transcripts are off. Turning them on lets anything that reaches this port read every conversation joe has heard.',
   library:     'The library is off. Turning it on lets anything that reaches this port read and add recordings.',
+  workshop:    'The workshop listener is off. Turning it on lets anything that reaches this port start joe listening to this machine and read what it heard.',
 };
 
 /** The setting that turns `name` on: `JOE_ALLOW_LIBRARY` for `library`. */

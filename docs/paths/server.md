@@ -2,7 +2,8 @@
 
 A program using joe over HTTP: a video editor, alfred, through the media API;
 voice tools, vox and qmcp, through the voice routes; scripts through the
-library's; and a family's hub through the family routes. joe has no
+library's; and a family's hub through the family routes. (A hub's jobs
+listened to are [a lane of their own](workshop.md).) joe has no
 authentication -- what it serves, it serves to anything
 that reaches its port -- so each part is a setting, and
 [security.md](../security.md) says what each one exposes.
@@ -19,7 +20,7 @@ uv run pytest tests/
 1. `uv run joe backend` serves the media API alone, listening on `127.0.0.1`,
    and says as it starts that it has no authentication and what is on.
    `--allow` names what else to serve -- `library`, `microphone`,
-   `transcripts`, `family`, `media`, or `all` -- as do the settings
+   `transcripts`, `family`, `workshop`, `media`, or `all` -- as do the settings
    `JOE_ALLOW_<NAME>=1`. A name that is no capability starts nothing, and a
    setting joe cannot read stops it.
 

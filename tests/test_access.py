@@ -2,7 +2,7 @@
 
 joe has no authentication. A fresh joe serves the media API, which alfred
 needs, and nothing that records or hands data out: the microphone, the
-transcripts, the audio library and the family routes each answer 403, naming
+transcripts, the audio library, the family routes and the workshop listener each answer 403, naming
 the setting that turns them on, until it is set. These tests start from that fresh joe; every
 other test module finds every capability on (`conftest._every_capability_on`).
 """
@@ -55,6 +55,14 @@ ROUTES = {
     ("GET", "/family/state"): "family",
     ("GET", "/family/events"): "family",
     ("GET", "/family/identity"): "family",
+    ("GET", "/api/workshop"): "workshop",
+    ("POST", "/api/workshop/start"): "workshop",
+    ("POST", "/api/workshop/stop"): "workshop",
+    ("GET", "/api/workshop/settings"): "workshop",
+    ("PUT", "/api/workshop/settings"): "workshop",
+    ("PUT", "/api/workshop/token"): "workshop",
+    ("DELETE", "/api/workshop/token"): "workshop",
+    ("GET", "/api/workshop/machines"): "workshop",
 }
 
 
@@ -84,7 +92,7 @@ def client(fresh):
 def test_a_fresh_joe_serves_the_media_api_and_nothing_else():
     assert Access.allowed_map({}) == {
         "media": True, "microphone": False, "transcripts": False, "library": False,
-        "family": False}
+        "family": False, "workshop": False}
 
 
 @pytest.mark.parametrize("name", list(Access.CAPABILITIES))
@@ -104,7 +112,7 @@ def test_each_setting_turns_its_capability_off(name, value):
 def test_the_settings_are_named_after_their_capabilities():
     assert [c.setting for c in Access.CAPABILITIES.values()] == [
         "JOE_ALLOW_MEDIA", "JOE_ALLOW_MICROPHONE", "JOE_ALLOW_TRANSCRIPTS", "JOE_ALLOW_LIBRARY",
-        "JOE_ALLOW_FAMILY"]
+        "JOE_ALLOW_FAMILY", "JOE_ALLOW_WORKSHOP"]
 
 
 def test_a_setting_that_cannot_be_read_is_off_and_is_a_problem():
@@ -138,7 +146,7 @@ def test_a_refusal_names_the_setting_that_turns_it_on():
     assert [Access.refusal(name).split(":")[0] for name in Access.CAPABILITIES] == [
         "the media API is off on this joe", "the microphone is off on this joe",
         "the transcripts are off on this joe", "the audio library is off on this joe",
-        "the family routes are off on this joe"]
+        "the family routes are off on this joe", "the workshop listener is off on this joe"]
     assert "JOE_ALLOW_TRANSCRIPTS=1 turns them on" in Access.refusal("transcripts")
     assert "JOE_ALLOW_LIBRARY=1 turns it on" in Access.refusal("library")
 
@@ -152,14 +160,14 @@ def test_the_banner_says_there_is_no_authentication_and_what_is_on():
     assert "loopback" in lines[1] and "docs/security.md" in lines[1]
     states = [line.split()[1:3] for line in lines[2:]]
     assert states == [["on", "media"], ["off", "microphone"], ["off", "transcripts"], ["off", "library"],
-                      ["off", "family"]]
+                      ["off", "family"], ["off", "workshop"]]
     assert "JOE_ALLOW_MEDIA=0 turns it off" in lines[2]
     assert all(f"{c.setting}=1 turns it on" in line
                for c, line in zip(list(Access.CAPABILITIES.values())[1:], lines[3:]))
     assert not any("WARNING" in line for line in lines)
 
 
-@pytest.mark.parametrize("name", ["microphone", "transcripts", "library"])
+@pytest.mark.parametrize("name", ["microphone", "transcripts", "library", "workshop"])
 def test_each_capability_turned_on_is_warned_about(name):
     capability = Access.CAPABILITIES[name]
     lines = Access.banner({capability.setting: "1"})
@@ -235,6 +243,7 @@ def test_no_other_setting_lets_a_route_past(method, path, name, client, monkeypa
     ("JOE_ALLOW_TRANSCRIPTS", "GET", "/api/voice/transcript"),
     ("JOE_ALLOW_LIBRARY", "GET", "/api/audio/files"),
     ("JOE_ALLOW_FAMILY", "GET", "/family/state"),
+    ("JOE_ALLOW_WORKSHOP", "GET", "/api/workshop"),
 ])
 def test_a_capability_turned_on_answers(setting, method, path, client, monkeypatch, tmp_path):
     monkeypatch.setattr(api, "AUDIO_DIR", tmp_path / "Audio")
@@ -283,7 +292,7 @@ def test_nothing_is_written_to_the_library_while_it_is_off(client, monkeypatch, 
 def test_the_health_check_says_which_capabilities_are_on(client, monkeypatch):
     assert client.get("/api/health").json() == {"status": "ok", "allowed": {
         "media": True, "microphone": False, "transcripts": False, "library": False,
-        "family": False}}
+        "family": False, "workshop": False}}
 
     monkeypatch.setenv("JOE_ALLOW_TRANSCRIPTS", "1")
     assert client.get("/api/health").json()["allowed"]["transcripts"] is True

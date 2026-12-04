@@ -15,6 +15,7 @@
 > | The transcripts of what was said | `JOE_ALLOW_TRANSCRIPTS=1` | `--allow transcripts` |
 > | The audio library and pipeline | `JOE_ALLOW_LIBRARY=1` | `--allow library` |
 > | A hub's cues, as a member of a family | `JOE_ALLOW_FAMILY=1` | `--allow family` |
+> | Listening to the workshop while a hub's job runs, and telling the hub what was heard (`JOE_WORKSHOP_TOKEN` is the hub's secret for joe, when it asks for one) | `JOE_ALLOW_WORKSHOP=1` | `--allow workshop` |
 >
 > `joe dev`, for working on joe on this machine, turns every one on unless
 > `--allow` names fewer. [docs/security.md](docs/security.md) is the threat
@@ -73,7 +74,7 @@ Open `http://localhost:3000/joe`, click **Results → Fetch Latest**.
 | Command | What it does |
 | --- | --- |
 | `uv run joe frontend` | Vite dev server only (`localhost:3000`) |
-| `uv run joe backend [--allow CAPABILITY]` | FastAPI API server only (`127.0.0.1:8000`); the media API alone unless `--allow` turns on `microphone`, `transcripts`, `library`, `family` or `all` |
+| `uv run joe backend [--allow CAPABILITY]` | FastAPI API server only (`127.0.0.1:8000`); the media API alone unless `--allow` turns on `microphone`, `transcripts`, `library`, `family`, `workshop` or `all`; `--hub URL` says where the workshop listener finds apothecary |
 | `uv run joe dev [--allow CAPABILITY]` | Both servers (Ctrl+C to stop); the API on loopback with every capability on, or, given `--allow`, as `backend` starts it |
 | `uv run joe run [NAME...] [--all]` | Run the pipeline once: on the newest recording in `Data/Audio/`, those named, or every one |
 | `uv run joe voice setup` | **Start here for voice.** Find your microphone while you talk, save it, and prove it with a transcribed sentence |

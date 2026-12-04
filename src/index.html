@@ -81,6 +81,51 @@
       </div>
     </div>
 
+    <!-- The Workshop window: joe listening to a hub's jobs -->
+    <section id="workshop-panel" data-testid="workshop-panel" aria-label="Workshop listener">
+      <div class="workshop-header">
+        <h2>Workshop</h2>
+        <button type="button" data-testid="workshop-toggle">Start listening</button>
+      </div>
+      <form class="workshop-settings" data-testid="workshop-settings" aria-label="What the workshop listens with">
+        <label>Machine
+          <select data-testid="workshop-machine"></select>
+        </label>
+        <button type="button" data-testid="workshop-machines-again" title="Ask the hub again which machines it has">↻</button>
+        <label>Microphone
+          <select data-testid="workshop-device"></select>
+        </label>
+        <button type="button" data-testid="workshop-devices-again" title="List joe's inputs again, as one plugged in or out since joe started">↻</button>
+        <button type="button" data-testid="workshop-level" title="Record one second from this microphone and say how loud it was; nothing is kept">Test</button>
+        <span class="workshop-note" data-testid="workshop-level-said"></span>
+        <label>Window
+          <input type="number" min="2" max="60" step="1" data-testid="workshop-window"> s
+        </label>
+        <label class="workshop-check">
+          <input type="checkbox" data-testid="workshop-start"> Listen whenever joe starts
+        </label>
+        <label>Hub
+          <input type="url" spellcheck="false" data-testid="workshop-hub">
+        </label>
+        <label>The hub's token for joe
+          <input type="password" autocomplete="off" spellcheck="false" data-testid="workshop-token">
+        </label>
+        <button type="button" data-testid="workshop-token-keep">Keep token</button>
+        <button type="button" data-testid="workshop-token-forget">Forget token</button>
+        <span class="workshop-note" data-testid="workshop-token-said"></span>
+        <p class="workshop-line" data-testid="workshop-settings-said" role="status"></p>
+      </form>
+      <p class="workshop-line" data-testid="workshop-following"></p>
+      <p class="workshop-line" data-testid="workshop-listening"></p>
+      <ul class="workshop-jobs" data-testid="workshop-jobs"></ul>
+      <table class="workshop-measures" data-testid="workshop-measures" hidden>
+        <caption data-testid="workshop-heard-job"></caption>
+        <tbody></tbody>
+      </table>
+      <p class="workshop-said" data-testid="workshop-said"></p>
+      <p class="workshop-line" data-testid="workshop-observation"></p>
+    </section>
+
     <!-- ─── Voice conversation: a spoken exchange, live ────────────────── -->
     <section id="voice-panel" data-testid="voice-panel" data-state="idle"
              aria-label="Voice conversation">

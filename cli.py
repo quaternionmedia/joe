@@ -9,7 +9,8 @@ Usage (with uv):
 
 joe has no authentication. `backend` serves the media API and nothing that
 records or hands data out until `--allow` turns it on: `--allow microphone`,
-`--allow transcripts`, `--allow library`, `--allow family`, or `--allow all`.
+`--allow transcripts`, `--allow library`, `--allow family`, `--allow workshop`, or
+`--allow all`.
 `dev` is for working on joe on this machine: with no `--allow` it turns every
 capability on, and with one it serves what `backend` would (docs/security.md).
 
@@ -68,18 +69,29 @@ def _kill(proc: subprocess.Popen) -> None:
 
 Allow = Annotated[list[str] | None, typer.Option(
     "--allow", metavar="CAPABILITY",
-    help="Turn a capability of the API on: media, microphone, transcripts, library, family, or all; "
+    help="Turn a capability of the API on: media, microphone, transcripts, library, family, "
+         "workshop, or all; "
          "repeat for more. joe has no authentication: whatever reaches the port gets what is on "
          "(docs/security.md).",
 )]
 
 
-def _api_env(allow: list[str] | None, everything: bool = False) -> dict[str, str]:
+Hub = Annotated[str | None, typer.Option(
+    "--hub", metavar="URL",
+    help="Where apothecary, the hub the workshop listener follows, is (JOE_WORKSHOP_HUB): "
+         "http://127.0.0.1:6283 unless this says another; a host beyond this machine's loopback "
+         "must also be named in JOE_WORKSHOP_HOSTS.",
+)]
+
+
+def _api_env(allow: list[str] | None, everything: bool = False,
+             hub: str | None = None) -> dict[str, str]:
     """The API's environment: this one, with `JOE_ALLOW_<NAME>=1` for each
     capability `--allow` names, and every one for `all`. A name that is no
     capability is a usage error, before anything starts. `everything` turns on
-    each capability this environment does not already set."""
-    from Modules import Access
+    each capability this environment does not already set. `hub` is the
+    workshop listener's hub."""
+    from Modules import Access, Workshop
 
     env = dict(os.environ)
     if everything:
@@ -97,6 +109,8 @@ def _api_env(allow: list[str] | None, everything: bool = False) -> dict[str, str
                 f"and all", param_hint="--allow")
         for each in names:
             env[Access.CAPABILITIES[each].setting] = "1"
+    if hub:
+        env[Workshop.HUB_SETTING] = hub
     return env
 
 
@@ -131,11 +145,11 @@ def frontend():
 
 
 @app.command()
-def backend(allow: Allow = None):
+def backend(allow: Allow = None, hub: Hub = None):
     """Start the FastAPI backend API server (127.0.0.1:8000).
 
     It serves the media API alone until `--allow` turns more on."""
-    env = _api_env(allow)
+    env = _api_env(allow, hub=hub)
     _disclaim()
     subprocess.run(
         _UVICORN,
@@ -145,7 +159,7 @@ def backend(allow: Allow = None):
 
 
 @app.command()
-def dev(allow: Allow = None):
+def dev(allow: Allow = None, hub: Hub = None):
     """Start both frontend and backend dev servers. Ctrl+C stops both.
 
     With no `--allow`, the API serves every capability -- the page's Library
@@ -154,7 +168,7 @@ def dev(allow: Allow = None):
     loopback alone. A setting already in the environment is kept. With
     `--allow`, it serves what `backend` would: `--allow media` for the media
     API alone."""
-    env = _api_env(allow, everything=allow is None)
+    env = _api_env(allow, everything=allow is None, hub=hub)
     _disclaim()
     if allow is None:
         _echo("joe dev turns every capability on: name fewer with --allow, or run joe backend "
@@ -209,6 +223,7 @@ def serve(
     qmcp_url: str = typer.Option(
         None, "--qmcp-url", help="Where the page's /v1 goes (QMCP_URL); unset keeps the default."),
     allow: Allow = None,
+    hub: Hub = None,
 ):
     """Start the API and Vite on the ports given, Vite once the API answers.
 
@@ -232,7 +247,7 @@ def serve(
     if node is None or not vite.is_file():
         _echo("node and node_modules are needed: run `npm ci` first", err=True)
         raise typer.Exit(2)
-    api_env = _api_env(allow, everything=allow is None)
+    api_env = _api_env(allow, everything=allow is None, hub=hub)
     # Vite's proxy sends the page's requests on under the API's own Host with
     # the page's Origin, which the API refuses from any page it was not told of.
     api_env["JOE_ALLOWED_ORIGINS"] = ",".join(

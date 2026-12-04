@@ -33,6 +33,7 @@ const WINDOWS = Object.freeze([
   { id: 'results', title: 'Results', element: 'results-panel' },
   { id: 'transcript', title: 'Transcript', element: 'transcript-pane' },
   { id: 'voice', title: 'Voice', element: 'voice-panel' },
+  { id: 'workshop', title: 'Workshop', element: 'workshop-panel' },
 ]);
 
 export const WindowRegistry = {

@@ -11,7 +11,8 @@ out.** Each capability is a setting, `JOE_ALLOW_<NAME>`, `1` or `0`. `media` is
 on until it is turned off: a video editor's uploads, transcribed and analysed
 by an id only the uploader is given. The rest wait to be turned on: the
 microphone, the transcripts of what was said and heard, the audio library, and
-the family routes a hub's cue arrives by.
+the family routes a hub's cue arrives by, and the workshop listener that hears a hub's
+jobs and tells it what it heard.
 Each one on is announced with a warning when the server starts (`banner`); a
 route of one that is off answers 403 naming its setting (`refusal`); and a
 setting joe cannot read stops it starting (`problems`) rather than being
@@ -124,6 +125,13 @@ CAPABILITIES = {
             "can have this machine synthesize takes into Data/Audio/ and run the pipeline on "
             "them, and read the last cue and what it came to",
         ),
+        Capability(
+            "workshop", "the workshop listener", False,
+            "/api/workshop: follows a hub's jobs, listens to this machine's sound while one runs "
+            "and tells the hub what it heard -- monitoring and analysis only, no machine is driven",
+            "can start joe listening to the workshop, stop it, and read what it heard and the hub "
+            "it reports to; what it hears is posted to a hub on this machine",
+        ),
     )
 }
 
@@ -183,6 +191,9 @@ def problems(environ: Mapping[str, str] | None = None) -> list[str]:
             found.append(f"{key} is no capability of joe's; there are {', '.join(settings)}")
         elif _flag(env[key], capability.default) is None:
             found.append(f"{key}={env[key]!r} is neither 1 nor 0")
+    from Modules import Workshop  # imports this module for nothing at load; no cycle
+
+    found.extend(Workshop.settings_problems(env))
     for host in _listed(HOSTS_SETTING, env):
         if any(c in host for c in "/:@ ") and not _is_ip(host):
             found.append(f"{HOSTS_SETTING} lists {host!r}, which is not a host name: give names "

@@ -56,7 +56,8 @@ def test_the_backend_says_it_has_no_authentication_and_serves_the_media_api_alon
     assert "127.0.0.1:8000" in result.output and "docs/security.md" in result.output
     assert allowed(api(started)) == {
         "media": True, "microphone": False, "transcripts": False, "library": False,
-        "family": False}
+        "family": False,
+        "workshop": False}
 
 
 def test_each_allow_turns_its_capability_on_for_the_api(started):
@@ -66,7 +67,8 @@ def test_each_allow_turns_its_capability_on_for_the_api(started):
     env = api(started)
     assert env["JOE_ALLOW_MICROPHONE"] == "1" and env["JOE_ALLOW_LIBRARY"] == "1"
     assert allowed(env) == {"media": True, "microphone": True, "transcripts": False, "library": True,
-                            "family": False}
+                            "family": False,
+        "workshop": False}
 
 
 def test_allow_all_turns_every_one_on(started):
@@ -109,7 +111,8 @@ def test_dev_keeps_a_setting_the_environment_already_has(started, monkeypatch):
 
     assert runner.invoke(cli.app, ["dev"]).exit_code == 0
     assert allowed(api(started)) == {
-        "media": True, "microphone": False, "transcripts": True, "library": True, "family": True}
+        "media": True, "microphone": False, "transcripts": True, "library": True, "family": True,
+        "workshop": True}
 
 
 def test_dev_allow_media_serves_the_media_api_alone(started):
@@ -119,7 +122,8 @@ def test_dev_allow_media_serves_the_media_api_alone(started):
     assert "turns every capability on" not in result.output
     assert allowed(api(started)) == {
         "media": True, "microphone": False, "transcripts": False, "library": False,
-        "family": False}
+        "family": False,
+        "workshop": False}
 
 
 def test_dev_hands_the_api_what_allow_says_and_leaves_vite_alone(started):
@@ -129,6 +133,15 @@ def test_dev_hands_the_api_what_allow_says_and_leaves_vite_alone(started):
     assert "joe has no authentication" in result.output
     assert allowed(api(started)) == {
         "media": True, "microphone": False, "transcripts": True, "library": False,
-        "family": False}
+        "family": False,
+        "workshop": False}
     vite = next(env for args, env in started if "uvicorn" not in args)
     assert vite is None  # Vite inherits this environment as it is
+
+
+def test_hub_names_where_the_workshop_listener_looks_for_the_hub(started):
+    result = runner.invoke(cli.app, ["backend", "--allow", "workshop", "--hub", "http://127.0.0.1:6289"])
+
+    assert result.exit_code == 0
+    env = api(started)
+    assert env["JOE_ALLOW_WORKSHOP"] == "1" and env["JOE_WORKSHOP_HUB"] == "http://127.0.0.1:6289"

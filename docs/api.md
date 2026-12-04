@@ -31,6 +31,7 @@ turns it on, before judging anything it was asked:
 | `transcripts` | `JOE_ALLOW_TRANSCRIPTS` | off | `GET /api/voice/conversation`, `/conversation/state`, `/history`, `/transcript`, `/takes/{take}/audio` |
 | `library` | `JOE_ALLOW_LIBRARY` | off | `/api/audio/*`, `/api/voice/transcribe`, `/api/run`, `/api/run/{filename}`, `/api/results/latest` |
 | `family` | `JOE_ALLOW_FAMILY` | off | `/family/*` ([the performing family](#the-performing-family)) |
+| `workshop` | `JOE_ALLOW_WORKSHOP` | off | `/api/workshop*` ([listening to the workshop](#listening-to-the-workshop)) |
 
 Set them in the API's environment, or start it with `uv run joe backend --allow
 microphone` (`--allow all` for every one); `uv run joe dev` turns every one on unless
@@ -352,10 +353,27 @@ An empty `devices` list (and `microphone_available: false`) means the server
 has no usable input device, or its audio backend itself couldn't be reached
 — both report the same way rather than one of them crashing.
 
+The audio backend (PortAudio) lists the devices once, as it starts: an input
+plugged in after joe started is not listed, and one pulled out is listed until
+it looks again. `?again=true` has it start again and list them first, and the
+answer says whether it did: `"again": {"listed": true, "why": null}`, or
+`listed: false` with why -- starting it again ends every stream it has open, so
+while a recording, a conversation, a cue or the workshop's window is open it
+does not; a start that fails is tried again at the next listing.
+
+**A listing again renumbers the devices.** An `index` names a device as the inputs
+were last listed: after a listing again -- this route's `again`, or the workshop
+listener looking for its microphone -- an index read before it, given to
+`/api/voice/level?device=` or as `JOE_INPUT_DEVICE`, may name another input, as a
+card plugged in is listed ahead of the ones after it. A choice kept on joe's page
+or by `joe voice setup` is found by its name and host API as each recording
+opens, with the backend held, and is never renumbered under it.
+
 **curl**
 
 ```bash
 curl http://localhost:8000/api/voice/devices
+curl "http://localhost:8000/api/voice/devices?again=true"
 ```
 
 ---
@@ -491,6 +509,7 @@ is either the wrong one or muted, and a device list cannot tell those apart.
 | Status | Reason |
 | --- | --- |
 | `400` | `duration` outside `0 < duration <= 10` |
+| `409` | The workshop listener is recording a window from the microphone; the two take turns, and neither stops the other's recording |
 | `503` | No such device, an ambiguous name, or a device that opened and returned samples outside `[-1, 1]` |
 
 **curl**
@@ -876,6 +895,269 @@ vector set joe's suite replays, and `version` the API's own.
 ```bash
 curl http://localhost:8000/family/identity
 ```
+
+---
+
+## Listening to the workshop
+
+Needs `workshop` (`JOE_ALLOW_WORKSHOP=1`, `--allow workshop`). While a job runs
+on apothecary, the family's hub -- a 3D printer, a CNC router -- joe takes this
+machine's sound, measures it with its own analysis, and posts what it heard to
+the hub as observations. **joe drives nothing**: no machine is sent a command,
+and the family's verbs stay `take` alone. [security.md](security.md) says whom
+joe calls and which settings read the hub's address; the lane's page is
+[paths/workshop.md](paths/workshop.md).
+
+It asks the hub for `GET /surfaces/jobs` and `GET /surfaces/events?names=jobs`
+(`event: change`, `missed`, `surfaces`, and the `: still here` comments; a stream
+that drops is opened again with the last `id`), and posts to `POST
+/surfaces/contributed`. The sound is joe's microphone, which is the
+`microphone` capability and stays off until `JOE_ALLOW_MICROPHONE=1`, or a
+recording played through (`JOE_WORKSHOP_SOURCE=file`).
+
+What it listens with -- the machine the microphone is at, the microphone, the
+window, whether it listens whenever joe starts, the hub and the hub's token for
+joe -- is chosen on joe's page, in the **Workshop** window, and kept under
+`Data/` (`GET`/`PUT /api/workshop/settings`, `PUT /api/workshop/token`). What the
+page kept wins over the environment's `JOE_WORKSHOP_*` settings, which are what a
+joe started with no page uses. The capabilities are not among them: `workshop`
+and `microphone` are turned on where joe is started, never from its page.
+
+### `GET /api/workshop`
+
+The listener as it stands, whether or not it is started:
+
+```json
+{
+  "started": true,
+  "hub": "http://127.0.0.1:6283",
+  "source": "microphone",
+  "machine": {"kind": "printer", "port": "/dev/ttyUSB0", "path": "garage/printer_1",
+              "identity": null},
+  "device": {"index": 3, "name": "USB PnP Sound Device: Audio", "hostapi": "ALSA"},
+  "window_seconds": 10.0,
+  "following": {"connected": true, "error": null, "reconnects": 0, "last_id": "47",
+                "events": 4, "missed": 0, "ignored": 0},
+  "token": {"set": false},
+  "listening": {"on": false, "yielded": false,
+                "why": "the microphone is off on this joe: JOE_ALLOW_MICROPHONE=1 turns it on, ..."},
+  "posting": {"on": true, "why": null,
+              "counts": {"windows": 0, "posted": 0, "accepted": 0, "refused": 0, "failed": 0}},
+  "jobs": [{"id": "20261116T120300000-ttyUSB0", "kind": "print",
+            "machine": {"kind": "printer", "port": "/dev/ttyUSB0", "path": "garage/printer_1",
+                        "identity": null},
+            "site": "garage", "started_at": "2026-11-16T12:03:00+00:00", "stage": "printing",
+            "progress": 0.4}],
+  "elsewhere": 0,
+  "heard": null,
+  "last_observation": null
+}
+```
+
+`jobs` are those running now on the machine the microphone is at (`machine`;
+every machine's when none is chosen), each with its `stage` when the hub says
+one (`null` when it does not); `elsewhere` counts those running on other
+machines, which are not heard. `device` is the microphone chosen, `null` for the
+default input. `token.set` says whether a token is kept or set, never what it is.
+`listening.why` says in plain words why nothing is being heard: no job runs (or
+none on this machine, with how many run elsewhere), the microphone is off, the
+microphone chosen is not plugged in, no microphone could be recorded from,
+or the microphone is another's (`yielded` is then `true`: a voice conversation,
+the backend's own recording or a watch holds it, and joe asks again each second). `posting.why` says why joe has stopped posting. `heard`
+is the newest window, told the hub or not (`told`), and `last_observation` the newest observation with the
+hub's answer: `accepted` (`true`, `false`, or `null` for one not sent), the
+`status` and the hub's `detail`.
+
+### `POST /api/workshop/start`
+
+Begins following the hub and listening while a job runs, on the settings as they
+stand, and answers the state; one already started is left as it is. `422` for a
+setting joe cannot read. `JOE_WORKSHOP_START=1`, or **Listen whenever joe
+starts** on the page, starts it with the API; on settings it cannot read then,
+joe starts and the listener does not, and its state's `listening.why` says why.
+
+### `POST /api/workshop/stop`
+
+Ends both threads and answers the state. The listener also stops with the API.
+
+### `GET /api/workshop/settings`
+
+What the listener listens with, each with where it came from (`"page"`,
+`"environment"` or `"default"`), and every problem with them:
+
+```json
+{"hub": "http://127.0.0.1:6283",
+ "machine": {"kind": "printer", "port": "/dev/ttyUSB0", "path": "garage/printer_1", "identity": null},
+ "device": {"index": 3, "name": "USB PnP Sound Device: Audio", "hostapi": "ALSA"},
+ "window_seconds": 10.0, "start": true, "source": "microphone",
+ "token": {"set": true, "from": "page", "kept_for": "http://127.0.0.1:6283"},
+ "from": {"hub": "default", "machine": "page", "device": "page", "window": "default",
+          "start": "page", "source": "default"},
+ "hosts": [], "problems": [], "listener": {"started": false}}
+```
+
+`token` says only whether one is sent to this hub, kept on the page (`from:
+"page"`) or set where joe was started (`"environment"`), and `kept_for` the hub
+the page's token was kept for: a token goes to the hub it was given for and no
+other, so with another hub chosen since, `set` is `false` and `kept_for` names
+the hub it is still kept for. `hosts` is `JOE_WORKSHOP_HOSTS`, the names beyond
+loopback the hub may be on, which only the environment sets.
+
+`problems` holds a sentence for each setting that cannot be read now: a kept
+value that no longer holds (a hub whose name was taken out of `hosts`), a kept
+file that does not read (not JSON, not UTF-8, not readable by this account), a
+kept token that cannot be read. Such a value is left out of the answer, and its
+setting is the environment's or the default; every other is as kept.
+
+### `PUT /api/workshop/settings`
+
+Keeps what a person chose, any of `hub` (an origin on loopback or a name
+`hosts` lists), `machine` (one of `GET /api/workshop/machines`, or `null` for
+every machine), `device` (one of `GET /api/voice/devices` as `{index, name,
+hostapi}`, or `null` for the default input), `window` (2 to 60 seconds) and
+`start` (listen whenever joe starts). `null` for `hub`, `window` or `start` takes
+the choice back to the environment's or the default. Answers the settings as
+they now stand. A listener that runs takes them at its next window and keeps
+each job's course (its windows, baseline, stages and what was told); another
+`device` begins each job's stage and its baseline again, and another `hub` is a
+listener started anew. `422` names each value that cannot be kept, and nothing
+is kept then; a problem with a value kept before is in `problems` and keeps no
+change from being kept. A kept file that does not read is set aside beside
+itself as `workshop.json.unreadable` when the next choice is kept. They are kept in
+`Data/workshop.json`, which is ignored.
+
+A chosen microphone is found by its name and host API each window, as devices
+are renumbered when one is plugged in or out, and else by its name without
+ALSA's card number (`(hw:2,0)`), which moves as USB cards are found in another
+order. One that is not among the inputs has them listed again (as `GET
+/api/voice/devices?again=true`), so one plugged in after joe started is heard;
+one that fails to open has them listed again too; either at most every ten
+seconds, as a listing holds up joe's voice while it runs. The window finds the
+chosen input by its name as it opens, so a listing between never has it open
+another. One held by another program is not listed either, and fails to open:
+`listening.why` says what the open answered.
+One that is not plugged in is said in `listening.why`, and nothing is heard: joe
+never opens another input in its place. While a window is taken, a test of the
+level answers `409`, and while a level is tested, the listener yields.
+
+### `PUT /api/workshop/token`
+
+`{"token": "..."}` keeps the token the hub showed for joe in `Data/workshop-token`,
+readable by this account alone, with the hub as the settings now stand, and
+answers the settings: the token is never answered back, and is sent to that hub
+and to no other. `422` for a value joe could not send in a header, without
+repeating it. A listener that runs sends the new one from its next post, and
+posting that a refusal stopped begins again.
+
+### `DELETE /api/workshop/token`
+
+Forgets the kept token and answers the settings; the environment's
+`JOE_WORKSHOP_TOKEN`, if any, is sent again.
+
+### `GET /api/workshop/machines`
+
+The hub's machines the microphone could be at: each machine the hub's `jobs`
+surface names (`{kind, port, path, identity}`), newest first, once. A machine is
+listed once it has run a job on the hub. A hub that cannot be read answers an
+empty list and the `error`.
+
+### What is posted
+
+Each window of each running job is measured (`JOE_WORKSHOP_WINDOW` seconds, ten
+by default, taken one after another -- a window is measured before the next is
+recorded) and shown in the state. What the hub is told of it:
+
+- the job's **first window**, so the hub knows joe hears the job;
+- a **window whose said change differs** from the last told -- the level or a
+  band rose, fell or came back within 6 dB of the stage's baseline -- at most one
+  a minute after the last told, the first window among them (`Heard.TELL_GAP`),
+  and 48 in a job with the first (`Heard.TELL_MOST`); one held back for either is
+  counted, and told once the minute allows if the change lasts;
+- a **summary of each stage** as it ends (`kind: "stage"`), before the next
+  stage's first window, for the job's first 12 stages (`Heard.STAGES_TOLD`); a job
+  that goes back and forth between stages has the rest counted and listed in its
+  summary;
+- a **summary of the job** when it ends.
+
+A job is so told at most 61 observations, well inside the newest 200 of a member
+that apothecary keeps for each surface.
+
+A window:
+
+```json
+{"by": "joe", "at": "2026-11-16T12:03:08+00:00", "surface": "jobs", "frame": "none",
+ "key": "20261116T120300000-ttyUSB0",
+ "body": {
+   "format": "joe.heard/1", "kind": "window", "job": "20261116T120300000-ttyUSB0",
+   "machine": {"kind": "printer", "port": "/dev/ttyUSB0", "path": "garage/printer_1"},
+   "stage": "printing", "source": "microphone",
+   "window": {"number": 4, "from": "2026-11-16T12:03:06+00:00",
+              "to": "2026-11-16T12:03:08+00:00", "seconds": 2.0},
+   "heard": {"rms_db": -31.0, "peak_db": -27.99, "dominant_hz": 441.4,
+             "band_db": {"low": -120.0, "mid": -31.0, "high": -120.0}, "onsets": 1},
+   "baseline": {"windows": 3, "rms_db": -40.0,
+                "band_db": {"low": -120.0, "mid": -40.0, "high": -120.0}, "dominant_hz": 441.4},
+   "change_db": {"rms_db": 9.0, "band_db": {"low": 0.0, "mid": 9.0, "high": 0.0}},
+   "units": {"rms_db": "dBFS", "peak_db": "dBFS", "dominant_hz": "Hz", "band_db": "dBFS",
+             "onsets": "count"},
+   "said": "level rose 9 dB over the job's baseline at 12:03:08; the mid band rose 9 dB"}}
+```
+
+| Measure | Unit | Is |
+| --- | --- | --- |
+| `rms_db`, `peak_db` | dBFS | the window's RMS and largest sample (`Modules/Analysis.py`'s loudness) |
+| `dominant_hz` | Hz | the strongest bin of the mean spectrum above 20 Hz (librosa's STFT); `null` for silence |
+| `band_db` | dBFS | the share of the window's mean square in `low` (20-250 Hz), `mid` (250-2000 Hz) and `high` (2000 Hz up) |
+| `onsets` | count | the onsets librosa's detector finds in the window |
+
+The first three windows of a job, and of each stage of it, are its `baseline` (their mean level and
+bands, and the median `dominant_hz`); until then `baseline` and `change_db` are
+`null`. `stage` is the job's stage as the hub's stream last said it, `null` for a
+hub that says none; a new stage begins a new baseline, for a stage sounds like
+itself. After, `change_db` is each window's distance from it, in dB. `said` is a
+sentence of what was heard -- a level or band that moved by 6 dB or more is
+named -- and **never what it means**: joe has no model of a machine's faults and
+posts none. The summary has `kind: "summary"`, `ended` (the job's outcome and
+time), and `heard` (the windows heard, the level's minimum, maximum and mean,
+the baseline, and the window furthest from it), `stages` (each stage's name, its
+`from` and `to`, its windows and mean level, the newest 50) with `stages_total`,
+and `told` (`windows` told and `untold`, held back; `stages` told and
+`stages_untold`).
+
+A stage's summary has `kind: "stage"`, the job's `stage`, its `from`, `to` and
+`seconds` (from the start of its first window to the end of its last), and
+`heard`: its windows, its level's minimum, maximum and mean, its onsets, its
+baseline and its window furthest from it. `said` reads "heard printing in 12
+windows: level -48.2 to -36.0 dBFS, 30 onsets".
+
+**What apothecary does, as tried.** Against apothecary's own simulated server
+(`tests/test_workshop_hub.py`) the `jobs` stream says a job begins and ends, with
+the job as the change's body -- `outcome`, `progress`, `started_at`, `machine`,
+`detail.stage` (`starting`, `printing` or `running`, `paused`, `finishing`,
+`cancelling`), told at each stage change and at each whole percent of progress
+-- and the same job is in `GET /surfaces/jobs`. The hub does not
+replay from `Last-Event-ID`: a change said while joe was not connected is not
+sent again, so joe reads `/surfaces/jobs` afresh each time it connects, and that
+is what keeps its jobs right. The analysis is loaded when the listener starts
+(`listening.why` says so until it is), because its first measure takes seconds.
+
+**The token.** The secret from the hub's table -- kept on the page
+(`PUT /api/workshop/token`), else `JOE_WORKSHOP_TOKEN` -- is sent with every post
+as `Authorization: Bearer <token>`, and with nothing else. It is never logged,
+and is in no state, route or page. The hub gives each member one, shown once,
+and its owner makes joe's on the hub's page or with `apothecary family token
+joe`. A hub answers `401` (with
+`WWW-Authenticate: Bearer`) for no token, a wrong one, another member's, or a member
+it holds none for. Against `apothecary serve --simulated` the published
+`simulated-joe-token` is joe's.
+
+**What the hub answers.** `201`: kept. `401`: the hub wants this member's token
+(joe says whether none was set, or the one sent was not taken). `403`: the hub's table of members does not
+list `joe`; `404`: it has no `jobs` surface; all three stop posting, and the state
+says so. `422`: the hub did not take that body; three in a row stop posting. A
+hub that cannot be reached loses that one observation. Nothing is retried, and
+posting is tried again only when the listener is started again or a token is
+kept.
 
 ---
 

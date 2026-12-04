@@ -1,0 +1,29 @@
+event: surfaces
+data: {"following": ["jobs"]}
+
+id: 10
+event: change
+data: {"format": "apothecary.surface-change/1", "seq": 10, "surface": "jobs", "frame": "none", "key": "20261116T120300000-ttyUSB0", "at": "2026-11-16T12:03:00+00:00", "body": {"id": "20261116T120300000-ttyUSB0", "kind": "print", "machine": {"kind": "printer", "port": "/dev/ttyUSB0", "identity": null, "path": "garage/printer_1"}, "site": "garage", "started_at": "2026-11-16T12:03:00+00:00", "finished_at": null, "outcome": "running", "progress": 0.0, "detail": {"stage": "starting", "sent": 0, "total": 5000}}}
+
+id: 11
+event: change
+data: {"format": "apothecary.surface-change/1", "seq": 11, "surface": "jobs", "frame": "none", "key": "20261116T120300000-ttyUSB0", "at": "2026-11-16T12:03:00+00:00", "body": {"id": "20261116T120300000-ttyUSB0", "kind": "print", "machine": {"kind": "printer", "port": "/dev/ttyUSB0", "identity": null, "path": "garage/printer_1"}, "site": "garage", "started_at": "2026-11-16T12:03:00+00:00", "finished_at": null, "outcome": "running", "progress": 0.0, "detail": {"stage": "heating", "sent": 0, "total": 5000}}}
+
+: still here
+
+id: 12
+event: change
+data: {"format": "apothecary.surface-change/1", "seq": 12, "surface": "jobs", "frame": "none", "key": "20261116T120300000-ttyUSB0", "at": "2026-11-16T12:03:00+00:00", "body": {"id": "20261116T120300000-ttyUSB0", "kind": "print", "machine": {"kind": "printer", "port": "/dev/ttyUSB0", "identity": null, "path": "garage/printer_1"}, "site": "garage", "started_at": "2026-11-16T12:03:00+00:00", "finished_at": null, "outcome": "running", "progress": 0.0, "stage": "printing"}}
+
+id: 13
+event: change
+data: {"format": "apothecary.surface-change/1", "seq": 13, "surface": "jobs", "frame": "none", "key": "20261116T120300000-ttyUSB0", "at": "2026-11-16T12:03:00+00:00", "body": {"id": "20261116T120300000-ttyUSB0", "kind": "print", "machine": {"kind": "printer", "port": "/dev/ttyUSB0", "identity": null, "path": "garage/printer_1"}, "site": "garage", "started_at": "2026-11-16T12:03:00+00:00", "finished_at": null, "outcome": "running", "progress": 0.1, "stage": "printing"}}
+
+id: 14
+event: change
+data: {"format": "apothecary.surface-change/1", "seq": 14, "surface": "jobs", "frame": "none", "key": "20261116T120300000-ttyUSB0", "at": "2026-11-16T12:03:00+00:00", "body": {"id": "20261116T120300000-ttyUSB0", "kind": "print", "machine": {"kind": "printer", "port": "/dev/ttyUSB0", "identity": null, "path": "garage/printer_1"}, "site": "garage", "started_at": "2026-11-16T12:03:00+00:00", "finished_at": null, "outcome": "running", "progress": 0.6, "stage": "printing"}}
+
+id: 15
+event: change
+data: {"format": "apothecary.surface-change/1", "seq": 15, "surface": "jobs", "frame": "none", "key": "20261116T120300000-ttyUSB0", "at": "2026-11-16T12:03:00+00:00", "body": {"id": "20261116T120300000-ttyUSB0", "kind": "print", "machine": {"kind": "printer", "port": "/dev/ttyUSB0", "identity": null, "path": "garage/printer_1"}, "site": "garage", "started_at": "2026-11-16T12:03:00+00:00", "finished_at": "2026-11-16T12:21:30+00:00", "outcome": "done", "progress": 1.0, "stage": "done"}}
+

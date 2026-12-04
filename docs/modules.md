@@ -113,7 +113,8 @@ After outputs are generated, `utilities.save_json()` writes process metadata and
 joe has no authentication; `Access` stands in for it ([security.md](security.md)):
 
 - **Capabilities.** Every route of `api.py` but the health check and the
-  vocabulary belongs to `media`, `microphone`, `transcripts` or `library`,
+  vocabulary belongs to `media`, `microphone`, `transcripts`, `library`, `family` or
+  `workshop`,
   turned on by `JOE_ALLOW_<NAME>`. A fresh joe has `media` alone; a route
   whose capability is off answers 403 naming its setting. `banner` is what
   the server prints as it starts, warning for each one on; `problems` stops
@@ -144,3 +145,24 @@ Beside the pipeline above, two modules answer a video editor over `/api/media`
   silent spans and a waveform's peaks. It reads a block at a time, so an hour
   of sound is never held whole, and gives the results librosa gives on the
   whole signal.
+
+## Workshop, Heard and Listener (joe listening to a hub's jobs)
+
+Beside the pipeline, three modules let joe hear a job running on apothecary, the
+family's hub, and say what it heard ([api.md](api.md#listening-to-the-workshop),
+[paths/workshop.md](paths/workshop.md)). joe drives nothing.
+
+`Workshop` (the hub) -> `Listener` (follow thread, listen thread) -> `Heard` (measures) -> `Workshop.Hub.contribute`
+
+- `Workshop` reads the hub: the settings (`JOE_WORKSHOP_*`, the hub loopback
+  unless listed), a server-sent-events `Parser`, the `Changes` fold of the
+  `jobs` surface -- which jobs run on which machine, since when -- and `Hub`, the
+  one client, which refuses every request but `GET /surfaces...` and `POST
+  /surfaces/contributed`.
+- `Heard` measures a window with `Analysis` (level, peak, onsets) and librosa's
+  STFT (dominant frequency), keeps a job's `Course` -- its baseline and each
+  window's change from it -- and says what was heard in a sentence. Its sources
+  are `Microphone`, which answers `SourceOff` while the `microphone` capability
+  is off, and `File`.
+- `Listener` runs the two threads, takes a window only while a job runs, posts
+  each observation once, and keeps the state `GET /api/workshop` serves.

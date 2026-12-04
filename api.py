@@ -40,6 +40,14 @@ answers 403 while it is off; a fresh joe has only [media] on
     GET  /family/state              The last cue taken, the latest take's result, and whether one is running  [family]
     GET  /family/events             That state as server-sent events: at once, then at every change  [family]
     GET  /family/identity           What this joe is: its family, the contract it keeps, the running instance  [family]
+    GET  /api/workshop              The workshop listener: the hub it follows, the job it hears, what it measured, what it told the hub  [workshop]
+    POST /api/workshop/start        Start following the hub's jobs and listening while one runs  [workshop]
+    POST /api/workshop/stop         Stop listening  [workshop]
+    GET  /api/workshop/settings     What the workshop listens with: the hub, the machine, the microphone, the window  [workshop]
+    PUT  /api/workshop/settings     Keep what a person chose for those on the page  [workshop]
+    PUT  /api/workshop/token        Keep the hub's token for joe, never answered back  [workshop]
+    DELETE /api/workshop/token      Forget the kept token  [workshop]
+    GET  /api/workshop/machines     The hub's machines the microphone could be at  [workshop]
 
 Run directly, with JOE_ALLOW_<NAME>=1 in the environment for each capability
 to turn on:
@@ -64,6 +72,7 @@ from datetime import datetime
 from pathlib import Path
 
 from fastapi import APIRouter, Depends, FastAPI, HTTPException, Query, Request, Response
+from fastapi.concurrency import run_in_threadpool
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from fastapi.routing import APIRoute
@@ -72,11 +81,11 @@ from starlette.requests import ClientDisconnect
 
 from capture import AudioCapture
 
-from Modules import Access, Analysis, Cue, Family, Media
+from Modules import Access, Analysis, Cue, Family, Listener, Media, Workshop
 from Modules.Control import Control
 from Modules.Transcript import Datapoints, LiveTranscript
 from Modules.Conversation import POSTED, Conversation
-from Modules.Voice import STALL_SECONDS, NoMicrophoneError, Voice, input_level, list_input_devices
+from Modules.Voice import STALL_SECONDS, NoMicrophoneError, Voice, input_level, list_input_devices, rescan
 from Modules.Watch import Unwatched, Watch
 
 
@@ -97,10 +106,19 @@ async def _lifespan(_app):
         print(line, file=sys.stderr, flush=True)
     stop = threading.Event()
     threading.Thread(target=_sweep_media, args=(stop,), name="joe-media-sweep", daemon=True).start()
+    if Access.allowed("workshop") and Workshop.starts_with_the_api():
+        try:
+            _start_workshop()
+        except ValueError as problem:
+            # joe starts, and its page says why the listener did not, where it is fixed.
+            print(f"joe: the workshop listener did not start: {problem}", file=sys.stderr, flush=True)
+            _workshop.not_started(f"it did not start with joe: {problem}")
     try:
         yield
     finally:
         stop.set()
+        with _workshop_turn:
+            _workshop.stop()
 
 
 app = FastAPI(title="Joe API", version="0.1.0", lifespan=_lifespan)
@@ -145,8 +163,8 @@ def _needs(capability: str) -> list:
     return [Depends(allowed)]
 
 
-MEDIA, MICROPHONE, TRANSCRIPTS, LIBRARY, FAMILY = (
-    _needs(name) for name in ("media", "microphone", "transcripts", "library", "family"))
+MEDIA, MICROPHONE, TRANSCRIPTS, LIBRARY, FAMILY, WORKSHOP = (
+    _needs(name) for name in ("media", "microphone", "transcripts", "library", "family", "workshop"))
 
 # The one conversation this process has: its microphone is the only one.
 conversation = Conversation()
@@ -436,17 +454,23 @@ def _resolve_audio_path(filename: str) -> Path:
 
 
 @app.get("/api/voice/devices", dependencies=MICROPHONE)
-def voice_devices():
+def voice_devices(again: bool = False):
     """Audio input devices the server's machine can see, and which one is default.
 
     Query this before relying on `/api/voice/listen` — it is the server's
     hardware that records, not the caller's, so "is there a microphone" is a
     question about wherever this process is running.
+
+    The audio backend lists the devices once, as joe starts. `?again=true` has it
+    list them again first, so an input plugged in or out since is listed as it now
+    is; while a recording of joe's is open it cannot, and `again` says why.
     """
+    why = rescan() if again else None
     devices = list_input_devices()
     return {
         "devices": devices,
         "microphone_available": any(d["default"] for d in devices) or bool(devices),
+        **({"again": {"listed": why is None, "why": why}} if again else {}),
     }
 
 
@@ -876,10 +900,15 @@ def voice_level(duration: float = 1.0, device: str | None = None):
     """
     if not 0 < duration <= 10:
         raise HTTPException(status_code=400, detail="duration must be between 0 and 10 seconds")
+    if not _microphone_turn.acquire(blocking=False):
+        raise HTTPException(status_code=409, detail="the workshop listener is recording a window "
+                                                    "from the microphone: stop listening to test it")
     try:
         return input_level(duration=duration, device=device)
     except NoMicrophoneError as exc:
         raise HTTPException(status_code=503, detail=str(exc))
+    finally:
+        _microphone_turn.release()
 
 
 # ─── Media for the video pipeline ─────────────────────────────────────────────
@@ -1210,3 +1239,195 @@ async def family_events(request: Request):
         media_type="text/event-stream",
         headers={"Cache-Control": "no-cache", **_ANY_ORIGIN},
     )
+
+
+# ─── Listening to the workshop ────────────────────────────────────────────────
+#
+# While a job runs on the hub (apothecary), joe takes this machine's sound,
+# measures it with its own analysis, and tells the hub what it heard. It
+# drives nothing and sends no machine a command: the hub is asked for its
+# surfaces and posted observations, and nothing else. Modules/Listener.py is
+# the work; docs/api.md says what is posted.
+
+_workshop = Listener.Listener(Workshop.Settings(
+    hub=Workshop.DEFAULT_HUB, source=Workshop.DEFAULT_SOURCE, file=None,
+    window=Workshop.DEFAULT_WINDOW))
+# One turn at a time to start, stop or change the listener: two started side by side
+# would both hold the microphone and both post as joe. Every route that takes it is
+# run off the event loop, as a stop waits for the listener's threads to end.
+_workshop_turn = threading.Lock()
+
+
+_HELD = ("listening", "holding", "hearing", "pausing", "transcribing")
+
+
+def _microphone_held() -> str | None:
+    """Why the microphone is another's just now -- a voice conversation, the
+    backend's own recording, a watch over a question -- or None when it is free.
+    The workshop listener yields it rather than record over them."""
+    state = conversation.snapshot()["state"]
+    if state in _HELD:
+        return f"a voice conversation is using it ({state})"
+    if _capture.is_recording:
+        return "joe's backend is recording from it"
+    if watching is not None:
+        return "a take is open over a question being asked"
+    return None
+
+
+# Taken by the workshop listener while it records a window from the microphone, and
+# by a test of a microphone's level: the two never record at once, and neither stops
+# the other's recording.
+_microphone_turn = threading.Lock()
+
+
+def _make_listener() -> Listener.Listener:
+    """A listener on the settings as they stand now; ValueError for one joe
+    cannot read."""
+    return Listener.Listener(Workshop.settings(), yield_to=_microphone_held, turn=_microphone_turn)
+
+
+def _start_workshop() -> Listener.Listener:
+    """The listener, started on the settings as they stand now. One already
+    started is left as it is."""
+    global _workshop
+    with _workshop_turn:
+        if not _workshop.started:
+            _workshop = _make_listener()
+        _workshop.start()
+        return _workshop
+
+
+@app.get("/api/workshop", dependencies=WORKSHOP)
+def workshop_state():
+    """The listener as it stands: whether it follows the hub, the jobs it hears,
+    why it is not listening if it is not, the latest measures, and the last
+    observation with whether the hub took it."""
+    return _workshop.state()
+
+
+@app.post("/api/workshop/start", dependencies=WORKSHOP)
+def workshop_start():
+    """Start following the hub and listening while a job runs, on the settings
+    as they stand (`JOE_WORKSHOP_HUB`, `JOE_WORKSHOP_SOURCE`, `JOE_WORKSHOP_WINDOW`).
+    A listener already started is left as it is. 422 for a setting joe cannot
+    read."""
+    try:
+        return _start_workshop().state()
+    except ValueError as error:
+        raise HTTPException(status_code=422, detail=str(error))
+
+
+@app.post("/api/workshop/stop", dependencies=WORKSHOP)
+def workshop_stop():
+    """Stop listening and following; the state says it stopped."""
+    with _workshop_turn:
+        _workshop.stop()
+        return _workshop.state()
+
+
+def _settings_now(note: str | None = None) -> dict:
+    """The settings as the page reads them -- each kept value that can be read, and
+    the token as whether one is kept -- and each problem with them, if any."""
+    chosen, problems = Workshop.as_they_stand()
+    return {**Workshop.described(chosen), "problems": problems + ([note] if note else []),
+            "listener": {"started": _workshop.started}}
+
+
+def _again_if_started() -> str | None:
+    """A listener that runs listens on the settings as they now stand, from its next
+    window and with each job's course kept (`Listener.retune`); one they give another
+    hub or source is stopped, and a listener on them started. While they cannot be
+    read, a listener that runs goes on as it was, and this says so."""
+    global _workshop
+    with _workshop_turn:
+        if not _workshop.started:
+            return None
+        try:
+            chosen = Workshop.settings()
+        except ValueError:
+            return "The listener goes on with the settings it had until these are fixed."
+        if not _workshop.retune(chosen):
+            _workshop.stop()
+            _workshop = _make_listener()
+            _workshop.start()
+        return None
+
+
+@app.get("/api/workshop/settings", dependencies=WORKSHOP)
+def workshop_settings():
+    """What the workshop listens with: the hub, the machine the microphone is at, the
+    microphone, the window and whether it listens whenever joe starts, each with where
+    it came from (the page, the environment or the default). The token is said only as
+    whether one is set."""
+    return _settings_now()
+
+
+@app.put("/api/workshop/settings", dependencies=WORKSHOP)
+async def workshop_keep(request: Request):
+    """Keep what a person chose on the page: any of `hub`, `machine`, `device`,
+    `window`, `start`. `null` takes a choice back. A listener that runs listens on the
+    new settings at once. 422 naming each value that cannot be kept; nothing is kept
+    then."""
+    try:
+        changes = await request.json()
+    except ValueError:
+        raise HTTPException(status_code=422, detail="the settings are a JSON object")
+    return await run_in_threadpool(_keep_settings, changes)
+
+
+def _keep_settings(changes) -> dict:
+    try:
+        Workshop.keep(changes)
+    except ValueError as error:
+        raise HTTPException(status_code=422, detail=str(error))
+    return _settings_now(_again_if_started())
+
+
+@app.put("/api/workshop/token", dependencies=WORKSHOP)
+async def workshop_token(request: Request):
+    """Keep the token the hub showed for joe (`{"token": ...}`), readable by this
+    account alone, for the hub as the settings now stand: it is sent to that hub and no
+    other. It is never answered back. A listener that runs sends it from its next post."""
+    try:
+        body = await request.json()
+    except ValueError:
+        body = None
+    return await run_in_threadpool(_keep_token, body.get("token") if isinstance(body, dict) else None)
+
+
+def _keep_token(token) -> dict:
+    try:
+        Workshop.keep_token(token, Workshop.as_they_stand()[0].hub)
+    except ValueError as error:
+        raise HTTPException(status_code=422, detail=str(error))
+    return _settings_now(_again_if_started())
+
+
+@app.delete("/api/workshop/token", dependencies=WORKSHOP)
+def workshop_forget_token():
+    """Forget the kept token; the environment's, if any, is sent again."""
+    try:
+        Workshop.forget_token()
+    except ValueError as error:
+        raise HTTPException(status_code=422, detail=str(error))
+    return _settings_now(_again_if_started())
+
+
+@app.get("/api/workshop/machines", dependencies=WORKSHOP)
+def workshop_machines():
+    """The hub's machines that the microphone could be at: each one its `jobs` surface
+    names, newest first. A hub that cannot be read says why, and lists none."""
+    try:
+        chosen = Workshop.settings()
+    except ValueError as error:
+        return {"hub": None, "machines": [], "error": str(error)}
+    hub = Workshop.Hub(chosen.hub)
+    try:
+        return {"hub": chosen.hub, "machines": Workshop.machines_of(hub.read(Workshop.SURFACE)),
+                "error": None}
+    except (Workshop.HubError, OSError) as error:
+        return {"hub": chosen.hub, "machines": [],
+                "error": f"the hub at {chosen.hub} could not be read: {error}"}
+    finally:
+        hub.close()
