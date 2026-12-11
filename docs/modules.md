@@ -30,7 +30,8 @@ percussive parts (HPSS), giving three transform types (Raw, Harmonic, Percussive
 each it builds a `Chroma` and a `MIDI`. The notes are the recording's, so Raw's `MIDI`
 has them and the other two have none.
 
-`Chroma` holds a transform's spectrum and plots its spectrogram, writing the image to:
+`Chroma` holds a transform's spectrum and plots its spectrogram, no finer than the image
+shows, so a long recording is drawn as fast as a short one. The image is written to:
 - `Data/Output/<timestamp>/Chroma/`
 
 ## Transcribe
