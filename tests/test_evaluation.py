@@ -74,6 +74,8 @@ def test_a_midi_file_is_read_in_seconds_by_its_tempo(tmp_path):
 def test_a_pitch_two_players_begin_together_is_one_note(monkeypatch):
     piece = PIECES[0]
     monkeypatch.setattr(type(piece), "_notes", lambda self: [
-        [1.00, 1.5, 60], [1.01, 2.0, 60],  # doubled, one of them longer
-        [1.00, 1.5, 64], [61.0, 62.0, 60], [-0.1, 0.2, 60]])  # and one past the excerpt, one before it
+        [1.00, 1.5, 60, "strings"], [1.01, 2.0, 60, "brass"],  # doubled, one of them longer
+        [1.00, 1.5, 64, "strings"],
+        [61.0, 62.0, 60, "strings"], [-0.1, 0.2, 60, "strings"]])  # one past the excerpt, one before it
     assert sorted((note.pitch, note.end) for note in piece.played(60)) == [(60, 2.0), (64, 1.5)]
+    assert [(note.pitch, note.end) for note in piece.played(60, "brass")] == [(60, 2.0)]

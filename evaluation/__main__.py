@@ -18,6 +18,7 @@ import soundfile
 from evaluation.pieces import PIECES, Piece
 from evaluation.score import TOLERANCE, Played, read_midi, score_notes, score_sounding
 from Modules.Audio import Audio
+from Modules.Sections import SECTIONS
 
 SECONDS = 60.0
 
@@ -41,12 +42,16 @@ def evaluate(piece: Piece) -> bool:
     notes, sounding = score_notes(played, found), score_sounding(played, found)
     met = piece.bar is None or notes.f1 >= piece.bar
     verdict = "watched" if piece.bar is None else f"{'meets' if met else 'UNDER'} {piece.bar:.2f}"
-    print(f"{piece.title:38s}{notes.f1:6.2f}{notes.precision:11.2f}{notes.recall:8.2f}"
-          f"{sounding.f1:10.2f}   {verdict}", flush=True)
+    row = f"{piece.title:38s}{notes.f1:6.2f}{notes.precision:11.2f}{notes.recall:8.2f}{sounding.f1:10.2f}"
+    for section in SECTIONS:
+        given = [note for note in found if note.section == section]
+        row += f"{score_notes(piece.played(SECONDS, section), given).f1:11.2f}"
+    print(f"{row}   {verdict}", flush=True)
     return met
 
 
 if __name__ == "__main__":
     print(f"A note is right when its pitch begins within {TOLERANCE} s of when it was played.\n")
-    print(f"{'':38s}{'F1':>6s}{'precision':>11s}{'recall':>8s}{'sounding':>10s}")
+    print(f"{'':38s}{'F1':>6s}{'precision':>11s}{'recall':>8s}{'sounding':>10s}"
+          + "".join(f"{section:>11s}" for section in SECTIONS))
     sys.exit(0 if all([evaluate(piece) for piece in PIECES]) else 1)

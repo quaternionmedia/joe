@@ -14,6 +14,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from evaluation.score import Played
+from Modules.Sections import BRASS, STRINGS, WOODWINDS
 
 FOLDER = Path(__file__).resolve().parent.parent / "Data" / "Evaluation"
 SCORES = ("https://raw.githubusercontent.com/MarkGotham/Hauptstimme/"
@@ -21,6 +22,11 @@ SCORES = ("https://raw.githubusercontent.com/MarkGotham/Hauptstimme/"
 RECORDINGS = "https://archive.org/download/MusopenCollectionAsFlac/"
 RECORDED_BYTES = 3_500_000  # fetched of each recording: some two and a half minutes
 SAME_MOMENT = 0.03  # seconds within which two players of a pitch are one note
+# Whose part it is, by a word in its name: the first that is there, so a
+# contrabassoon is not a contrabass. The timpani are in no section.
+PLAYERS = {"bassoon": WOODWINDS, "flute": WOODWINDS, "piccolo": WOODWINDS, "oboe": WOODWINDS, "clarinet": WOODWINDS,
+           "horn": BRASS, "trumpet": BRASS, "trombone": BRASS, "tuba": BRASS,
+           "viol": STRINGS, "cello": STRINGS, "bass": STRINGS}
 
 
 @dataclass(frozen=True)
@@ -57,24 +63,25 @@ class Piece:
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_bytes(body)
 
-    def played(self, seconds: float) -> list[Played]:
-        """The notes beginning in the recording's first `seconds`, a pitch that
-        several players begin together counted once."""
+    def played(self, seconds: float, section: str | None = None) -> list[Played]:
+        """The notes beginning in the recording's first `seconds`, all of them
+        or a section's, a pitch that several players begin together counted
+        once."""
         notes: list[Played] = []
-        for pitch, start, end in sorted((pitch, start, end) for start, end, pitch in self._notes()):
-            if not 0 <= start < seconds:
+        for pitch, start, end, plays in sorted((pitch, start, end, plays) for start, end, pitch, plays in self._notes()):
+            if not 0 <= start < seconds or (section and plays != section):
                 continue
             end = max(end, start + 0.05)
             if notes and notes[-1].pitch == pitch and start - notes[-1].start <= SAME_MOMENT:
-                notes[-1] = Played(notes[-1].start, max(end, notes[-1].end), pitch)
+                notes[-1] = Played(notes[-1].start, max(end, notes[-1].end), pitch, section or "")
             else:
-                notes.append(Played(start, end, pitch))
+                notes.append(Played(start, end, pitch, section or ""))
         return notes
 
     def _notes(self) -> list[list]:
-        """Every note of the score, as [start, end, pitch], by the recording's
-        clock. Reading a score is slow, so each is read once."""
-        kept = self.folder / "notes.json"
+        """Every note of the score, as [start, end, pitch, section], by the
+        recording's clock. Reading a score is slow, so each is read once."""
+        kept = self.folder / "played.json"
         if kept.is_file():
             return json.loads(kept.read_text(encoding="utf-8"))
 
@@ -87,14 +94,16 @@ class Piece:
         times = [float(row[self.column]) for row in rows]
         notes = []
         for part in converter.parse(str(self.folder / "score.mxl")).toSoundingPitch().parts:
-            if "triangle" in (part.partName or "").lower():
+            name = (part.partName or "").lower()
+            if "triangle" in name:
                 continue  # it has no pitch to find
+            plays = next((section for word, section in PLAYERS.items() if word in name), "")
             for note in part.flatten().stripTies().notes:
                 if note.duration.quarterLength == 0:
                     continue  # a grace note, which the alignment does not time
                 span = np.interp([float(note.offset), float(note.offset + note.duration.quarterLength)],
                                  beats, times)
-                notes.extend([float(span[0]), float(span[1]), pitch.midi] for pitch in note.pitches)
+                notes.extend([float(span[0]), float(span[1]), pitch.midi, plays] for pitch in note.pitches)
         kept.write_text(json.dumps(notes), encoding="utf-8")
         return notes
 

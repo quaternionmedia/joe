@@ -10,11 +10,12 @@ FRAME = 0.05  # seconds, for what is sounding when
 
 @dataclass(frozen=True)
 class Played:
-    """One note: seconds from the start, and a MIDI pitch."""
+    """One note: seconds from the start, a MIDI pitch, and who plays it."""
 
     start: float
     end: float
     pitch: int
+    section: str = ""
 
 
 @dataclass(frozen=True)
@@ -79,7 +80,8 @@ def score_sounding(expected: list[Played], found: list[Played]) -> Score:
 
 
 def read_midi(path: str) -> list[Played]:
-    """The notes of a `.mid` file, in seconds by its own tempo."""
+    """The notes of a `.mid` file, in seconds by its own tempo, each the
+    section its track is named for."""
     file = midi.MidiFile()
     file.open(str(path))
     try:
@@ -89,17 +91,19 @@ def read_midi(path: str) -> list[Played]:
 
     tempos, spans = [(0, 500_000)], []  # 120 beats a minute, until a file says otherwise
     for track in file.tracks:
-        tick, sounding = 0, {}
+        tick, sounding, name = 0, {}, ""
         for event in track.events:
             if event.isDeltaTime():
                 tick += event.time
             elif event.type == midi.MetaEvents.SET_TEMPO:
                 tempos.append((tick, int.from_bytes(event.data, "big")))
+            elif event.type == midi.MetaEvents.SEQUENCE_TRACK_NAME:
+                name = event.data.decode(errors="replace")
             elif event.isNoteOn() and event.velocity:
                 sounding.setdefault((event.channel, event.pitch), []).append(tick)
             elif event.isNoteOn() or event.isNoteOff():
                 if begun := sounding.get((event.channel, event.pitch)):
-                    spans.append((begun.pop(0), tick, event.pitch))
+                    spans.append((begun.pop(0), tick, event.pitch, name))
     tempos.sort()
 
     def seconds(tick: int) -> float:
@@ -107,5 +111,5 @@ def read_midi(path: str) -> list[Played]:
         spent = sum(max(0, min(tick, until) - since) * tempo for (since, tempo), until in zip(tempos, ends))
         return spent / file.ticksPerQuarterNote / 1e6
 
-    return sorted((Played(seconds(a), seconds(b), pitch) for a, b, pitch in spans),
+    return sorted((Played(seconds(a), seconds(b), pitch, name) for a, b, pitch, name in spans),
                   key=lambda note: (note.start, note.pitch))

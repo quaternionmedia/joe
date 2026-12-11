@@ -7,16 +7,19 @@ nothing trained.
    says how much of each pitch sounds in each frame (`pitch_levels`).
 3. A note begins where a pitch's level rises and the evidence for it, counted
    in decibels, is enough (`evidence`, `find_notes`).
+4. Each note's tone says which section of an orchestra plays it
+   (`Modules.Sections`).
 
-`transcribe` does all three, and is all a caller needs.
+`transcribe` does all four, and is all a caller needs.
 """
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 import librosa
 import numpy as np
 from scipy.ndimage import gaussian_filter1d, maximum_filter1d, uniform_filter1d
 
+from Modules.Sections import STRINGS, sections
 from Modules.Spectrum import (BINS, FRAMES_PER_SECOND, HOP, RATE, bin_hz, bin_of, decibels, spectrum,
                               window_lengths)
 
@@ -48,12 +51,14 @@ ONSET = 6.0  # a note's start is where its pitch comes within this of its level
 
 @dataclass(frozen=True)
 class Heard:
-    """One note: seconds from the recording's start, a MIDI pitch, a MIDI velocity."""
+    """One note: seconds from the recording's start, a MIDI pitch, a MIDI velocity,
+    and the section of the orchestra playing it."""
 
     start: float
     end: float
     pitch: int
     velocity: int
+    section: str = STRINGS
 
 
 def transcribe(audio: np.ndarray, rate: float, shortest: float = 0.1) -> list[Heard]:
@@ -67,7 +72,8 @@ def transcribe(audio: np.ndarray, rate: float, shortest: float = 0.1) -> list[He
     shown = spectrum(channels)
     if shown.max() < SILENCE:
         return []
-    return find_notes(pitch_levels(shown), shown, shortest)
+    notes = find_notes(pitch_levels(shown), shown, shortest)
+    return [replace(note, section=section) for note, section in zip(notes, sections(notes, shown))]
 
 
 def harmonic_series() -> np.ndarray:
