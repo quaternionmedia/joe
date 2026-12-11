@@ -3,7 +3,7 @@
     "notes": 0.734,
     "sounding": 0.673,
     "beats": 0.77,
-    "bars": 0.7
+    "bars": 0.725
   },
   "chopin-mazurka": {
     "notes": 0.788,
@@ -27,13 +27,13 @@
     "notes": 0.734,
     "sounding": 0.698,
     "beats": 0.938,
-    "bars": 0.883
+    "bars": 0.795
   },
   "cambini-quintet": {
     "notes": 0.748,
     "sounding": 0.68,
     "beats": 0.834,
-    "bars": 0.481
+    "bars": 0.727
   },
   "schubert-erlkonig": {
     "notes": 0.297,
@@ -45,7 +45,7 @@
     "notes": 0.637,
     "sounding": 0.551,
     "beats": 0.988,
-    "bars": 0.659
+    "bars": 0.53
   },
   "beethoven-octet": {
     "notes": 0.614,
@@ -63,19 +63,19 @@
     "notes": 0.465,
     "sounding": 0.63,
     "beats": 0.467,
-    "bars": 0.421
+    "bars": 0.474
   },
   "brahms-4-iii": {
     "notes": 0.533,
     "sounding": 0.597,
     "beats": 0.795,
-    "bars": 0.202
+    "bars": 0.4
   },
   "brahms-2-iv": {
     "notes": 0.494,
     "sounding": 0.564,
     "beats": 0.367,
-    "bars": 0.278
+    "bars": 0.375
   },
   "beethoven-3-ii": {
     "notes": 0.285,
