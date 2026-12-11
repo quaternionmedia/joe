@@ -40,27 +40,31 @@ shows, so a long recording is drawn as fast as a short one. The image is written
 it begins and ends in seconds, its MIDI pitch, a velocity, and its section. It is signal
 processing, with nothing trained:
 
-1. **The spectrum** is constant-Q, three bins to a semitone. The channels are summed in
-   power, so what is out of phase between them, as the two sides of an orchestra are, is
-   kept.
+1. **The spectrum** has three bins to a semitone, at the pitch the players are tuned to,
+   which is worked out first. The channels are summed in power, so what is out of phase
+   between them, as the two sides of an orchestra are, is kept.
 2. **Each pitch's level** in each frame comes from explaining that spectrum as a sum of
-   harmonic series, one for each pitch from C1 to G7 (non-negative matrix factorisation,
-   with the series fixed). A note's overtones are so counted as that note's.
+   harmonic series, one for each pitch from C1 to G7 (non-negative matrix factorisation). A
+   note's overtones are so counted as that note's. How strong each overtone is, the
+   recording says: a series starts as an ordinary one and is fitted to what is heard.
 3. **A note begins** where a pitch's level rises and the evidence for it is enough. The
-   evidence is a sum in decibels: how loud the pitch is in its passage, how suddenly it
-   comes, how far its partials and its octave stand out, and how far it belongs to the
-   harmony around it and to the middle of the keyboard. The note ends when its level has
-   fallen well below that.
+   evidence is a sum in decibels: how loud the pitch is in its passage, how far its
+   partials stand out, how much of the sound where they are is its own, how strong its
+   octave and twelfth are, how suddenly it comes, and how near it is to the middle of the
+   keyboard. The note ends when its level has fallen well below that.
 4. **Each note's section** is what `Sections` makes of its tone.
 
-The weights of the evidence are constants, set on two of the pieces `python -m evaluation`
+The weights of the evidence are constants, set on some of the pieces `python -m evaluation`
 scores, which is what says what a change to them does ([contributing.md](contributing.md#scoring-the-transcription)).
+The same recording gives the same notes each time.
 
-On a full orchestra it finds under half of the notes, and about half of what it writes is
-a note that was played, begun when it was played; much of the rest is a right pitch begun
-at the wrong moment. It is at its best where attacks are clear, and at its worst in slow,
-quiet music, where held notes swell and it begins them again. It writes no beats or bars:
-the `.mid` is in seconds, at a nominal 120 beats a minute.
+One player, or a few, it hears well: most of the notes, and most of what it writes is
+right. An organ is the exception, whose pipes sound octaves and twelfths that are in no
+score. Of a full orchestra it finds under half of the notes, and over half of what it
+writes is a note that was played, begun when it was played; much of the rest is a right
+pitch begun at the wrong moment. It is at its worst in slow, quiet music, where held notes
+swell and it begins them again. It writes no beats or bars: the `.mid` is in seconds, at a
+nominal 120 beats a minute.
 
 ## Sections
 

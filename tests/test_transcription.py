@@ -12,6 +12,7 @@ from evaluation.score import read_midi
 from Modules.Audio import Audio
 from Modules.Family import synthesize
 from Modules.MIDI import MIDI
+from Modules.Spectrum import RATE, spectrum, tuning
 from Modules.Transcribe import Heard, transcribe
 
 
@@ -68,6 +69,35 @@ def test_a_louder_note_has_the_greater_velocity():
     quiet, loud = transcribe(samples, rate)
     assert (quiet.pitch, loud.pitch) == (60, 67)
     assert quiet.velocity < loud.velocity - 20
+
+
+def tones(*pitches: float, partials=(1, 0.5, 0.33, 0.25), seconds: float = 0.5) -> np.ndarray:
+    """Notes one after another, at pitches that may lie between two, their
+    partials as strong as given."""
+    at = np.arange(int(seconds * RATE)) / RATE
+    edges = np.minimum(1.0, np.minimum(at / 0.01, (seconds - at) / 0.05))
+    return np.concatenate([0.1 * edges * sum(strength * np.sin(2 * np.pi * 440 * 2 ** ((pitch - 69) / 12) * n * at)
+                                             for n, strength in enumerate(partials, start=1)) for pitch in pitches])
+
+
+@pytest.mark.parametrize("sharp", [-0.4, -0.2, 0.0, 0.3])
+def test_players_who_tune_sharp_or_flat_are_heard_at_the_pitch_they_mean(sharp):
+    line = [60, 64, 67, 71, 72, 69, 65]
+    samples = tones(*(pitch + sharp for pitch in line))
+    assert tuning(spectrum(samples[None].astype(np.float32))) == pytest.approx(sharp, abs=0.08)
+    assert [note.pitch for note in transcribe(samples, RATE)] == line
+
+
+def test_an_instrument_whose_odd_partials_are_strong_is_not_heard_as_two():
+    """As a clarinet's are: the twelfth over each note as loud as the note."""
+    line = [60, 62, 64, 65, 67, 69, 71, 72]
+    heard = transcribe(tones(*line, partials=(1, 0.2, 1, 0.1, 0.5)), RATE)
+    assert [note.pitch for note in heard] == line
+
+
+def test_a_recording_is_heard_the_same_each_time():
+    samples = sum(tones(*line) for line in ([60, 62, 64, 65], [67, 67, 69, 69]))
+    assert transcribe(samples, RATE) == transcribe(samples, RATE)
 
 
 @pytest.mark.parametrize("samples", [np.zeros(22050), np.zeros((2, 22050)), np.zeros(0), np.zeros(10)])

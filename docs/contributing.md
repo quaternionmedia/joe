@@ -187,7 +187,8 @@ uv run python -m evaluation --keep
 ```
 
 A piece's name scores that piece alone. The weights in `Modules/Transcribe.py` are set on
-Brahms's fourth symphony, so the others say how it does on music it was not set on.
+the pieces `evaluation/pieces.py` calls `SET_ON`, so the others say how it does on music it
+was not set on.
 
 The first run fetches the recordings and their scores into `Data/Evaluation/`; the
 recordings may all be copied and shared, and each says under what licence. A new piece

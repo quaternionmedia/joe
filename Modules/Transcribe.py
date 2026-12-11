@@ -1,10 +1,11 @@
 """Which pitches a recording sounds, when, and how loud: signal processing, with
 nothing trained.
 
-1. The recording's spectrum, three bins to a semitone, its channels summed in
-   power (`spectrum`).
-2. That spectrum explained as a sum of harmonic series, one per pitch, which
-   says how much of each pitch sounds in each frame (`pitch_levels`).
+1. The recording's spectrum, three bins to a semitone, in the players' own
+   tuning, its channels summed in power (`spectrum`).
+2. That spectrum explained as a sum of harmonic series, one per pitch, each
+   with the partials this recording gives it, which says how much of each
+   pitch sounds in each frame (`pitch_levels`).
 3. A note begins where a pitch's level rises and the evidence for it, counted
    in decibels, is enough (`evidence`, `find_notes`).
 4. Each note's tone says which section of an orchestra plays it
@@ -20,7 +21,7 @@ import numpy as np
 from scipy.ndimage import gaussian_filter1d, maximum_filter1d, uniform_filter1d
 
 from Modules.Sections import STRINGS, sections
-from Modules.Spectrum import (BINS, FRAMES_PER_SECOND, HOP, RATE, bin_hz, bin_of, decibels, spectrum,
+from Modules.Spectrum import (BINS, FRAMES_PER_SECOND, HOP, RATE, bin_hz, bin_of, decibels, spectrum, tuning,
                               window_lengths)
 
 SILENCE = 1e-3  # the loudest bin's amplitude, -60 dB of full scale, below which nothing sounds
@@ -30,23 +31,30 @@ LOWEST, HIGHEST = 24, 103
 PITCHES = np.arange(LOWEST, HIGHEST + 1)
 
 PARTIALS = 40  # in a pitch's harmonic series, as many as the spectrum holds
-ROLL_OFF = 1.1  # the n-th partial's amplitude is n ** -ROLL_OFF
+ROLL_OFF = 1.1  # the n-th partial's amplitude is n ** -ROLL_OFF, until the recording says otherwise
+OTHERWISE = 4.0  # and it may say so many times as strong, or as weak
 DIVERGENCE = 0.5  # the beta-divergence minimised, between Itakura-Saito's 0 and Kullback-Leibler's 1
-ITERATIONS = 60
+ITERATIONS = 40
 BLOCK = 4096  # frames decomposed at a time; each frame's answer is its own
+HEARINGS = 3  # of the recording's own partials
+HEARD_FRAMES = 1500  # of it, evenly through it, for those
 
 # What begins a note. Levels and evidence are in decibels.
 RISE_FRAMES = 4  # a rise is measured from this many frames before to as many after
 RISE_LEAST = 1.5
 ATTACK_FRAMES = 7  # a note's level is its loudest in its first 160 ms
-FLOOR = -38.0  # nothing quieter than this, under the passage it is in
-ENOUGH = -12.0  # the evidence a note needs
-SPLASH = 12.0  # a note this far under the semitone beside it is that one's attack
-OVERTONE = 20.0  # and this far under the pitch an octave below, that one's second partial
+PASSAGE_SECONDS = 4.0  # about a note, that it is judged in
 AGAIN = 4.0  # the rise that starts a sounding pitch again
 AGAIN_FRAMES = 4  # and how long after it began
+SPLASH = 12.0  # a note this far under the semitone beside it is that one's attack
 FALL = 14.0  # a note ends this far under its level
 ONSET = 6.0  # a note's start is where its pitch comes within this of its level
+
+# The evidence for a note: how much it has of each of these (`cues`), beside
+# how loud it is. The weights are constants, set on the pieces `evaluation`
+# calls SET_ON; `ENOUGH` is the evidence a note needs.
+WEIGHTS = {"partials": 0.4, "own": 2.7, "above": 0.3, "rise": 0.2, "passage": -0.5, "middle": -3.0}
+ENOUGH = -4.5
 
 
 @dataclass(frozen=True)
@@ -72,42 +80,66 @@ def transcribe(audio: np.ndarray, rate: float, shortest: float = 0.1) -> list[He
     shown = spectrum(channels)
     if shown.max() < SILENCE:
         return []
-    notes = find_notes(pitch_levels(shown), shown, shortest)
+    shown = spectrum(channels, tuning(shown))
+    notes = find_notes(*pitch_levels(shown), shown, shortest)
     return [replace(note, section=section) for note, section in zip(notes, sections(notes, shown))]
 
 
-def harmonic_series() -> np.ndarray:
-    """The spectrum of each pitch alone, as a column of unit length: its
-    partials, each as a Hann window shows a steady sine."""
-    columns = []
-    for pitch in PITCHES:
+def partial_shapes() -> np.ndarray:
+    """Each partial of each pitch, by pitch, partial and bin: what a Hann window
+    shows of a steady sine."""
+    shapes = np.zeros((len(PITCHES), PARTIALS, BINS), dtype=np.float32)
+    for row, pitch in enumerate(PITCHES):
         partials = librosa.midi_to_hz(pitch) * np.arange(1, PARTIALS + 1)
         partials = partials[partials < 0.85 * RATE / 2]
         off = (partials[:, None] - bin_hz()) * window_lengths() / RATE
         with np.errstate(divide="ignore", invalid="ignore"):
-            seen = np.abs(np.where(np.isclose(np.abs(off), 1), 0.5, np.sinc(off) / (1 - off ** 2)))
-        strengths = np.arange(1, len(partials) + 1) ** -ROLL_OFF
-        columns.append(np.sqrt(((strengths[:, None] * seen) ** 2).sum(axis=0)))
-    series = np.array(columns, dtype=np.float32).T
-    return series / np.linalg.norm(series, axis=0)
+            shapes[row, :len(partials)] = np.abs(
+                np.where(np.isclose(np.abs(off), 1), 0.5, np.sinc(off) / (1 - off ** 2)))
+    return shapes
 
 
-def pitch_levels(shown: np.ndarray) -> np.ndarray:
-    """How much of each pitch sounds in each frame: the non-negative mixture of
-    harmonic series nearest the spectrum, by multiplicative updates."""
-    series = harmonic_series()
-    least = np.float32(1e-7 * shown.max())
-    blocks = []
-    for first in range(0, shown.shape[1], BLOCK):
-        target = shown[:, first:first + BLOCK] + least
-        levels = series.T @ target
-        for _ in range(ITERATIONS):
-            mixture = series @ levels + least
-            levels *= (series.T @ (mixture ** np.float32(DIVERGENCE - 2) * target)
-                       / (series.T @ mixture ** np.float32(DIVERGENCE - 1)))
-            np.maximum(levels, 1e-12, out=levels)
-        blocks.append(levels)
-    return np.hstack(blocks)
+def pitch_levels(shown: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """How much of each pitch sounds in each frame, and the spectrum of each
+    pitch alone: the non-negative mixture of harmonic series nearest the
+    spectrum, by multiplicative updates."""
+    shapes = partial_shapes()
+    usual = np.arange(1, PARTIALS + 1, dtype=np.float32) ** -np.float32(ROLL_OFF)
+    strengths = np.tile(usual, (len(PITCHES), 1))
+    floor = np.float32(1e-7 * shown.max())
+    target = shown + floor
+
+    heard = target[:, ::max(1, target.shape[1] // HEARD_FRAMES)]
+    series = _series(strengths, shapes)
+    levels = _fitted(series.T @ heard, series, heard, floor)
+    for _ in range(HEARINGS):
+        mixture = series @ levels + floor
+        more = np.einsum("pnb,bp->pn", shapes, (mixture ** np.float32(DIVERGENCE - 2) * heard) @ levels.T)
+        less = np.einsum("pnb,bp->pn", shapes, mixture ** np.float32(DIVERGENCE - 1) @ levels.T)
+        strengths = strengths * more / np.maximum(less, 1e-12)
+        strengths = strengths / np.maximum(strengths[:, :1], 1e-12)
+        strengths = np.clip(strengths, usual / OTHERWISE, usual * OTHERWISE)
+        series = _series(strengths, shapes)
+        levels = _fitted(levels, series, heard, floor, iterations=8)
+
+    blocks = [target[:, first:first + BLOCK] for first in range(0, target.shape[1], BLOCK)]
+    return np.hstack([_fitted(series.T @ block, series, block, floor) for block in blocks]), series
+
+
+def _series(strengths: np.ndarray, shapes: np.ndarray) -> np.ndarray:
+    """The spectrum of each pitch, its partials so strong, as a column of unit length."""
+    series = np.sqrt(np.einsum("pn,pnb->bp", strengths ** 2, shapes ** 2))
+    return (series / np.linalg.norm(series, axis=0)).astype(np.float32)
+
+
+def _fitted(levels: np.ndarray, series: np.ndarray, target: np.ndarray, floor: np.float32,
+            iterations: int = ITERATIONS) -> np.ndarray:
+    """Levels, brought nearer those that mix the series into the target."""
+    for _ in range(iterations):
+        mixture = series @ levels + floor
+        levels = np.maximum(levels * (series.T @ (mixture ** np.float32(DIVERGENCE - 2) * target)
+                                      / (series.T @ mixture ** np.float32(DIVERGENCE - 1))), np.float32(1e-12))
+    return levels
 
 
 def _attack(levels: np.ndarray) -> np.ndarray:
@@ -121,69 +153,75 @@ def _rise(levels: np.ndarray, frames: int) -> np.ndarray:
     return padded[:, 2 * frames:] - padded[:, :-2 * frames]
 
 
-def _shifted(levels: np.ndarray, semitones: int) -> np.ndarray:
-    """At each pitch, the level of the one `semitones` away."""
-    moved = np.full_like(levels, -60.0)
-    if semitones > 0:
-        moved[:-semitones] = levels[semitones:]
-    else:
-        moved[-semitones:] = levels[:semitones]
-    return moved
+def _over(attack: np.ndarray, semitones: int) -> np.ndarray:
+    """How far the pitch so many semitones above each stands over it."""
+    over = np.full_like(attack, -12.0)  # as is usual, where there is no such pitch
+    over[:-semitones] = attack[semitones:] - attack[:-semitones]
+    return np.clip(over, -30, 10)
 
 
-def _partial_contrast(shown: np.ndarray, partial: int) -> np.ndarray:
+def _beside(attack: np.ndarray) -> np.ndarray:
+    """How far the louder of the semitones beside each pitch stands over it."""
+    padded = np.pad(attack, ((1, 1), (0, 0)), constant_values=-60.0)
+    return np.maximum(padded[2:], padded[:-2]) - attack
+
+
+def _contrast(spectrum_db: np.ndarray, partial: int) -> np.ndarray:
     """How far each pitch's `partial` stands over the spectrum four bins
-    either side of it, from -10 to 30 dB."""
-    spectrum_db = decibels(shown / np.percentile(shown, 99))
+    either side of it, as it begins."""
     bins = bin_of(librosa.midi_to_hz(PITCHES) * partial)
     held = (bins >= 4) & (bins < BINS - 5)
     at = bins[held]
-    contrast = np.zeros((len(PITCHES), shown.shape[1]))
+    contrast = np.zeros((len(PITCHES), spectrum_db.shape[1]))
     peak = np.maximum(np.maximum(spectrum_db[at - 1], spectrum_db[at]), spectrum_db[at + 1])
-    contrast[held] = _attack(peak - (spectrum_db[at - 4] + spectrum_db[at + 4]) / 2)
-    return np.clip(contrast, -10, 30)
+    contrast[held] = peak - (spectrum_db[at - 4] + spectrum_db[at + 4]) / 2
+    return _attack(contrast)
 
 
-def evidence(levels: np.ndarray, attack: np.ndarray, shown: np.ndarray) -> np.ndarray:
-    """What says a note begins at each pitch and frame, in decibels: its own
-    level, and what is usual of a note.
-
-    The weights are constants, set on two of the pieces `evaluation` scores.
-    """
-    # A note is a sudden thing.
-    sudden = np.minimum(maximum_filter1d(_rise(levels, 2), 3, axis=1, origin=-1), 20)
-    # It has partials: its second and third stand out of the spectrum.
-    partials = 0.55 * _partial_contrast(shown, 2) + 0.45 * _partial_contrast(shown, 3)
-    # Its octave sounds with it, and it is louder than the semitones beside it.
-    octave = _shifted(attack, 12) - attack
-    beside = np.maximum(_shifted(attack, 1), _shifted(attack, -1)) - attack
-    # It belongs to the harmony: its pitch class is strong over these eight seconds.
-    amplitude = 10 ** (levels / 20)
-    classes = np.array([amplitude[(PITCHES % 12) == c].sum(axis=0) for c in range(12)])
-    classes = uniform_filter1d(classes, int(8 * FRAMES_PER_SECOND), axis=1)
-    harmony = np.log(classes / (classes.mean(axis=0) + 1e-9) + 0.01)[PITCHES % 12]
-    # Most music is near the middle of the keyboard.
-    octaves_out = ((PITCHES - 62) / 12)[:, None]
-    return (attack + 0.5 * sudden + 0.6 * partials + 0.1 * octave - 0.15 * beside
-            + 4.0 * harmony - 2.8 * octaves_out ** 2)
-
-
-def find_notes(levels: np.ndarray, shown: np.ndarray, shortest: float) -> list[Heard]:
-    """The notes in the pitches' levels."""
-    levels = gaussian_filter1d(levels, 1, axis=1)
-    loudest = levels.max(axis=0)
+def cues(levels: np.ndarray, series: np.ndarray, shown: np.ndarray) -> dict[str, np.ndarray]:
+    """What says a note begins at each pitch and frame: how loud it would be,
+    and what is usual of a note."""
+    smooth = gaussian_filter1d(levels, 1, axis=1)
+    loudest = smooth.max(axis=0)
     loud = np.percentile(loudest, 95)
+    frames = int(PASSAGE_SECONDS * FRAMES_PER_SECOND)
+    passage = maximum_filter1d(uniform_filter1d(loudest, 5), frames)
     # Decibels under the passage: the loudest within two seconds, and partly
     # the loudest of the recording.
-    passage = maximum_filter1d(uniform_filter1d(loudest, 5), int(4 * FRAMES_PER_SECOND))
-    under = decibels(levels / (loud ** 0.4 * np.maximum(passage, loud * 1e-3) ** 0.6))
+    under = decibels(smooth / (loud ** 0.4 * np.maximum(passage, loud * 1e-3) ** 0.6))
     attack = _attack(under)
-    rise = _rise(under, RISE_FRAMES)
-    begins = ((rise == maximum_filter1d(rise, 5, axis=1)) & (rise > RISE_LEAST) & (attack > FLOOR)
-              & (evidence(under, attack, shown) > ENOUGH)
-              & (np.maximum(_shifted(attack, 1), _shifted(attack, -1)) - attack < SPLASH)
-              & (_shifted(attack, -12) - attack < OVERTONE))
+    spectrum_db = decibels(shown / np.percentile(shown, 99))
+    # Of the spectrum where a pitch's partials are, the share that is its own;
+    # a share is worth the more, the more pitches there are to share it.
+    mixture = series @ levels + np.float32(1e-7 * shown.max())
+    share = levels * ((series ** 2).T @ (1 / mixture)) / series.sum(axis=0)[:, None]
+    many = uniform_filter1d(smooth.sum(axis=0) / np.maximum(loudest, 1e-9), frames)
+    return {"under": under, "attack": attack, "rise": _rise(under, RISE_FRAMES),
+            # It has partials: its second to fifth stand out of the spectrum.
+            "partials": sum(_contrast(spectrum_db, partial) for partial in (2, 3, 4, 5)) / 4,
+            "own": uniform_filter1d(share, ATTACK_FRAMES + 1, axis=1, origin=-((ATTACK_FRAMES + 1) // 2)) * many,
+            # Its octave and its twelfth sound with it.
+            "above": (_over(attack, 12) + _over(attack, 19)) / 2,
+            # The louder the moment is in the recording, the more else rises with it.
+            "passage": np.broadcast_to(_attack(decibels(loudest / loud)[None]), under.shape),
+            # Most music is near the middle of the keyboard: octaves from it, to two, squared.
+            "middle": np.broadcast_to(np.minimum(((PITCHES - 62) / 12) ** 2, 4.0)[:, None], under.shape)}
 
+
+def evidence(cue: dict[str, np.ndarray]) -> np.ndarray:
+    """That a note begins at each pitch and frame, in decibels."""
+    return cue["attack"] + sum(weight * cue[name] for name, weight in WEIGHTS.items())
+
+
+def find_notes(levels: np.ndarray, series: np.ndarray, shown: np.ndarray, shortest: float) -> list[Heard]:
+    """The notes in the pitches' levels."""
+    cue = cues(levels, series, shown)
+    under, attack, rise = cue["under"], cue["attack"], cue["rise"]
+    begins = ((rise == maximum_filter1d(rise, 5, axis=1)) & (rise > RISE_LEAST) & (evidence(cue) > ENOUGH)
+              & (_beside(attack) < SPLASH))
+
+    smooth = gaussian_filter1d(levels, 1, axis=1)
+    loud = np.percentile(smooth.max(axis=0), 95)
     notes = []
     frames = levels.shape[1]
     for row, pitch in enumerate(PITCHES):
@@ -191,7 +229,7 @@ def find_notes(levels: np.ndarray, shown: np.ndarray, shortest: float) -> list[H
             start = _onset(under[row], first, attack[row, first] - ONSET)
             if (last - start) / FRAMES_PER_SECOND < shortest:
                 continue
-            peak = levels[row, first:min(first + ATTACK_FRAMES, frames)].max()
+            peak = smooth[row, first:min(first + ATTACK_FRAMES, frames)].max()
             # A third of the decibels a synthesizer gives a velocity, so a
             # quiet line under a loud one is still heard.
             velocity = int(np.clip(round(100 * (peak / loud) ** (1 / 3)), 20, 127))
