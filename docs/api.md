@@ -334,6 +334,12 @@ curl -o recording.wav http://localhost:8000/api/audio/capture_20240101_120000.wa
 Pieces: recordings beside what joe hears in them, and beside their scores
 ([modules.md](modules.md#pieces)). Leo's compare page is made of these routes.
 
+Every piece, without what only the piece itself has: when each of its bars begins,
+which [`GET /api/pieces/{name}`](#get-apipiecesname) has. The list is said again only
+when it has changed: it has an `ETag`, and `If-None-Match` with that tag is answered
+`304` with no body, so a page may look as often as it likes. It is gzipped for a caller
+that takes that.
+
 **Response** -- `200 OK`
 
 ```json
@@ -348,9 +354,8 @@ Pieces: recordings beside what joe hears in them, and beside their scores
       "players": "piano", "seconds": 60, "state": "", "lasts": 60.0,
       "recording": "clair-de-lune-1/recording.mp3", "score": "clair-de-lune-1/score.musicxml",
       "joe": { "audio": "clair-de-lune-1/joe.mp3", "midi": "clair-de-lune-1/joe.mid",
-               "score": "clair-de-lune-1/joe.musicxml", "bars": [{ "number": 1, "second": 0.41 }] },
-      "alike": true, "notes": { "f1": 0.79, "precision": 0.86, "recall": 0.73 }, "sounding": 0.81,
-      "bars": [{ "number": 1, "second": 0.41, "due": 9, "found": 10, "right": 8 }]
+               "score": "clair-de-lune-1/joe.musicxml" },
+      "alike": true, "notes": { "f1": 0.79, "precision": 0.86, "recall": 0.73 }, "sounding": 0.81
     }
   ]
 }
@@ -359,11 +364,28 @@ Pieces: recordings beside what joe hears in them, and beside their scores
 | Key | Meaning |
 | --- | --- |
 | `state` | `"waiting"` or `"running"`, or `""` for neither |
+| `asked` | When it was asked to run, while it waits or runs, in nanoseconds since 1970 |
 | `problem` | Why the last run came to nothing; absent when it did not |
 | `joe`, `recording`, `lasts` | What came of a run, as paths under `/api/pieces/`, and the seconds listened to; absent until there is one |
-| `score`, `notes`, `sounding`, `bars` | Of a piece with a score alone: how many of its notes joe has, in all and bar by bar |
+| `score`, `notes`, `sounding` | Of a piece with a score alone: how many of its notes joe has |
 | `alike` | `false` when the score does not look to be of the recording |
 | `size` | `"added"`, or the size of ensemble of one of the evaluation's, which these routes neither run nor remove |
+
+### `GET /api/pieces/{name}`
+
+**Capability:** `library`.
+
+All that is said of a piece, as the list says it, with when each of its bars begins:
+`joe.bars` of joe's, and `bars` of the score's, with how many of its notes each has and
+how many of those joe has. `404` for a piece there is not.
+
+```json
+{
+  "name": "clair-de-lune-1", "state": "",
+  "joe": { "midi": "clair-de-lune-1/joe.mid", "bars": [{ "number": 1, "second": 0.41 }] },
+  "bars": [{ "number": 1, "second": 0.41, "due": 9, "found": 10, "right": 8 }]
+}
+```
 
 ### `POST /api/pieces`
 
@@ -371,7 +393,8 @@ Pieces: recordings beside what joe hears in them, and beside their scores
 
 Makes a piece of a recording, the request's raw body. `title` is what it is called, and
 `file` the recording's file name, whose suffix says its kind. `201` with the piece's
-`name`; `415` for a kind joe does not take, `413` over 100 MB, `422` with no title.
+`name`; `415` for a kind joe does not take, `413` over 1 GiB, `422` with no title, and
+`507` when joe's disk has less than 2 GiB left.
 
 ```bash
 curl --data-binary @take.mp3 "http://localhost:8000/api/pieces?title=Clair%20de%20lune&file=take.mp3"
@@ -391,7 +414,9 @@ Gives a piece its score, the raw body, in place of any it has; `file` is its fil
 Has joe listen to a piece, once those asked for before it are done: `202` with its
 `state`. `seconds` is how much of it (one of `lengths`; `0` is all, up to half an hour)
 and `players` who is said to play it (one of `players`; `""` leaves joe to judge each
-note's section). `GET /api/pieces` says when it is done.
+note's section). `GET /api/pieces` says when it is done. As many run at once as
+`JOE_PIECES_AT_ONCE` says, one by default, and those asked for and not run when joe
+stops are run when it starts again.
 
 ### `DELETE /api/pieces/{name}`
 

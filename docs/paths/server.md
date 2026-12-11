@@ -231,3 +231,17 @@ page; [api.md](../api.md#get-apipieces) has each route.
    - test: tests/test_pieces.py::test_a_piece_said_to_be_played_by_someone_is
    - test: tests/test_pieces.py::test_a_piece_is_let_alone_while_it_runs
    - test: tests/test_pieces.py::test_a_piece_that_was_added_can_be_removed_and_no_other
+
+4. However many pieces there are, and however many people look at them, the
+   list stays quick: it is said again only when it has changed, and leaves
+   out each piece's bars, which the piece's own route has. Several pieces may
+   run at once, and those asked for are run though joe stops and starts
+   again in between.
+
+   - test: tests/test_pieces.py::test_the_list_is_said_again_only_when_it_has_changed
+   - test: tests/test_pieces.py::test_the_list_leaves_out_each_bar_which_the_piece_itself_has
+   - test: tests/test_pieces.py::test_a_piece_is_read_again_only_when_it_has_changed
+   - test: tests/test_pieces.py::test_the_folder_is_looked_at_once_a_second_however_many_ask
+   - test: tests/test_pieces.py::test_so_many_run_at_once_as_is_said
+   - test: tests/test_pieces.py::test_what_was_asked_for_is_run_when_joe_starts_again
+   - test: tests/test_pieces.py::test_no_piece_is_added_when_the_disk_is_nearly_full

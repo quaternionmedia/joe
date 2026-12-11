@@ -2,6 +2,9 @@
 the routes a page adds and runs them through."""
 
 import json
+import os
+import subprocess
+import sys
 import threading
 
 import numpy as np
@@ -125,7 +128,7 @@ def test_a_piece_has_a_title(client, folder):
 
 
 def test_a_recording_over_the_cap_is_refused_and_not_kept(client, folder, monkeypatch):
-    monkeypatch.setattr(api, "_UPLOAD_MAX_BYTES", 10)
+    monkeypatch.setattr(Pieces, "LARGEST", 10)
     answer = client.post("/api/pieces", params={"title": "x", "file": "a.wav"}, content=b"more than ten bytes")
     assert answer.status_code == 413
     answer = client.post("/api/pieces", params={"title": "x", "file": "a.wav"}, content=(b"four" for _ in range(9)))
@@ -183,14 +186,14 @@ def test_a_run_is_not_over_until_what_came_of_it_is_there_to_see(client, runner,
     name = added(client)
     runner.problem = "The recording could not be read."
     client.post(f"/api/pieces/{name}/run")
-    listed = Pieces.listed
+    looked = Pieces.looked
 
-    def listed_as_it_ends():
-        found = listed()
+    def looked_as_it_ends():
+        found = looked()
         finished(runner)
         return found
 
-    monkeypatch.setattr(Pieces, "listed", listed_as_it_ends)
+    monkeypatch.setattr(Pieces, "looked", looked_as_it_ends)
     one = told(client, name)
     assert one["state"] == "running" or "problem" in one
 
@@ -212,6 +215,118 @@ def test_a_piece_that_was_added_can_be_removed_and_no_other(client, folder):
     assert client.delete(f"/api/pieces/{name}").status_code == 204
     assert client.delete(f"/api/pieces/{name}").status_code == 404
     assert [one["name"] for one in client.get("/api/pieces").json()["pieces"]] == ["bach-flute"]
+
+
+def test_so_many_run_at_once_as_is_said(client, runner):
+    runner._at_once = 2
+    names = [added(client, title) for title in ("one", "two", "three")]
+    for name in names:
+        client.post(f"/api/pieces/{name}/run")
+    assert [told(client, name)["state"] for name in names] == ["running", "running", "waiting"]
+    finished(runner)
+    assert set(runner.ran) == set(names) and runner.ran[2] == names[2]
+
+
+def test_what_was_asked_for_is_run_when_joe_starts_again(client, runner, folder):
+    names = [added(client, title) for title in ("one", "two", "three")]
+    for name in reversed(names):
+        client.post(f"/api/pieces/{name}/run")
+    runner.stop()
+    finished(runner)
+    assert all("asked" in Pieces.read(folder / name) for name in names)
+
+    again = Pieces.Runner()
+    again.ran = []
+    again._run_one = lambda piece: again.ran.append(piece.name) or ""
+    assert again.resume() == 3
+    for thread in threading.enumerate():
+        if thread.name == "joe-pieces":
+            thread.join(5)
+    assert again.ran == names[::-1]
+    assert not any("asked" in Pieces.read(folder / name) for name in names)
+    assert again.resume() == 0
+
+
+@pytest.mark.parametrize("given, said", [("1", []), ("8", []), ("0", ["JOE_PIECES_AT_ONCE='0'"]),
+                                         ("many", ["JOE_PIECES_AT_ONCE='many'"])])
+def test_a_setting_of_how_many_run_at_once_that_cannot_be_read_is_said(monkeypatch, given, said):
+    monkeypatch.setenv("JOE_PIECES_AT_ONCE", given)
+    assert [problem.split(" is ")[0] for problem in Pieces.problems()] == said
+    assert Pieces.at_once() == (int(given) if not said else 1)
+
+
+# ─── However many ─────────────────────────────────────────────────────────────
+
+
+def test_the_list_leaves_out_each_bar_which_the_piece_itself_has(client, folder):
+    name = added(client)
+    bars = [{"number": 1, "second": 0.0}]
+    Pieces.write(folder / name, Pieces.read(folder / name) | {"bars": bars, "joe": {"midi": "x", "bars": bars}})
+    listed = told(client, name)
+    assert "bars" not in listed and listed["joe"] == {"midi": "x"}
+    whole = client.get(f"/api/pieces/{name}").json()
+    assert whole["bars"] == bars and whole["joe"]["bars"] == bars and whole["state"] == ""
+    assert client.get("/api/pieces/no-such-1").status_code == 404
+
+
+def test_the_list_is_said_again_only_when_it_has_changed(client):
+    first = client.get("/api/pieces")
+    tag = first.headers["etag"]
+    assert client.get("/api/pieces", headers={"If-None-Match": tag}).status_code == 304
+    name = added(client)
+    second = client.get("/api/pieces", headers={"If-None-Match": tag})
+    assert second.status_code == 200 and second.headers["etag"] != tag
+    client.post(f"/api/pieces/{name}/run")
+    assert client.get("/api/pieces", headers={"If-None-Match": second.headers["etag"]}).status_code == 200
+
+
+def test_the_list_is_gzipped_for_whoever_takes_it(client):
+    for title in "abcdefghij":
+        added(client, title)
+    assert client.get("/api/pieces", headers={"Accept-Encoding": "gzip"}).headers["content-encoding"] == "gzip"
+    assert "content-encoding" not in client.get("/api/pieces", headers={"Accept-Encoding": "identity"}).headers
+
+
+def test_a_piece_is_read_again_only_when_it_has_changed(folder, monkeypatch):
+    for place in range(300):
+        Pieces.write(folder / f"piece-{place}", {"name": f"piece-{place}", "title": "x", "size": "added",
+                                                 "place": place})
+    assert len(Pieces.listed()) == 300
+    reads = []
+    read = Pieces.read
+    monkeypatch.setattr(Pieces, "read", lambda piece: reads.append(piece.name) or read(piece))
+    monkeypatch.setattr(Pieces, "FRESH", 0.0)
+    Pieces.listed()
+    assert reads == []
+    record = folder / "piece-7" / Pieces.RECORD
+    record.write_text(json.dumps({"name": "piece-7", "title": "seven", "size": "added", "place": 7}))
+    os.utime(record, ns=(1, 1))
+    assert Pieces.listed()[7]["title"] == "seven" and reads == ["piece-7"]
+
+
+def test_the_folder_is_looked_at_once_a_second_however_many_ask(folder, monkeypatch):
+    Pieces.write(folder / "one-1", {"name": "one-1", "title": "x", "size": "added", "place": 1})
+    _, changes = Pieces.looked()
+    (folder / "two-1").mkdir()
+    (folder / "two-1" / Pieces.RECORD).write_text(json.dumps({"name": "two-1", "title": "y", "size": "added",
+                                                               "place": 2}))
+    assert Pieces.looked()[1] == changes and len(Pieces.looked()[0]) == 1
+    monkeypatch.setattr(Pieces, "FRESH", 0.0)
+    assert len(Pieces.looked()[0]) == 2 and Pieces.looked()[1] == changes + 1
+
+
+def test_no_piece_is_added_when_the_disk_is_nearly_full(client, folder, monkeypatch):
+    monkeypatch.setattr(Pieces, "ROOM", 2**62)
+    answer = client.post("/api/pieces", params={"title": "x", "file": "a.wav"}, content=b"RIFF")
+    assert answer.status_code == 507 and "disk" in answer.json()["detail"]
+    assert client.get("/api/pieces").json()["pieces"] == []
+
+
+def test_the_pieces_may_be_kept_anywhere(tmp_path):
+    shown = subprocess.run([sys.executable, "-c", "from Modules import Pieces; print(Pieces.FOLDER)"],
+                           capture_output=True, text=True, env=os.environ | {"JOE_PIECES_DIR": str(tmp_path)},
+                           cwd=Pieces.ROOT, check=True)
+    assert shown.stdout.strip() == str(tmp_path)
 
 
 # ─── What comes of it ─────────────────────────────────────────────────────────
