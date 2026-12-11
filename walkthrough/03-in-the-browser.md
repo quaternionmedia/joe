@@ -111,33 +111,27 @@ the newest `Process_Data` JSON, and the run the page started is it:
 True
 >>> sorted(served['audio'][track]['chroma'])
 ['Harmonic', 'Percussive', 'Raw']
->>> events = sum(len(note['start_dur'])
-...              for transform in served['audio'][track]['chroma'].values()
-...              for note in transform['midi']['notes'])
->>> events > 0
-True
+>>> found = served['audio'][track]['chroma']['Raw']['midi']['notes']
+>>> [(note['note'], len(note['start_dur'])) for note in found]
+[('C4', 1), ('E4', 1), ('G4', 1), ('C5', 1)]
 >>> meta = page.get_by_test_id('results-meta').text_content()
->>> f'Notes: {events} events across Raw, Harmonic, Percussive' in meta
+>>> 'Notes: 4 events across Raw' in meta
 True
 >>> page.get_by_test_id('transport-name').text_content() == name
 True
 
 ```
 
-Every event the JSON holds is counted in the panel, and the transport has the
-recording loaded to play. The piano roll has drawn them, one colour per
-transform — white for Raw, cyan for Harmonic, orange for Percussive — read off
-the canvas itself rather than taken on trust. The Library and Results are
-windows docked beside the visualiser, and the roll narrowed to make room for
-them. Both are then closed, and the picture waits until the roll fills the dock
-again rather than for a number of milliseconds:
+They are the four notes the fixture plays. The panel counts them, and the
+transport has the recording loaded to play. The piano roll has drawn them in
+white, which is Raw's colour, read off the canvas itself rather than taken on
+trust. The Library and Results are windows docked beside the visualiser, and
+the roll narrowed to make room for them. Both are then closed, and the picture
+waits until the roll fills the dock again rather than for a number of
+milliseconds:
 
 ```python
 >>> painted(page, 'a > 150 && r > 200 && g > 200 && b > 200') > 0
-True
->>> painted(page, 'a > 150 && r < 60 && g > 180 && b > 200') > 0
-True
->>> painted(page, 'a > 150 && r > 200 && g > 60 && g < 160 && b < 80') > 0
 True
 >>> page.locator('#piano-roll-canvas').bounding_box()['width'] < full - 100
 True
@@ -152,7 +146,7 @@ True
 
 ```
 
-![The piano roll after Library → Process: the fixture's four notes as the pipeline found them, one colour per transform](media/03-in-the-browser-results.png)
+![The piano roll after Library → Process: the fixture's four notes as the pipeline found them](media/03-in-the-browser-results.png)
 
 That picture is the piano roll alone. The bar beneath it names the recording,
 and the recording's name is a timestamp, so a picture with the bar in it would

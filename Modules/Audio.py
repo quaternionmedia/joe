@@ -1,8 +1,13 @@
 import librosa 
 import numpy as np
+import matplotlib
 import matplotlib.pyplot as plt 
 from Modules.Chroma import Chroma
 from Modules.MIDI import MIDI
+from Modules.Transcribe import transcribe
+
+# The spectrograms are drawn to files: no window is opened, and no Tk is needed.
+matplotlib.use('Agg')
 
 class Audio():
     """ Audio class to store the audio properties. \n
@@ -18,17 +23,13 @@ class Audio():
             y: np.ndarray, audio data. \n
     """
     def __init__(self, name:str, file_path:str, data_dir:str, chroma_dir:str, midi_dir:str,
-                 overtone_weights:list[float], chroma_threshold:float, min_duration:float,
-                 harmonic_threshold:float):
+                 min_duration:float):
         self.name: str = name
         self.file_path: str = file_path
         self.data_dir:str = data_dir  
         self.midi_dir: str = midi_dir  
         self.chroma_dir: str = chroma_dir  
-        self.overtone_weights: list[float] = overtone_weights
-        self.chroma_threshold: float = chroma_threshold
         self.min_duration: float = min_duration
-        self.harmonic_threshold: float = harmonic_threshold
         self.full_chroma_name: str = f'{self.chroma_dir}{self.name}'
         self.full_chroma_path: str = f'{self.full_chroma_name}_all.png'
         self.chromas: dict[str, Chroma] = {}
@@ -39,7 +40,8 @@ class Audio():
     def process_audio(self):
         """ Process audio file. \n """
         # load audio files 
-        self.y, self.sr = librosa.load(self.file_path, sr=None, mono=True) 
+        channels, self.sr = librosa.load(self.file_path, sr=None, mono=False)
+        self.y = librosa.to_mono(channels)
         raw = librosa.stft(self.y)
         D_harmonic, D_percussive = librosa.decompose.hpss(raw, margin=8)   
         # transform   
@@ -48,20 +50,16 @@ class Audio():
         transforms['Harmonic'] = D_harmonic
         transforms['Percussive'] = D_percussive
         chroma_file_name = f'{self.chroma_dir}{self.name}'
+        # the notes are the recording's, so they are the raw transform's alone
+        midi_file_path = f'{self.midi_dir}{self.name}_r.mid'
+        heard = MIDI(midi_file_path, transcribe(channels, self.sr, self.min_duration))
+        heard.write()
         for transform_type, stft in transforms.items():
-            # filtered = stft
-            unfiltered = stft
-            filtered  = self.apply_band_pass_filter(stft) 
             # create chroma class 
             first_letter = transform_type[0].lower()
             file_path = f'{chroma_file_name}_{first_letter}.png'
-            chroma:Chroma = Chroma(file_path, unfiltered, filtered, transform_type)  
-            # create midi class
-            midi_file_name = f'{self.midi_dir}{self.name}' 
-            midi_file_path = f'{midi_file_name}_{first_letter}.mid'
-            chroma.midi: MIDI = MIDI(midi_file_path, transform_type, unfiltered, filtered, 
-                                     self.overtone_weights, self.chroma_threshold, self.min_duration, 
-                                     self.harmonic_threshold) 
+            chroma:Chroma = Chroma(file_path, stft, transform_type)  
+            chroma.midi = heard if transform_type == 'Raw' else MIDI(midi_file_path, [])
             self.chromas[transform_type] = chroma 
         # create combined chroma
         self.full_chroma_path = f'{chroma_file_name}_full.png'
@@ -87,21 +85,4 @@ class Audio():
             ax[i].label_outer()
         plt.tight_layout()
         plt.savefig(full_path)
-        plt.close('all') 
-
-    def apply_band_pass_filter( self, chroma: np.ndarray, 
-                                lower_bound_pitch: int = 40, 
-                                upper_bound_pitch: int = 88 ) -> np.ndarray:
-        """Filter out pitches outside the range of a piano \n
-        Args:\n
-            chroma (np.ndarray): Chromagram.\n
-            lower_bound_pitch (int): Lower bound pitch.\n
-            upper_bound_pitch (int): Upper bound pitch.\n
-        Returns:\n
-            filtered_chroma (np.ndarray): Filtered chromagram.
-        """
-        filtered_chroma = np.zeros_like(chroma)
-        filtered_chroma[lower_bound_pitch:upper_bound_pitch] = chroma[
-            lower_bound_pitch:upper_bound_pitch
-        ]
-        return filtered_chroma
+        plt.close('all')

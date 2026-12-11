@@ -157,9 +157,8 @@ def parse_take(action) -> tuple[list[int], float]:
 def synthesize(midi: list[int], seconds: float, rate: int = RATE) -> bytes:
     """The notes, one after another, as a 16-bit WAV file.
 
-    Each note has five partials falling off as 1/n, because the pipeline's
-    harmonic check looks for overtones and a bare sine has none -- the recipe
-    of the walkthrough's own fixture.
+    Each note has five partials falling off as 1/n, a note of music rather
+    than a bare sine -- the recipe of the walkthrough's own fixture.
     """
     import numpy as np
     import soundfile

@@ -6,12 +6,13 @@ import os
 import numpy as np
 import pytest
 import soundfile
+from music21 import midi
 
 from evaluation.score import read_midi
 from Modules.Audio import Audio
 from Modules.Family import synthesize
-
-wrong_pitches = pytest.mark.xfail(strict=True, reason="the pipeline reads rows of the spectrum as pitches")
+from Modules.MIDI import MIDI
+from Modules.Transcribe import Heard, transcribe
 
 
 def played(*pitches: int, seconds: float = 0.5) -> tuple[np.ndarray, int]:
@@ -27,13 +28,12 @@ def heard(tmp_path):
         recording = tmp_path / "take.wav"
         soundfile.write(recording, samples, rate)
         there = str(tmp_path) + os.sep
-        audio = Audio("take", str(recording), there, there, there, [0.5, 0.4, 0.3, 0.2], 0.3, 0.1, 0.3)
+        audio = Audio("take", str(recording), there, there, there, 0.1)
         return read_midi(audio.chromas["Raw"].midi.file_path)
 
     return run
 
 
-@wrong_pitches
 def test_a_scale_comes_out_as_its_notes_when_they_were_played(heard):
     scale = [60, 62, 64, 65, 67]
     notes = heard(*played(*scale))
@@ -41,18 +41,66 @@ def test_a_scale_comes_out_as_its_notes_when_they_were_played(heard):
     assert [note.start for note in notes] == pytest.approx([0.0, 0.5, 1.0, 1.5, 2.0], abs=0.1)
 
 
-@wrong_pitches
 def test_a_chord_comes_out_whole(heard):
     voices = [played(pitch, seconds=1.0) for pitch in (60, 64, 67)]
-    assert [note.pitch for note in heard(sum(samples for samples, _ in voices) / 3, voices[0][1])] == [60, 64, 67]
+    notes = heard(sum(samples for samples, _ in voices) / 3, voices[0][1])
+    assert sorted(note.pitch for note in notes) == [60, 64, 67]
 
 
-@wrong_pitches
 @pytest.mark.parametrize("pitch", [36, 48, 84, 96])
 def test_low_notes_and_high_ones_are_heard(heard, pitch):
     assert [note.pitch for note in heard(*played(pitch, seconds=1.0))] == [pitch]
 
 
-@wrong_pitches
 def test_concert_a_is_concert_a(heard):
     assert [note.pitch for note in heard(*played(69, seconds=1.0))] == [69]
+
+
+def test_what_is_out_of_phase_between_the_channels_is_heard():
+    """Summed to one channel it would cancel."""
+    samples, rate = played(69, seconds=1.0)
+    assert [note.pitch for note in transcribe(np.array([samples, -samples]), rate)] == [69]
+
+
+def test_a_louder_note_has_the_greater_velocity():
+    samples, rate = played(60, 67, seconds=1.0)
+    samples[:rate] *= 0.2
+    quiet, loud = transcribe(samples, rate)
+    assert (quiet.pitch, loud.pitch) == (60, 67)
+    assert quiet.velocity < loud.velocity - 20
+
+
+@pytest.mark.parametrize("samples", [np.zeros(22050), np.zeros((2, 22050)), np.zeros(0), np.zeros(10)])
+def test_silence_has_no_notes(samples):
+    assert transcribe(samples, 22050) == []
+
+
+def test_a_note_shorter_than_the_shortest_is_left_out():
+    samples, rate = played(69, seconds=1.0)
+    assert transcribe(samples, rate, shortest=2.0) == []
+
+
+def test_the_midi_file_says_what_was_heard(tmp_path):
+    """In seconds, with its velocities; a pitch that ends as it begins again
+    is two notes."""
+    heard = [Heard(0.25, 1.0, 60, 90), Heard(1.0, 1.5, 60, 40), Heard(1.0, 2.0, 67, 100)]
+    MIDI(str(tmp_path / "three.mid"), heard).write()
+
+    notes = read_midi(tmp_path / "three.mid")
+    assert [note.pitch for note in notes] == [60, 60, 67]
+    assert [note.start for note in notes] == pytest.approx([0.25, 1.0, 1.0], abs=0.001)
+    assert [note.end for note in notes] == pytest.approx([1.0, 1.5, 2.0], abs=0.001)
+
+    file = midi.MidiFile()
+    file.open(str(tmp_path / "three.mid"))
+    file.read()
+    file.close()
+    begun = [event for event in file.tracks[0].events if event.isNoteOn()]
+    assert [event.velocity for event in begun] == [90, 40, 100]
+
+
+def test_the_notes_are_kept_by_pitch_in_seconds():
+    heard = [Heard(0.25, 1.0, 60, 90), Heard(0.5, 2.0, 67, 100), Heard(1.0, 1.5, 60, 40)]
+    kept = MIDI("unwritten.mid", heard).notes
+    assert [(note.pitch, note.note, note.start_dur) for note in kept] == [
+        (60, "C4", [[0.25, 0.75], [1.0, 0.5]]), (67, "G4", [[0.5, 1.5]])]

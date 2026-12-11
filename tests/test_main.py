@@ -49,10 +49,7 @@ def test_audio_to_midi_initialization_uses_discovered_paths():
         fake_dirs["iter_dir"],
         fake_dirs["chroma_dir"],
         fake_dirs["midi_dir"],
-        audio_to_midi.overtone_weights,
-        audio_to_midi.chroma_threshold,
         audio_to_midi.min_duration,
-        audio_to_midi.harmonic_threshold,
     )
     audio_mock.assert_any_call(
         "test_audio_file2",
@@ -60,10 +57,7 @@ def test_audio_to_midi_initialization_uses_discovered_paths():
         fake_dirs["iter_dir"],
         fake_dirs["chroma_dir"],
         fake_dirs["midi_dir"],
-        audio_to_midi.overtone_weights,
-        audio_to_midi.chroma_threshold,
         audio_to_midi.min_duration,
-        audio_to_midi.harmonic_threshold,
     )
     save_json_mock.assert_called_once()
 
