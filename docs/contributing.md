@@ -181,8 +181,9 @@ and `bars` of where it begins each bar, which may not. The last three columns ar
 each section's track against what that section played.
 
 `change` is how far F1 is from the baseline, `evaluation/baseline.json`, and the command
-ends with status 1 when a piece has fallen from it. A change that is meant to move the
-scores keeps the new ones, and commits them:
+ends with status 1 when a piece's F1 is more than 0.02 under it. Nothing else fails it: a
+change to the beats, the bars or the sections is read from their columns. A change that is
+meant to move the scores keeps the new ones, and commits them:
 
 ```powershell
 uv run python -m evaluation --keep
@@ -192,10 +193,18 @@ A piece's name scores that piece alone. The weights in `Modules/Transcribe.py` a
 the pieces `evaluation/pieces.py` calls `SET_ON`, so the others say how it does on music it
 was not set on.
 
-The first run fetches the recordings and their scores into `Data/Evaluation/`; the
-recordings may all be copied and shared, and each says under what licence. A new piece
-wants a score and a recording of it, and is lined up with
-`uv run python -m evaluation.align <name>`.
+The first run fetches the recordings and their scores, some 80 MB, into
+`Data/Evaluation/`, which git ignores; the recordings may all be copied and shared, and
+each says under what licence. A run of all of them takes several minutes.
+
+When each note of a score falls in its recording is published for the four orchestral
+movements and the Brandenburg, and for the others is joe's own line-up of the two, kept in
+`evaluation/timings/`. A new piece wants a recording that may be shared and a score of it:
+
+1. Add a `Piece` to `evaluation/pieces.py`: where its recording and score are fetched
+   from, with their sha256 sums, its size of ensemble, who plays it, and its licence.
+2. Line it up, which writes its timing: `uv run python -m evaluation.align <name>`.
+3. Score it, and keep its score in the baseline: `uv run python -m evaluation --keep <name>`.
 
 No CI job runs it. What CI runs is `tests/test_transcription.py`,
 `tests/test_sections.py` and `tests/test_beats.py`, on notes they synthesize, and
@@ -209,10 +218,10 @@ uv run python -m evaluation.show
 ```
 
 That writes the pieces into `Data/Pieces/`, which [Leo](https://github.com/quaternionmedia/leo)'s
-compare page shows while joe runs with its library on
-([api.md](api.md#get-apipieces)). On the sheets, a note the score has and joe missed is
-coloured, and so is one joe has that the score does not. Any other recording is put beside
-joe's on that page, by hand.
+Scores page shows while joe runs with its library on
+([api.md](api.md#get-apipieces)); Leo's README says how to start the two. On the sheets,
+a note the score has and joe missed is coloured, and so is one joe has that the score does
+not. Any other recording is put beside joe's on that page, by hand.
 
 ## Pull Request Expectations
 
