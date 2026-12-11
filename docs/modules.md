@@ -78,11 +78,13 @@ woodwinds or the brass. It is a rule, not an ear for instruments:
 - **strings** otherwise, the timpani's notes among them.
 
 Notes near each other in time and pitch are judged together, so a line keeps to one track.
+Where only a few notes sound at once, a few players are playing, and all of them are of one
+kind: the strings, unless they sound much more like another.
 
 About two thirds of the notes the pipeline gets right go to a section that plays them. It
 is readiest to hear the woodwinds, and misses most brass that is not loud. It does not know one
-woodwind from another, a pitch two sections play together goes to one of them, and any
-recording is split this way, an orchestra's or not.
+woodwind from another, a pitch two sections play together goes to one of them, and it has
+no section for a keyboard: a piano alone, or an organ, is the strings' or the woodwinds'.
 
 ## MIDI
 
@@ -90,7 +92,8 @@ recording is split this way, an orchestra's or not.
 - `Data/Output/<timestamp>/MIDI/<recording>_r.mid`
 
 The file holds a track for each section that plays, named for it (`strings`, `woodwinds`,
-`brass`), on a channel and with a General MIDI instrument of its own.
+`brass`), on a channel and with a General MIDI instrument of its own: strings that stay in
+a violin's range are a violin, and woodwinds in a flute's are a flute.
 
 ## Note
 

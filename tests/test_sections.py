@@ -5,7 +5,7 @@ import pytest
 from music21 import midi
 
 from evaluation.score import Played, read_midi
-from Modules.MIDI import MIDI
+from Modules.MIDI import MIDI, instrument
 from Modules.Sections import BRASS, SECTIONS, STRINGS, WOODWINDS, sections
 from Modules.Transcribe import Heard, transcribe
 
@@ -54,6 +54,20 @@ def test_a_note_unlike_its_line_stays_with_it():
     found = transcribe(np.concatenate([tone(pitch, partials, 0.2) for pitch, partials in run]), RATE)
     assert len(found) >= 6
     assert {note.section for note in found} == {WOODWINDS}
+
+
+def test_a_few_players_are_all_of_one_kind():
+    """A violin's line, one of whose notes alone would be a woodwind's."""
+    bowed = [tone(pitch, BOWED) for pitch in (60, 64, 67, 72)]
+    found = heard(np.concatenate([*bowed, np.zeros(RATE), tone(81, BLOWN)]))
+    assert 81 in found and set(found.values()) == {STRINGS}
+
+
+@pytest.mark.parametrize("section, pitches, program", [
+    (STRINGS, range(55, 90), 40), (STRINGS, range(36, 80), 48),
+    (WOODWINDS, range(62, 90), 73), (WOODWINDS, range(50, 80), 71), (BRASS, range(60, 80), 61)])
+def test_a_section_s_instrument_is_one_that_goes_so_low(section, pitches, program):
+    assert instrument(section, [Heard(0, 1, pitch, 90, section) for pitch in pitches]) == program
 
 
 def test_no_notes_are_in_no_section():

@@ -27,6 +27,11 @@ FAINTEST = -30.0  # decibels under a note's strongest partial, where hearing one
 TOGETHER_SECONDS = 0.3
 TOGETHER_SEMITONES = 3.0
 
+# A few players are all of one kind: where no more notes than this sound at
+# once, they are the strings' unless they are this much more like another's.
+FEW = 5.2
+SURELY = 1.0
+
 
 def sections(notes: list, shown: np.ndarray) -> list[str]:
     """The section playing each of `notes`, which have a start, an end and a
@@ -34,6 +39,8 @@ def sections(notes: list, shown: np.ndarray) -> list[str]:
     if not notes:
         return []
     likely = _together(notes, _likelihood(notes, shown))
+    if _sounding(notes).mean() < FEW:
+        likely = np.broadcast_to(likely.mean(axis=0) - [0, SURELY, SURELY], likely.shape)
     return [SECTIONS[choice] for choice in likely.argmax(axis=1)]
 
 
