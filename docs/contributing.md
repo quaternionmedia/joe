@@ -163,6 +163,26 @@ npx playwright test --grep @music-page
 npx playwright test --grep @voice-loop
 ```
 
+## Scoring the Transcription
+
+A change to how the pipeline finds notes is scored before and after:
+
+```powershell
+uv run python -m evaluation
+```
+
+It runs the pipeline on a minute of each of four orchestral recordings in the
+public domain, and scores the `.mid` against what was played: the notes found
+that were right, the notes played that were found, and the two as one number,
+F1. Two pieces have a bar; the command ends with status 1 when either is under
+it. `sounding` is the same of every pitch sounding from moment to moment,
+which a listener hears and which does not mind where a held note is said to
+begin.
+
+The first run fetches the recordings, from archive.org, and their scores, from
+GitHub, into `Data/Evaluation/`. No CI job runs it. What CI runs is
+`tests/test_transcription.py`, on notes it synthesizes.
+
 ## Pull Request Expectations
 
 Each PR should include:
