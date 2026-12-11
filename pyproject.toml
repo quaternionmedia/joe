@@ -53,6 +53,10 @@ distribution = true
 dev = [
     "playwright>=1.62.0",
 ]
+listen = [
+    "pretty-midi>=0.2.11",
+    "tinysoundfont>=0.3.7",
+]
 
 [tool.uv.sources]
 # vox has no tag yet; its first moves this to a version.

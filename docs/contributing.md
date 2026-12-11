@@ -197,6 +197,18 @@ wants a score and a recording of it, and is lined up with
 No CI job runs it. What CI runs is `tests/test_transcription.py` and
 `tests/test_sections.py`, on notes they synthesize, and `tests/test_evaluation.py`.
 
+To hear and see a change rather than count it, each recording is put beside joe's `.mid`
+of it, and each score beside joe's notes:
+
+```powershell
+uv run --group listen python -m evaluation.show
+```
+
+That writes `Data/Baseline/`, which [Leo](https://github.com/quaternionmedia/leo) shows
+when it is started with `LEO_COMPARE` naming that folder. On the sheets, a note the score
+has and joe missed is coloured, and so is one joe has that the score does not. joe hears
+no beat, so its notes are put on the score's bars.
+
 ## Pull Request Expectations
 
 Each PR should include:
