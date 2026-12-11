@@ -13,7 +13,6 @@ import { Capabilities, adaptHint, markOff } from './components/Capabilities.js';
 import { PanelKeys }    from './components/PanelKeys.js';
 import { setlist }      from './config/setlists.js';
 import { Workspace }    from './layout/workspace.js';
-import { PanelsMenu }   from './layout/PanelsMenu.js';
 
 // Must match MainCanvas.js LABEL_W — used for p5 playhead pixel calculation.
 const LABEL_W = 28;
@@ -27,7 +26,6 @@ const workspace = new Workspace(document.getElementById('dock'), {
   note:   document.getElementById('layout-note'),
 });
 workspace.create();
-new PanelsMenu(document.getElementById('panels-button'), document.getElementById('panels-menu'), workspace).mount();
 
 // ─── p5 sketch ───────────────────────────────────────────────────────────────
 const sketchEl = document.getElementById('sketch');

@@ -104,8 +104,6 @@ npx playwright test --grep @music-page
    - spec: Eject clears transport name, hides button, and removes library highlight
    - spec: the scrubber's knob clears the time readout at 1024 px
    - spec: the scrubber's knob clears the time readout at 1280 px
-   - spec: the transport's groups lie side by side at 1024 px, with a take and its note showing
-   - spec: the transport's groups lie side by side at 1280 px, with a take and its note showing
 
 5. Or from a terminal, `uv run joe run` analyses the newest recording in
    `Data/Audio/`, `uv run joe run NAME...` those named, and `uv run joe run --all`
@@ -159,11 +157,12 @@ npx playwright test --grep @music-page
 
 ## 4. Arrange the windows
 
-1. ♫ **Library** and **Voice**, or `L` and `V`, open a window beside the
+1. **Library** and **Voice**, or `L` and `V`, open a window beside the
    visualiser, and the piano roll narrows to make room. The second joins the
    first as a tab of its stack. A window's button or key brings it to the front
    when another tab is over it, and closes it when it is in front. `Esc` closes
-   both. Keys typed into a field open nothing.
+   both, which leaves the visualiser alone, as the page first opens. Keys typed
+   into a field open nothing.
 
    - spec: each window has a button, named for its window and its key
    - spec: L opens and closes the Library, and V the Voice window
@@ -172,6 +171,7 @@ npx playwright test --grep @music-page
    - spec: a button brings its window to the front when another tab is over it, rather than closing it
    - spec: a window's button or key closes it when it is in front, and the visualiser fills the dock again
    - spec: Esc closes whatever is open, and opens nothing that was closed
+   - spec: Esc puts back the visualiser alone, however the windows were arranged
    - spec: keys typed into a field open nothing
 
 2. A tab's ✕, or `Delete` on a focused tab, closes its window; what the window
@@ -184,20 +184,22 @@ npx playwright test --grep @music-page
    - spec: the visualiser cannot be closed: its tab has no ✕, and Delete on it leaves it
    - spec: every window carries its id, its tab names it, and none of them pops out
 
-3. The **Panels** menu (▦) lists every window and says which are closed; one
-   chosen opens. It works by keyboard, and `Escape` there closes the menu and
-   nothing else.
+3. In a narrow browser window the bar takes a second row, for playback, and
+   nothing in it covers anything else.
 
-   - spec: the Panels menu lists every window, says which are closed, and opens one
-   - spec: the Panels menu by keyboard: arrows move, and Escape closes the menu and leaves the windows
-   - spec: a click outside the Panels menu closes it
+   - spec: nothing in the bottom bar covers anything else at 1280 px, with all of it showing
+   - spec: nothing in the bottom bar covers anything else at 1024 px, with all of it showing
+   - spec: nothing in the bottom bar covers anything else at 1023 px, with all of it showing
+   - spec: nothing in the bottom bar covers anything else at 900 px, with all of it showing
+   - spec: nothing in the bottom bar covers anything else at 700 px, with all of it showing
+   - spec: nothing in the bottom bar covers anything else at 480 px, with all of it showing
+   - spec: nothing in the bottom bar covers anything else at 375 px, with all of it showing
 
-4. The arrangement is kept across a reload. **Panels → Reset layout** puts back
-   the visualiser alone. A window this page no longer has is left out of a kept
+4. The arrangement is kept across a reload. A window this page no longer has is left out of a kept
    arrangement; one this page cannot use at all is dropped for the default, and a
    note at the top of the page says why.
 
-   - spec: the arrangement is kept across a reload, and Reset layout puts back the visualiser alone
+   - spec: the arrangement is kept across a reload
    - spec: a saved arrangement that is not JSON is dropped for the default, and the page says why
    - spec: a window this version lacks is left out of a saved arrangement, and the rest of it is kept
    - spec: a saved arrangement that has no visualiser is dropped for the default, and the page says why

@@ -16,7 +16,6 @@ import { forgetLayout, keepLayout, readSavedLayout, savedLayoutText, withoutWind
  *   toggle(id)       close a window in front, else bring it to the front
  *   isOpen(id)       whether a window is in the layout
  *   inFront(id)      whether it is the one its stack shows
- *   resetLayout()    the default arrangement, and forget the saved one
  *   window(id)       all of that for one window, for the panel it holds
  *
  * A window holds a panel the page built once: its element is moved into the
@@ -128,16 +127,6 @@ export class Workspace {
       close: () => workspace.closeWindow(id),
       toggle: () => workspace.toggle(id),
     };
-  }
-
-  /** The default arrangement, with the saved one forgotten. */
-  resetLayout() {
-    if (!this._gl) return;
-    clearTimeout(this._saveTimer);
-    this._saveTimer = null;
-    forgetLayout();
-    this._gl.loadLayout(DEFAULT_LAYOUT);
-    this._queueDecorate();
   }
 
   _find(id) {

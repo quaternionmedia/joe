@@ -38,7 +38,7 @@ test('the Voice window stays closed until a conversation starts', { tag: '@voice
   await expect(page.getByTestId('voice-panel')).toBeHidden();
 });
 
-test('a Voice window opened from the Panels menu stays open while no conversation runs', { tag: '@voice-loop' }, async ({ page }) => {
+test('a Voice window opened by its button stays open while no conversation runs', { tag: '@voice-loop' }, async ({ page }) => {
   await page.clock.install();
   await serve(page, []);
   let polls = 0;
@@ -47,8 +47,7 @@ test('a Voice window opened from the Panels menu stays open while no conversatio
     route.fulfill({ json: { requests: [], count: 0 } });
   });
   await page.goto('/');
-  await page.getByTestId('panels-button').click();
-  await page.locator('#panels-menu [data-panel="voice"]').click();
+  await page.getByTestId('voice-toggle').click();
   await expect(page.locator('#paneltab-voice')).toBeVisible();
 
   const before = polls;
@@ -196,11 +195,10 @@ test('a Voice window the conversation opened is not brought back by a reload, an
   expect(await page.evaluate(() => window.__faded)).toEqual([]);
 });
 
-test('a Voice window opened from the Panels menu is brought back by a reload', { tag: '@voice-loop' }, async ({ page }) => {
+test('a Voice window opened by its button is brought back by a reload', { tag: '@voice-loop' }, async ({ page }) => {
   await serve(page, []);
   await page.goto('/');
-  await page.getByTestId('panels-button').click();
-  await page.locator('#panels-menu [data-panel="voice"]').click();
+  await page.getByTestId('voice-toggle').click();
   await expect(page.locator('#paneltab-voice')).toBeVisible();
 
   await page.reload();
@@ -212,8 +210,11 @@ test("a Voice window the conversation opened is the person's once they open it t
   await serve(page, [{ state: 'speaking', text: 'Anything else?' }]);
   await page.goto('/');
   await expect(page.locator('#paneltab-voice')).toHaveCount(1);
-  await page.getByTestId('panels-button').click();
-  await page.locator('#panels-menu [data-panel="voice"]').click();
+  // Closed, and opened again.
+  await page.getByTestId('voice-toggle').click();
+  await expect(page.locator('#paneltab-voice')).toHaveCount(0);
+  await page.getByTestId('voice-toggle').click();
+  await expect(page.locator('#paneltab-voice')).toHaveCount(1);
 
   await page.unroute('**/api/voice/conversation');
   await serve(page, []);

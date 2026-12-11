@@ -267,7 +267,7 @@ visualiser and every panel as windows of one GoldenLayout, described in
 ### Bottom bar control groups
 
 ```text
-[Joe, go!] | [Browser mic|joe's mic] [Live] [dot] | [LIVE|RESULTS] [Play] [Stop] [scrub] | [♫] [▦] | [Voice]
+[Joe, go!] | [Browser mic|joe's mic] [Live] [dot] | [LIVE|RESULTS] [Play] [Stop] [scrub] | [Library] [Voice]
 ```
 
 | Group | Controls | Notes |
@@ -275,9 +275,8 @@ visualiser and every panel as windows of one GoldenLayout, described in
 | Audio context | `Joe, go!` | Starts Web Audio and enables Live; it then reads **Joe, stop!**, and a second press stops audio, unless a recording is running |
 | Live capture | where Live records from + `Live` + indicator | **Browser mic** = this browser's microphone (MediaRecorder); **joe's mic** = the microphone of the machine joe runs on (sounddevice WAV) |
 | Transport | mode badge + `Play/Stop` + scrub + `×` eject | `Play` and `Stop` are disabled while recording; badge shows `LIVE` or `RESULTS`; `×` clears active source |
-| Windows | `♫` Library + `▦` Panels | Each opens its window beside the visualiser, or closes it when it is in front; `▦`, the Panels menu, lists every window and resets the layout ([docs/ui.md](docs/ui.md)) |
+| Windows | `Library` + `Voice` | Each opens its window beside the visualiser, or closes it when it is in front ([docs/ui.md](docs/ui.md)). Voice is the conversation, live and read back, and **Instruct by voice**; `/joe/voice/` is the window alone, for a frame |
 | What is off | any of the above | The page reads `/api/health`: a control whose capability is off is greyed, its tooltip naming the setting, and its panel says so with a link to [docs/security.md](docs/security.md) |
-| Voice | `Voice` | Its window: the conversation, live and read back, and **Instruct by voice**. `/joe/voice/` is the window alone, for a frame |
 
 Each user path, step by step, is a page in [docs/paths/](docs/paths/README.md).
 

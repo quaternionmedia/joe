@@ -13,18 +13,17 @@ it, so nothing is drawn over the piano roll's last lines.
 **The default arrangement** is the visualiser alone. The other windows open in
 one column to the right of it, as tabs of one stack.
 
-**Opening and closing.** The transport's window buttons -- ♫ **Library** and
-**Voice**, each named in its tooltip -- or `L` and `V`, each open their window,
-bring it to the front when another tab is over it, and close it when it is in
-front. `Esc` closes both. The **Panels** menu (▦) lists every window, marks the
-closed ones, opens the one chosen, and resets the layout.
+**Opening and closing.** The transport's **Library** and **Voice** buttons, or
+`L` and `V`, each open their window, bring it to the front when another tab is
+over it, and close it when it is in front. `Esc` closes both, which is the
+default arrangement again.
 
 **Windows that come forward.** The Library comes forward when the pipeline
-finishes (**Process**), its results in it. Voice opens when a conversation starts, and when
-something new waits on a person in qmcp, unless it is open already: a tab put
-in front of it stays in front. A Voice window opened this way closes once the
-exchange is over and nothing in it is waiting; one opened by its button, its
-key or the Panels menu stays.
+finishes (**Process**), its results in it. Voice opens when a conversation
+starts, and when something new waits on a person in qmcp, unless it is open
+already: a tab put in front of it stays in front. A Voice window opened this
+way closes once the exchange is over and nothing in it is waiting; one opened
+by its button or its key stays.
 
 **Arranging.** A tab dragged to another stack joins it, and dragged to an edge
 splits it; a splitter between windows resizes them; **Maximise** gives a stack
@@ -41,7 +40,7 @@ its room.
 is read before the dock is built: a window this version does not have is left
 out of it, and one that is not JSON, shows a window twice or not under its id,
 has windows popped out, or has no visualiser is dropped for the default, and a
-note at the top of the page says why. **Reset layout** forgets it. A Voice
+note at the top of the page says why. A Voice
 window that opened itself is left out of it, so a reload does not bring it back
 empty; one the person opened is kept.
 
@@ -105,7 +104,10 @@ The bar along the bottom, left to right:
   and **×** to eject it. joe plays one recording at a time: Library → Play, a
   recording stopping, and the pipeline finishing each load theirs, and the
   Library highlights it.
-- ♫ **Library**, ▦ **Panels** and **Voice**, the windows.
+- **Library** and **Voice**, the windows.
+
+In a browser window narrower than 1024 px, playback takes a row of its own under
+the rest, and the dock gives up the room.
 
 ## What the window does not have
 

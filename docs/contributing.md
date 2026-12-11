@@ -40,15 +40,14 @@ server -- is a page in [paths/](paths/README.md).
 
 ## UI Control Groups
 
-The bottom transport bar has five groups, left to right:
+The bottom transport bar has four groups, left to right:
 
 | Group | Controls | Purpose |
 | --- | --- | --- |
 | **1. Audio context** | `Joe, go!` | Resumes the Web Audio context (required once per page load). Turns green when active. |
 | **2. Live capture** | `Browser mic\|joe's mic` select + `Live` button + red dot | Sets where Live records from; `Live` starts/stops recording. Disabled until **Joe, go!** is clicked. |
 | **3. Transport** | `LIVE\|RESULTS` badge + `Play` + `Stop` + scrub + time + filename + `×` | Plays back a loaded audio file; badge shows canvas mode. Play/Stop disabled while recording. `×` ejects the current source. |
-| **4. Windows** | `♫` Library + `▦` Panels | Each opens its window beside the visualiser, or closes it when it is in front; `▦`, the Panels menu, lists every window and resets the layout. [ui.md](ui.md) describes the dock. |
-| **5. Voice** | `Voice` | Opens the Voice window: the conversation, live and read back, and **Instruct by voice**. |
+| **4. Windows** | `Library` + `Voice` | Each opens its window beside the visualiser, or closes it when it is in front. [ui.md](ui.md) describes the dock and what each window holds. |
 
 **Dependency chain:**
 

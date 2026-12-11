@@ -157,27 +157,44 @@ for (const width of [1024, 1280]) {
   });
 }
 
-for (const width of [1024, 1280]) {
-  test(`the transport's groups lie side by side at ${width} px, with a take and its note showing`, { tag: '@music-page' }, async ({ page }) => {
+for (const width of [1280, 1024, 1023, 900, 700, 480, 375]) {
+  test(`nothing in the bottom bar covers anything else at ${width} px, with all of it showing`, { tag: '@music-page' }, async ({ page }) => {
     await page.setViewportSize({ width, height: 720 });
     await page.goto('/');
+    await page.waitForSelector('#sketch canvas');
+    await page.getByTestId('start-button').click();
     await page.evaluate(() => {
-      document.querySelector('[data-testid="transport-name"]').textContent = 'take a1b2c3';
+      const badge = document.getElementById('canvas-mode');
+      badge.textContent = 'RESULTS';
+      badge.classList.add('mode-results');
+      document.querySelector('[data-testid="transport-name"]').textContent = 'a-recording-with-a-long-name.wav';
       const note = document.querySelector('[data-testid="transport-note"]');
       note.textContent = 'recording not kept';
       note.hidden = false;
       document.getElementById('transport-eject').hidden = false;
     });
 
-    // Each group's content ends before the next group begins: nothing runs under another.
-    const groups = await page.locator('#transport > .tg').evaluateAll(all => all.map(g => {
-      const box = g.getBoundingClientRect();
-      return { left: box.left, end: box.left + g.scrollWidth };
-    }));
-    for (let i = 0; i + 1 < groups.length; i++) {
-      expect(groups[i].end, `group ${i + 1}`).toBeLessThanOrEqual(groups[i + 1].left + 0.5);
-    }
-    await page.getByTestId('transport-eject').click({ trial: true });
+    const bar = page.locator('#transport');
+    const boxes = await bar.evaluate(el => [...el.querySelectorAll('.tg > *')].map(c => {
+      const { left, top, right, bottom } = c.getBoundingClientRect();
+      return { name: c.id || c.dataset.testid || c.className, left, top, right, bottom };
+    }).filter(b => b.right > b.left && b.bottom > b.top));
+    expect(boxes.length).toBeGreaterThan(12);
+    const over = boxes.flatMap((a, i) => boxes.slice(i + 1)
+      .filter(b => a.left < b.right - 0.5 && b.left < a.right - 0.5 && a.top < b.bottom - 0.5 && b.top < a.bottom - 0.5)
+      .map(b => `${a.name} and ${b.name}`));
+    expect(over).toEqual([]);
+    const view = await bar.boundingBox();
+    expect(boxes.filter(b => b.left < 0 || b.right > width || b.top < view.y || b.bottom > 720)
+      .map(b => b.name)).toEqual([]);
+    for (const button of await bar.locator('button:enabled').all()) await button.click({ trial: true });
+
+    // Playback on a row of its own leaves the scrubber wide enough to aim at.
+    if (width < 1024 && width >= 900) expect((await page.getByTestId('transport-scrub').boundingBox()).width).toBeGreaterThan(200);
+
+    // The bar grows, and the dock gives it the room.
+    const dock = await page.getByTestId('dock').boundingBox();
+    expect(dock.y + dock.height).toBeLessThanOrEqual(view.y + 0.5);
   });
 }
 

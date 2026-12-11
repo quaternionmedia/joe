@@ -18,7 +18,7 @@ what checks it, on lines of its own:
 Every page spec carries the tag of the lane it belongs to:
 
 ```js
-test('the Panels menu lists every window, says which are closed, and opens one', { tag: '@music-page' }, async ({ page }) => {
+test('each window has a button, named for its window and its key', { tag: '@music-page' }, async ({ page }) => {
 ```
 
 `npm run check:paths` holds the pages and the specs to each other. It fails

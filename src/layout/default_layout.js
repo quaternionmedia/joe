@@ -1,7 +1,7 @@
 import { WindowRegistry } from './registry.js';
 
 /**
- * The dock as it first opens, and as Reset layout restores it: the visualiser
+ * The dock as it first opens, and as Esc leaves it: the visualiser
  * alone. Every other window opens beside it, a tab of one stack
  * (Workspace._reopen).
  *
