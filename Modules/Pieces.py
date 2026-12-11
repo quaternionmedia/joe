@@ -116,10 +116,12 @@ class _Shelf:
             return self._listed, self._changes
 
     def forget(self, name: str = "") -> None:
-        """Look again when next asked, and read that piece again."""
+        """Look again when next asked, and read that piece again: it has
+        changed, or is gone."""
         with self._lock:
             self._looked = -math.inf
-            self._kept.pop(name, None)
+            if self._kept.pop(name, None) is not None:
+                self._changes += 1
 
     def _look(self) -> None:
         if self._folder != FOLDER:
