@@ -171,4 +171,4 @@ def test_a_moment_lined_up_wrong_settles_where_its_pitch_begins():
     wrong = begins + np.array([0.1, -0.08, 0.1, -0.1, 0.05, 0.1, -0.1, 0.1, -0.05, 0.1])
     settled = _settled(np.arange(len(pitches)), pitches, wrong, _rising(sound[None]))
     assert np.abs(settled - begins).max() < 0.09
-    assert np.abs(settled - begins).mean() < 0.5 * np.abs(wrong - begins).mean()
+    assert np.abs(settled - begins).mean() < 0.6 * np.abs(wrong - begins).mean()

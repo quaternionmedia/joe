@@ -133,8 +133,6 @@ EIGHT_TO_THIRTY_TWO = [
                  ("Violas", STRINGS), ("Cellos", STRINGS)), rests=3.5, pace=0.6),
 ]
 
-# Brahms's fourth is what the transcription's weights are set on; every other
-# piece says how it does on music it was not set on.
 ORCHESTRAS = [
     Piece(name="brahms-4-i", title="Brahms, Symphony 4, first movement", size=LARGE, by="an orchestra, for Musopen",
           **_musopen("Brahms_SymphonyNo.4inEMinor/JohannesBrahms-SymphonyNo.4InEMinorOp.98-01-AllegroNonTroppo.mp3",
@@ -169,3 +167,7 @@ ORCHESTRAS = [
 ]
 
 PIECES = ALONE + UNDER_EIGHT + EIGHT_TO_THIRTY_TWO + ORCHESTRAS
+
+# What the transcription's weights are set on: every other piece says how it
+# does on music it was not set on.
+SET_ON = {"bach-violin", "chopin-mazurka", "haydn-quartet", "bach-brandenburg", "brahms-4-i", "brahms-4-iii"}
