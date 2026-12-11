@@ -1,10 +1,19 @@
 """The evaluation's own arithmetic, which reads no recording."""
 
-import pytest
-from music21 import midi
+import json
+from collections import Counter
+from types import SimpleNamespace
 
+import numpy as np
+import pytest
+import soundfile
+from music21 import bar, meter, midi, note, stream
+
+from evaluation.__main__ import BASELINE, fallen
+from evaluation.align import align
+from evaluation.piece import SIZES, played_through
 from evaluation.pieces import PIECES
-from evaluation.score import Played, read_midi, score_notes, score_sounding
+from evaluation.score import Played, matches, read_midi, score_notes, score_sounding
 
 
 def notes(*starts_and_pitches):
@@ -79,3 +88,62 @@ def test_a_pitch_two_players_begin_together_is_one_note(monkeypatch):
         [61.0, 62.0, 60, "strings"], [-0.1, 0.2, 60, "strings"]])  # one past the excerpt, one before it
     assert sorted((note.pitch, note.end) for note in piece.played(60)) == [(60, 2.0), (64, 1.5)]
     assert [(note.pitch, note.end) for note in piece.played(60, "brass")] == [(60, 2.0)]
+
+
+def test_every_size_has_its_pieces_and_every_piece_its_timing_and_baseline():
+    assert all(count >= 3 for count in Counter(piece.size for piece in PIECES).values())
+    assert {piece.size for piece in PIECES} == set(SIZES)
+    assert len({piece.name for piece in PIECES}) == len(PIECES)
+    for piece in PIECES:
+        assert piece.timing or piece.timed.is_file(), piece.name
+    assert list(json.loads(BASELINE.read_text(encoding="utf-8"))) == [piece.name for piece in PIECES]
+
+
+def test_a_piece_falls_when_it_is_well_under_its_baseline():
+    baseline = {"a": {"notes": 0.5}, "b": {"notes": 0.5}}
+    assert fallen({"a": {"notes": 0.49}, "b": {"notes": 0.4}, "new": {"notes": 0.1}}, baseline) == ["b"]
+
+
+def test_each_note_found_is_matched_to_the_note_it_is():
+    played = notes((0.0, 60), (1.0, 64), (2.0, 60))
+    found = notes((2.0, 60), (1.0, 65), (0.0, 60))
+    assert sorted(matches(played, found)) == [(0, 2), (2, 0)]
+
+
+def test_a_repeat_is_written_out_in_the_order_it_is_played():
+    part = stream.Part()
+    for number, pitch in enumerate(["C4", "D4", "E4"], start=1):
+        measure = stream.Measure(number=number)
+        if number == 1:
+            measure.insert(0, meter.TimeSignature("3/4"))
+        measure.append(note.Note(pitch, quarterLength=3))
+        part.append(measure)
+    part.getElementsByClass(stream.Measure)[1].rightBarline = bar.Repeat(direction="end")
+    music = stream.Score([part])
+
+    through = played_through(music, ((0, 6), (3, 9))).parts[0]
+    assert [(one.nameWithOctave, float(one.getOffsetInHierarchy(through))) for one in through.recurse().notes] == [
+        ("C4", 0), ("D4", 3), ("D4", 6), ("E4", 9)]
+    measures = list(through.getElementsByClass(stream.Measure))
+    assert [one.number for one in measures] == [1, 2, 3, 4]
+    assert not through.recurse().getElementsByClass(bar.Repeat)
+    assert measures[2].timeSignature.ratioString == "3/4"
+
+
+def test_a_score_is_lined_up_with_a_recording_that_slows_down(tmp_path):
+    pitches = [60, 64, 67, 72, 69, 65, 62, 67, 64, 60, 65, 69, 72, 71, 67, 62] * 2
+    lasts = np.linspace(0.4, 0.8, len(pitches))  # seconds each, the last twice the first
+    begins = np.concatenate([[0], np.cumsum(lasts)[:-1]])
+    rate = 22050
+    sound = np.zeros(int((begins[-1] + lasts[-1]) * rate) + 1)
+    for pitch, begin, last in zip(pitches, begins, lasts):
+        at = np.arange(int(last * rate)) / rate
+        tone = sum(np.sin(2 * np.pi * 440 * 2 ** ((pitch - 69) / 12) * partial * at) / partial for partial in (1, 2, 3))
+        sound[int(begin * rate):int(begin * rate) + len(at)] += 0.2 * tone * np.exp(-2 * at)
+    soundfile.write(tmp_path / "slowing.wav", sound, rate)
+
+    part = stream.Part([note.Note(pitch, quarterLength=1) for pitch in pitches])
+    piece = SimpleNamespace(audio=tmp_path / "slowing.wav", music=lambda: stream.Score([part]), pace=0.5)
+    quarters, seconds = zip(*align(piece))
+    assert quarters == tuple(range(len(pitches)))
+    assert np.abs(np.array(seconds) - begins).max() < 0.1
