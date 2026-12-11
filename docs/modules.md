@@ -72,15 +72,21 @@ scores, which is what says what a change to them does ([contributing.md](contrib
 The same recording gives the same notes each time.
 
 One player, or a few instruments together, it hears well: most of the notes, and most of
-what it writes is right. Two things are the exception. An organ's pipes sound octaves and
-twelfths that are in no score. And a pitch struck again within a fifth of a second, as a
+what it writes is right. Three things are the exception. An organ's pipes sound octaves and
+twelfths that are in no score. A pitch struck again within a fifth of a second, as a
 pianist's hammered octaves are, or a measured tremolo, is seldom heard as struck again: of
 the evaluation's song, whose right hand is all such notes, it finds most of what is sung
-and of what the left hand plays, and few of those. Of a full orchestra it finds under half of the notes, and over half of what
-it writes is a note that was played, begun when it was played; much of the rest is a right
-pitch begun at the wrong moment. It is at its worst in slow, quiet music, where held notes
-swell and it begins them again. It finds no pitch under C1: a piano's lowest keys, or a
-contrabassoon's, it hears an octave up, or not at all.
+and of what the left hand plays, and few of those. Such a stroke shows only in the pitch's
+upper partials, where the beginning of every note that shares them shows too. And a singer
+is heard less surely than an instrument: while that song's piano plays alone, most of what
+joe writes is right, and once the voice comes in most is not, much of it the semitone
+beside a note that is sounding, or one of its partials.
+
+Of a full orchestra it finds under half of the notes, and over half of what it writes is a
+note that was played, begun when it was played; much of the rest is a right pitch begun at
+the wrong moment. It is at its worst in slow, quiet music, where held notes swell and it
+begins them again. It finds no pitch under C1: a piano's lowest keys, or a contrabassoon's,
+it hears an octave up, or not at all.
 
 How it scores on each piece of the evaluation is in `evaluation/baseline.json`. The
 weights are set on the pieces `evaluation/pieces.py` names in `SET_ON`, so the others say
