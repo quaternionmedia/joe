@@ -156,6 +156,24 @@ nothing of the repeats it takes.
 `alike` is whether the score is of that recording at all, judged by how well the two fit.
 Of a recording a few seconds long, it cannot be relied on.
 
+## Pieces
+
+A piece is a recording beside what joe hears in it, and beside its score when there is
+one: a folder of `Data/Pieces/`, which git ignores. `Pieces.run` writes, into it:
+
+| File | What it is |
+| --- | --- |
+| `recording.mp3`, `joe.mp3` | The recording, and joe's `.mid` of it as `Sound.performed` plays it, as loud as each other |
+| `joe.mid`, `joe.musicxml` | What joe hears, and its sheet music, as any run of the pipeline writes them |
+| `score.musicxml` | The score, as far as what was listened to goes, as the recording plays it |
+| `piece.json` | What the piece is, when each bar begins, and how many of its notes joe has |
+
+Pieces are added, run and removed [by the API](api.md#get-apipieces), which Leo's
+compare page does by hand; `uv run python -m Modules.Pieces Data/Pieces/<piece>` runs one
+too. The first minute is listened to, or three, or all of it, up to half an hour. joe
+judges which section plays each note unless it is said that a piano, an organ or one of
+the sections plays them all. The same recording and score come to the same each time.
+
 ## Scoring
 
 `Scoring` counts notes against notes, and beats against beats, and reads both from a `.mid`.

@@ -83,6 +83,10 @@ class Music:
     beats: Beats = Beats()
     key: Key = Key()
 
+    def played_by(self, players: str) -> "Music":
+        """The same, all of it played by one of `Sections.PLAYERS`."""
+        return replace(self, notes=tuple(replace(note, section=players) for note in self.notes))
+
 
 def listen(audio: np.ndarray, rate: float, shortest: float = 0.1) -> Music:
     """What is heard in `audio`, samples or channels of them, its notes lasting

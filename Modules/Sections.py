@@ -17,6 +17,8 @@ from scipy.ndimage import uniform_filter1d
 from Modules.Spectrum import BINS, FRAMES_PER_SECOND, bin_of, decibels
 
 SECTIONS = STRINGS, WOODWINDS, BRASS = "strings", "woodwinds", "brass"
+# Whoever a recording may be said to be played by: joe itself hears sections alone.
+PLAYERS = (*SECTIONS, "piano", "organ")
 
 PARTIALS = np.arange(1, 8)  # of a note's, heard for its tone
 SETTLED = 2  # frames into a note, past its attack, its tone is heard from

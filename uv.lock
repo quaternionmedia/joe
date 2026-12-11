@@ -2,6 +2,9 @@ version = 1
 revision = 2
 requires-python = "==3.11.*"
 
+[manifest]
+overrides = [{ name = "pyaudio", marker = "sys_platform == 'never'" }]
+
 [[package]]
 name = "annotated-doc"
 version = "0.0.4"
@@ -495,11 +498,13 @@ dependencies = [
     { name = "nox" },
     { name = "numpy" },
     { name = "openai-whisper" },
+    { name = "pretty-midi" },
     { name = "pytest" },
     { name = "pytest-sugar" },
     { name = "scipy" },
     { name = "sounddevice" },
     { name = "soundfile" },
+    { name = "tinysoundfont" },
     { name = "typer" },
     { name = "uvicorn", extra = ["standard"] },
     { name = "vox" },
@@ -508,10 +513,6 @@ dependencies = [
 [package.dev-dependencies]
 dev = [
     { name = "playwright" },
-]
-listen = [
-    { name = "pretty-midi" },
-    { name = "tinysoundfont" },
 ]
 
 [package.metadata]
@@ -524,11 +525,13 @@ requires-dist = [
     { name = "nox" },
     { name = "numpy" },
     { name = "openai-whisper" },
+    { name = "pretty-midi", specifier = ">=0.2.11" },
     { name = "pytest" },
     { name = "pytest-sugar" },
     { name = "scipy" },
     { name = "sounddevice" },
     { name = "soundfile" },
+    { name = "tinysoundfont", specifier = ">=0.3.7" },
     { name = "typer" },
     { name = "uvicorn", extras = ["standard"] },
     { name = "vox", git = "https://github.com/quaternionmedia/vox.git?rev=1721e6f27d9310fea928bd477005c34d1bcfe732" },
@@ -536,10 +539,6 @@ requires-dist = [
 
 [package.metadata.requires-dev]
 dev = [{ name = "playwright", specifier = ">=1.62.0" }]
-listen = [
-    { name = "pretty-midi", specifier = ">=0.2.11" },
-    { name = "tinysoundfont", specifier = ">=0.3.7" },
-]
 
 [[package]]
 name = "jsonpickle"
@@ -1101,10 +1100,6 @@ name = "pyaudio"
 version = "0.2.14"
 source = { registry = "https://pypi.org/simple" }
 sdist = { url = "https://files.pythonhosted.org/packages/26/1d/8878c7752febb0f6716a7e1a52cb92ac98871c5aa522cba181878091607c/PyAudio-0.2.14.tar.gz", hash = "sha256:78dfff3879b4994d1f4fc6485646a57755c6ee3c19647a491f790a0895bd2f87", size = 47066, upload-time = "2023-11-07T07:11:48.806Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/7b/f0/b0eab89eafa70a86b7b566a4df2f94c7880a2d483aa8de1c77d335335b5b/PyAudio-0.2.14-cp311-cp311-win32.whl", hash = "sha256:506b32a595f8693811682ab4b127602d404df7dfc453b499c91a80d0f7bad289", size = 144624, upload-time = "2023-11-07T07:11:36.94Z" },
-    { url = "https://files.pythonhosted.org/packages/82/d8/f043c854aad450a76e476b0cf9cda1956419e1dacf1062eb9df3c0055abe/PyAudio-0.2.14-cp311-cp311-win_amd64.whl", hash = "sha256:bbeb01d36a2f472ae5ee5e1451cacc42112986abe622f735bb870a5db77cf903", size = 164070, upload-time = "2023-11-07T07:11:38.579Z" },
-]
 
 [[package]]
 name = "pycparser"
@@ -3911,7 +3906,7 @@ name = "tinysoundfont"
 version = "0.3.7"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "pyaudio" },
+    { name = "pyaudio", marker = "sys_platform == 'never'" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/0d/c9/96ef50b61a0c39fb7dbafff61ee759e0eb60e87f98eb04860579672127c8/tinysoundfont-0.3.7.tar.gz", hash = "sha256:13b560f35469303064d7b597c1584ec35f18193fd915c502c29fcba90ac11d31", size = 372892, upload-time = "2025-06-03T15:17:49.392Z" }
 wheels = [
