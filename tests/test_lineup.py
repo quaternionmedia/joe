@@ -2,12 +2,12 @@
 
 import numpy as np
 import pytest
-from music21 import bar, meter, note, spanner, stream
+from music21 import bar, chord, duration, expressions, meter, note, spanner, stream
 
 from Modules.Lineup import RATE, _rising, _settled, line_up
 from Modules.Scoring import Played
 from Modules.Sections import BRASS, STRINGS, WOODWINDS
-from Modules.Written import beaten, begun_later, by_clock, played, played_through, read, repeated, section
+from Modules.Written import beaten, begun_later, by_clock, played, played_through, read, repeated, section, sounded
 
 TUNE = [60, 64, 67, 72, 69, 65, 62, 67, 64, 60, 65, 69, 72, 71, 67, 62, 60, 67, 65, 64]
 
@@ -161,6 +161,32 @@ def test_a_score_s_notes_are_by_the_recording_s_clock():
                      Played(2.0, 3.0, 64, WOODWINDS), Played(3.0, 4.0, 65, WOODWINDS)]
     assert [one.pitch for one in played(notes, 2.5)] == [60, 62, 64]
     assert played(notes, 2.5, BRASS) == []
+
+
+def slashed(one: note.NotRest, slashes: int) -> note.NotRest:
+    """A note with so many slashes through its stem."""
+    mark = expressions.Tremolo()
+    mark.numberOfMarks = slashes
+    one.expressions.append(mark)
+    return one
+
+
+def test_a_note_with_slashes_through_its_stem_is_each_of_its_strokes(tmp_path):
+    """One slash is quavers and two are semiquavers, on a crotchet; a quaver's
+    are twice as fast; three are a shimmer, which is one note."""
+    in_three = note.Note(67, quarterLength=1.5)
+    in_three.duration.appendTuplet(duration.Tuplet(3, 2))
+    part = stream.Part(stream.Measure([
+        slashed(note.Note(60, quarterLength=1), 1), slashed(chord.Chord([62, 74], quarterLength=1), 2),
+        slashed(note.Note(64, quarterLength=0.5), 1), note.Note(65, quarterLength=0.5),
+        slashed(in_three, 1), slashed(note.Note(69, quarterLength=1), 3)], number=1))
+    score = stream.Score([part])
+    score.write("musicxml", fp=tmp_path / "score.musicxml")
+
+    for music in (score, read(tmp_path / "score.musicxml")):
+        strokes = [(round(begins, 3), pitches) for begins, _, pitches in sounded(music.parts[0])]
+        assert strokes == [(0, [60]), (0.5, [60]), (1, [62, 74]), (1.25, [62, 74]), (1.5, [62, 74]), (1.75, [62, 74]),
+                           (2, [64]), (2.25, [64]), (2.5, [65]), (3, [67]), (3.333, [67]), (3.667, [67]), (4, [69])]
 
 
 def test_a_score_is_read_at_the_pitch_it_sounds(tmp_path):
