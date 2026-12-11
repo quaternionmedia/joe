@@ -21,9 +21,10 @@ import soundfile
 
 from evaluation.piece import SIZES, Piece
 from evaluation.pieces import PIECES
-from evaluation.score import (BEAT_TOLERANCE, TOLERANCE, Played, Ruled, read_beats, read_midi, score_beats,
-                              score_notes, score_pulse, score_sounding)
 from Modules.Audio import Audio
+from Modules.MIDI import MIDI
+from Modules.Scoring import (BEAT_TOLERANCE, TOLERANCE, Played, Ruled, read_beats, read_midi, score_beats, score_notes,
+                             score_pulse, score_sounding)
 from Modules.Sections import SECTIONS
 
 SECONDS = 60.0
@@ -31,14 +32,14 @@ BASELINE = Path(__file__).resolve().parent / "baseline.json"
 FALLEN = 0.02  # how far under the baseline a piece may be and still be said to keep to it
 
 
-def transcribe(piece: Piece, folder: Path) -> Path:
-    """The `.mid` the pipeline writes into a folder for the piece's first minute."""
+def transcribe(piece: Piece, folder: Path) -> MIDI:
+    """What the pipeline hears in the piece's first minute, its files in a folder."""
     excerpt = folder / "excerpt.wav"
     samples, rate = librosa.load(piece.audio, sr=None, mono=False, duration=SECONDS)
     soundfile.write(excerpt, samples.T, int(rate))
     there = str(folder) + os.sep
     audio = Audio(excerpt.stem, str(excerpt), there, there, there, 0.1)
-    return Path(audio.chromas["Raw"].midi.file_path)
+    return audio.chromas["Raw"].midi
 
 
 def evaluate(piece: Piece, found: list[Played], heard: Ruled, baseline: dict) -> dict:
@@ -91,7 +92,7 @@ def main() -> int:
         for piece in pieces:
             piece.fetch()
             with tempfile.TemporaryDirectory() as folder:
-                written = transcribe(piece, Path(folder))
+                written = transcribe(piece, Path(folder)).file_path
                 found, heard = read_midi(written), read_beats(written)
             scores[piece.name] = evaluate(piece, found, heard, baseline)
 

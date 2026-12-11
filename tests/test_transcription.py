@@ -6,9 +6,9 @@ import os
 import numpy as np
 import pytest
 import soundfile
-from music21 import midi
+from music21 import converter, midi
 
-from evaluation.score import read_midi
+from Modules.Scoring import read_midi
 from Modules.Audio import Audio
 from Modules.Family import synthesize
 from Modules.MIDI import MIDI
@@ -40,6 +40,12 @@ def test_a_scale_comes_out_as_its_notes_when_they_were_played(heard):
     notes = heard(*played(*scale))
     assert [note.pitch for note in notes] == scale
     assert [note.start for note in notes] == pytest.approx([0.0, 0.5, 1.0, 1.5, 2.0], abs=0.1)
+
+
+def test_a_run_writes_sheet_music_too(heard, tmp_path):
+    heard(*played(60, 62, 64, 65))
+    sheet = converter.parse(tmp_path / "take_r.musicxml")
+    assert [note.pitch.midi for note in sheet.parts[0].flatten().stripTies().notes] == [60, 62, 64, 65]
 
 
 def test_a_chord_comes_out_whole(heard):

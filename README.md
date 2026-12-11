@@ -235,7 +235,7 @@ uv run python main.py
 Expected artifacts are created under `Data/Output/<timestamp>/`:
 
 - `Data/Output/<timestamp>/Chroma/*.png`
-- `Data/Output/<timestamp>/MIDI/*.mid`
+- `Data/Output/<timestamp>/MIDI/*.mid`, and the same as sheet music, `*.musicxml`
 - `Data/Output/<timestamp>/Process_Data_<timestamp>.json`
 
 Input audio is read from `Data/Audio/`.

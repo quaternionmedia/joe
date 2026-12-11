@@ -210,8 +210,7 @@ uv run --group listen python -m evaluation.show
 
 That writes `Data/Baseline/`, which [Leo](https://github.com/quaternionmedia/leo) shows
 when it is started with `LEO_COMPARE` naming that folder. On the sheets, a note the score
-has and joe missed is coloured, and so is one joe has that the score does not. joe hears
-no beat, so its notes are put on the score's bars.
+has and joe missed is coloured, and so is one joe has that the score does not.
 
 ## Pull Request Expectations
 

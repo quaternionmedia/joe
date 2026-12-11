@@ -13,7 +13,7 @@ from evaluation.__main__ import BASELINE, fallen
 from evaluation.align import _rising, _settled, align
 from evaluation.piece import SIZES, beaten, begun_later, played_through
 from evaluation.pieces import PIECES
-from evaluation.score import Played, matches, read_midi, score_notes, score_sounding
+from Modules.Scoring import Played, matches, read_midi, score_notes, score_sounding
 
 
 def notes(*starts_and_pitches):
