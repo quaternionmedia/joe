@@ -114,7 +114,8 @@ curl http://localhost:8000/api/results/latest
 
 Runs the pipeline, `python main.py`, on recordings in `Data/Audio/` and returns its
 output: the newest, unless `files` names others or `all` asks for every one. Blocks
-until the pipeline completes (can take tens of seconds for large audio files).
+until the pipeline completes, which takes minutes for a long recording, and stops it
+after half an hour.
 
 **Query params**
 
@@ -167,7 +168,7 @@ Run the pipeline on one file in `Data/Audio/`, named to `main.py`.
 | --- | --- |
 | `404` | File not found in `Data/Audio/`, or `filename` is not a bare name (contains a path separator, `..` or a NUL byte, or ends in a dot or space) |
 | `200` + `returncode: 1` | Unsupported format — check `stderr` for details |
-| `200` + `returncode: -1` | Subprocess failed to start or communicate — check `stderr` |
+| `200` + `returncode: -1` | Subprocess failed to start or communicate, or was stopped after half an hour — check `stderr` |
 | `200` + `returncode != 0` | Pipeline crashed — check `stderr` for Python traceback |
 
 Supported pipeline formats: `.wav`, `.webm`, `.mp3`, `.ogg`, `.flac`. WebM decoding requires **ffmpeg** to be installed and on `PATH` (librosa uses it via audioread). WAV, MP3, OGG, and FLAC work without ffmpeg.

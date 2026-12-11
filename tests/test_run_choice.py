@@ -3,6 +3,7 @@ every one -- as `joe run`, `POST /api/run` and `main.py` take it."""
 
 import os
 import sys
+import time
 
 import pytest
 from fastapi.testclient import TestClient
@@ -94,6 +95,16 @@ def test_a_run_through_the_api_can_name_its_recordings(client, runs):
 def test_a_run_through_the_api_can_ask_for_every_recording(client, runs):
     assert client.post("/api/run?all=true").status_code == 200
     assert runs == [[sys.executable, str(api._MAIN_PY), "--all"]]
+
+
+def test_a_run_longer_than_the_limit_is_stopped(client, monkeypatch, tmp_path):
+    endless = tmp_path / "endless.py"
+    endless.write_text("import time; time.sleep(60)")
+    monkeypatch.setattr(api, "_MAIN_PY", endless)
+    monkeypatch.setattr(api, "PIPELINE_SECONDS", 1)
+    began = time.monotonic()
+    assert client.post("/api/run").json() == {"returncode": -1, "stdout": "", "stderr": "Pipeline timeout (1 s)"}
+    assert time.monotonic() - began < 30
 
 
 @pytest.mark.parametrize("name", ["absent.wav", "notes.txt", "..%2Fa.wav"])
