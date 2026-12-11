@@ -10,8 +10,10 @@ nothing trained.
    in decibels, is enough (`evidence`, `find_notes`).
 4. Each note's tone says which section of an orchestra plays it
    (`Modules.Sections`).
+5. The notes say where the beats and the bars fall, and the key
+   (`Modules.Beats`, `Modules.Key`).
 
-`transcribe` does all four, and is all a caller needs.
+`listen` does all five, and is all a caller needs.
 """
 
 from dataclasses import dataclass, replace
@@ -20,6 +22,8 @@ import librosa
 import numpy as np
 from scipy.ndimage import gaussian_filter1d, maximum_filter1d, uniform_filter1d
 
+from Modules.Beats import Beats, find_beats
+from Modules.Key import Key, find_key
 from Modules.Sections import STRINGS, sections
 from Modules.Spectrum import (BINS, FRAMES_PER_SECOND, HOP, RATE, bin_hz, bin_of, decibels, spectrum, tuning,
                               window_lengths)
@@ -69,20 +73,36 @@ class Heard:
     section: str = STRINGS
 
 
-def transcribe(audio: np.ndarray, rate: float, shortest: float = 0.1) -> list[Heard]:
-    """The notes in `audio`, samples or channels of them, lasting at least
-    `shortest` seconds, in the order they begin."""
+@dataclass(frozen=True)
+class Music:
+    """What is heard in a recording: its notes, in the order they begin, and
+    its beats and key."""
+
+    notes: tuple[Heard, ...] = ()
+    beats: Beats = Beats()
+    key: Key = Key()
+
+
+def listen(audio: np.ndarray, rate: float, shortest: float = 0.1) -> Music:
+    """What is heard in `audio`, samples or channels of them, its notes lasting
+    at least `shortest` seconds."""
     channels = np.atleast_2d(audio).astype(np.float32)
     if rate != RATE:
         channels = librosa.resample(channels, orig_sr=rate, target_sr=RATE)
     if channels.shape[1] < HOP:
-        return []
+        return Music()
     shown = spectrum(channels)
     if shown.max() < SILENCE:
-        return []
+        return Music()
     shown = spectrum(channels, tuning(shown))
     notes = find_notes(*pitch_levels(shown), shown, shortest)
-    return [replace(note, section=section) for note, section in zip(notes, sections(notes, shown))]
+    notes = tuple(replace(note, section=section) for note, section in zip(notes, sections(notes, shown)))
+    return Music(notes, find_beats(notes, shown), find_key(notes))
+
+
+def transcribe(audio: np.ndarray, rate: float, shortest: float = 0.1) -> list[Heard]:
+    """The notes alone."""
+    return list(listen(audio, rate, shortest).notes)
 
 
 def partial_shapes() -> np.ndarray:

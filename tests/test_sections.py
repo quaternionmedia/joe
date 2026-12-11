@@ -7,7 +7,7 @@ from music21 import midi
 from evaluation.score import Played, read_midi
 from Modules.MIDI import MIDI, instrument
 from Modules.Sections import BRASS, SECTIONS, STRINGS, WOODWINDS, sections
-from Modules.Transcribe import Heard, transcribe
+from Modules.Transcribe import Heard, Music, transcribe
 
 RATE = 22050
 
@@ -78,7 +78,7 @@ def test_no_notes_are_in_no_section():
 def test_each_section_heard_has_a_track_of_its_own(tmp_path, playing):
     """Named for it, on a channel of its own, with an instrument of its kind."""
     notes = [Heard(0.5 * n, 0.5 * n + 0.5, 60 + n, 90, section) for n, section in enumerate(playing)]
-    MIDI(str(tmp_path / "take.mid"), notes).write()
+    MIDI(str(tmp_path / "take.mid"), Music(tuple(notes))).write()
 
     assert read_midi(tmp_path / "take.mid") == [
         Played(0.5 * n, 0.5 * n + 0.5, 60 + n, section) for n, section in enumerate(playing)]

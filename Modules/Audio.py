@@ -4,7 +4,7 @@ import matplotlib
 import matplotlib.pyplot as plt 
 from Modules.Chroma import Chroma, draw_spectrogram
 from Modules.MIDI import MIDI
-from Modules.Transcribe import transcribe
+from Modules.Transcribe import Music, listen
 
 # The spectrograms are drawn to files: no window is opened, and no Tk is needed.
 matplotlib.use('Agg')
@@ -52,14 +52,14 @@ class Audio():
         chroma_file_name = f'{self.chroma_dir}{self.name}'
         # the notes are the recording's, so they are the raw transform's alone
         midi_file_path = f'{self.midi_dir}{self.name}_r.mid'
-        heard = MIDI(midi_file_path, transcribe(channels, self.sr, self.min_duration))
+        heard = MIDI(midi_file_path, listen(channels, self.sr, self.min_duration))
         heard.write()
         for transform_type, stft in transforms.items():
             # create chroma class 
             first_letter = transform_type[0].lower()
             file_path = f'{chroma_file_name}_{first_letter}.png'
             chroma:Chroma = Chroma(file_path, stft, transform_type, self.sr)  
-            chroma.midi = heard if transform_type == 'Raw' else MIDI(midi_file_path, [])
+            chroma.midi = heard if transform_type == 'Raw' else MIDI(midi_file_path, Music())
             self.chromas[transform_type] = chroma 
         # create combined chroma
         self.full_chroma_path = f'{chroma_file_name}_full.png'

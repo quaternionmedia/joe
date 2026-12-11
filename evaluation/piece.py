@@ -14,7 +14,7 @@ from pathlib import Path
 import numpy as np
 from music21 import chord, clef, converter, corpus, interval, key, meter, note, stream
 
-from evaluation.score import Played
+from evaluation.score import Played, Ruled
 from Modules.Sections import BRASS, STRINGS, WOODWINDS
 
 FOLDER = Path(__file__).resolve().parent.parent / "Data" / "Evaluation"
@@ -143,7 +143,8 @@ class Piece:
         or a section's, a pitch that several players begin together counted
         once."""
         notes: list[Played] = []
-        for pitch, start, end, plays in sorted((pitch, start, end, plays) for start, end, pitch, plays in self._notes()):
+        for pitch, start, end, plays in sorted((pitch, start, end, plays)
+                                               for start, end, pitch, plays in self._read()["notes"]):
             if not 0 <= start < seconds or (section and plays != section):
                 continue
             end = max(end, start + 0.05)
@@ -153,17 +154,24 @@ class Piece:
                 notes.append(Played(start, end, pitch, section or ""))
         return notes
 
-    def _notes(self) -> list[list]:
-        """Every note of the score, as [start, end, pitch, section], by the
-        recording's clock. Reading a score is slow, so each is read once."""
-        made_of = hashlib.sha256((repr(self) + self.timed.read_text(encoding="utf-8")).encode()).hexdigest()
+    def ruled(self, seconds: float) -> Ruled:
+        """The beats and bars beginning in the recording's first `seconds`."""
+        read = self._read()
+        return Ruled(*([second for second in read[kind] if 0 <= second < seconds] for kind in ("beats", "bars")))
+
+    def _read(self) -> dict:
+        """Every note of the score, as [start, end, pitch, section], and every
+        beat and bar, by the recording's clock. Reading a score is slow, so
+        each is read once."""
+        made_of = hashlib.sha256(("ruled" + repr(self) + self.timed.read_text(encoding="utf-8")).encode()).hexdigest()
         kept = self.folder / "played.json"
         if kept.is_file() and (read := json.loads(kept.read_text(encoding="utf-8")))["of"] == made_of:
-            return read["notes"]
+            return read
 
         quarters, times = self.clock()
+        music = self.music()
         notes = []
-        for index, part in enumerate(self.music().parts):
+        for index, part in enumerate(music.parts):
             if "triangle" in (part.partName or "").lower():
                 continue  # it has no pitch to find
             plays = self.section(index, part.partName)
@@ -171,9 +179,12 @@ class Piece:
                 if begins <= quarters[-1]:  # the timing stops there
                     start, end = np.interp([begins, ends], quarters, times)
                     notes.extend([float(start), float(end), pitch, plays] for pitch in pitches)
+        read = {"of": made_of, "notes": notes}
+        for kind, fall in zip(("beats", "bars"), beaten(music.parts[0])):
+            read[kind] = [float(np.interp(quarter, quarters, times)) for quarter in fall if quarter <= quarters[-1]]
         kept.parent.mkdir(parents=True, exist_ok=True)
-        kept.write_text(json.dumps({"of": made_of, "notes": notes}), encoding="utf-8")
-        return notes
+        kept.write_text(json.dumps(read), encoding="utf-8")
+        return read
 
 
 def sounded(part: stream.Part):
@@ -184,6 +195,21 @@ def sounded(part: stream.Part):
         if note.duration.quarterLength:
             begins = float(note.offset)
             yield begins, begins + float(note.duration.quarterLength), [pitch.midi for pitch in note.pitches]
+
+
+def beaten(part: stream.Part) -> tuple[list[float], list[float]]:
+    """The quarter notes a part's beats fall at, and its bars begin at."""
+    beats, bars, time = [], [], meter.TimeSignature("4/4")
+    for place, measure in enumerate(part.getElementsByClass(stream.Measure)):
+        time = next(iter(measure.getElementsByClass(meter.TimeSignature)), time)
+        begins, lasts = float(measure.offset), float(measure.duration.quarterLength)
+        whole, step = float(time.barDuration.quarterLength), float(time.beatDuration.quarterLength)
+        missing = max(0.0, whole - lasts) if place == 0 else 0.0  # a pickup is the end of a bar
+        if not missing:
+            bars.append(begins)
+        beats += [begins + beat * step - missing for beat in range(time.beatCount)
+                  if -1e-6 < beat * step - missing < lasts - 1e-6]
+    return beats, bars
 
 
 def begun_later(music: stream.Score, rests: float) -> stream.Score:

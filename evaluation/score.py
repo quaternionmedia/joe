@@ -1,10 +1,13 @@
-"""Notes against notes: how many a transcription got right."""
+"""Notes against notes, and beats against beats: how many a transcription got
+right."""
 
+from bisect import bisect_right
 from dataclasses import dataclass
 
 from music21 import midi
 
 TOLERANCE = 0.1  # seconds a note may begin from where it should
+BEAT_TOLERANCE = 0.07  # and a beat
 FRAME = 0.05  # seconds, for what is sounding when
 
 
@@ -82,37 +85,110 @@ def score_sounding(expected: list[Played], found: list[Played]) -> Score:
     return Score(len(due), len(heard), len(due & heard))
 
 
+def score_beats(expected: list[float], found: list[float]) -> float:
+    """Of when beats fall, or bars begin: the F1 of those found."""
+    due, heard, right = sorted(expected), sorted(found), 0
+    while due and heard:
+        if abs(due[0] - heard[0]) <= BEAT_TOLERANCE:
+            right += 1
+            due.pop(0), heard.pop(0)
+        else:
+            (due if due[0] < heard[0] else heard).pop(0)
+    both = len(expected) + len(found)
+    return 2 * right / both if both else 0.0
+
+
+def score_pulse(expected: list[float], found: list[float]) -> float:
+    """The same, of beats that may be twice or three times as fast as those
+    written, or half as: which of them is the beat, a listener may not say."""
+
+    def between(parts: int) -> list[float]:
+        return [since + (until - since) * part / parts for since, until in zip(expected, expected[1:])
+                for part in range(parts)] + expected[-1:]
+
+    levels = [expected[first::every] for every in (1, 2, 3) for first in range(every)] + [between(2), between(3)]
+    return max(score_beats(level, found) for level in levels)
+
+
+@dataclass(frozen=True)
+class Ruled:
+    """When each beat of a piece falls, in seconds, and when each bar begins."""
+
+    beats: list[float]
+    bars: list[float]
+
+
+class _File:
+    """A `.mid` file, and its clock."""
+
+    def __init__(self, path: str):
+        file = midi.MidiFile()
+        file.open(str(path))
+        try:
+            file.read()
+        finally:
+            file.close()
+        self.resolution = file.ticksPerQuarterNote
+        self.tracks = []  # of each, its events, as (tick, event)
+        for track in file.tracks:
+            tick, events = 0, []
+            for event in track.events:
+                if event.isDeltaTime():
+                    tick += event.time
+                else:
+                    events.append((tick, event))
+            self.tracks.append(events)
+        # 120 beats a minute, until a file says otherwise
+        tempos = [(0, 500_000)] + [(tick, int.from_bytes(event.data, "big"))
+                                   for tick, event in self.said(midi.MetaEvents.SET_TEMPO)]
+        self._since, self._at, self._tempo = [0], [0.0], [tempos[0][1]]  # ticks, seconds, and the tempo from there
+        for tick, tempo in tempos[1:]:
+            self._at.append(self.seconds(tick))
+            self._since.append(tick)
+            self._tempo.append(tempo)
+
+    def said(self, kind) -> list[tuple]:
+        """Every event of a kind, in order."""
+        return sorted(((tick, event) for track in self.tracks for tick, event in track if event.type == kind),
+                      key=lambda one: one[0])
+
+    def seconds(self, tick: int) -> float:
+        place = bisect_right(self._since, tick) - 1
+        return self._at[place] + (tick - self._since[place]) * self._tempo[place] / self.resolution / 1e6
+
+
+def read_beats(path: str) -> Ruled:
+    """The beats and bars of a `.mid` file, by its own tempo and time
+    signatures."""
+    file = _File(path)
+    end = max((tick for track in file.tracks for tick, _ in track), default=0)
+    signatures = [(tick, event.data[0], 2 ** event.data[1])
+                  for tick, event in file.said(midi.MetaEvents.TIME_SIGNATURE)] or [(0, 4, 4)]
+    beats, bars = [], []
+    for (since, upper, lower), until in zip(signatures, [tick for tick, *_ in signatures[1:]] + [end + 1]):
+        # A beat of six, nine or twelve quavers is three of them.
+        three = 3 if lower == 8 and upper % 3 == 0 else 1
+        step = file.resolution * 4 * three // lower
+        for place, tick in enumerate(range(since, until, step)):
+            beats.append(file.seconds(tick))
+            if place % (upper // three) == 0:
+                bars.append(file.seconds(tick))
+    return Ruled(beats, bars)
+
+
 def read_midi(path: str) -> list[Played]:
     """The notes of a `.mid` file, in seconds by its own tempo, each the
     section its track is named for."""
-    file = midi.MidiFile()
-    file.open(str(path))
-    try:
-        file.read()
-    finally:
-        file.close()
-
-    tempos, spans = [(0, 500_000)], []  # 120 beats a minute, until a file says otherwise
+    file = _File(path)
+    notes = []
     for track in file.tracks:
-        tick, sounding, name = 0, {}, ""
-        for event in track.events:
-            if event.isDeltaTime():
-                tick += event.time
-            elif event.type == midi.MetaEvents.SET_TEMPO:
-                tempos.append((tick, int.from_bytes(event.data, "big")))
-            elif event.type == midi.MetaEvents.SEQUENCE_TRACK_NAME:
+        sounding, name = {}, ""
+        for tick, event in track:
+            if event.type == midi.MetaEvents.SEQUENCE_TRACK_NAME:
                 name = event.data.decode(errors="replace")
             elif event.isNoteOn() and event.velocity:
                 sounding.setdefault((event.channel, event.pitch), []).append(tick)
             elif event.isNoteOn() or event.isNoteOff():
                 if begun := sounding.get((event.channel, event.pitch)):
-                    spans.append((begun.pop(0), tick, event.pitch, name))
-    tempos.sort()
-
-    def seconds(tick: int) -> float:
-        ends = [since for since, _ in tempos[1:]] + [tick]
-        spent = sum(max(0, min(tick, until) - since) * tempo for (since, tempo), until in zip(tempos, ends))
-        return spent / file.ticksPerQuarterNote / 1e6
-
-    return sorted((Played(seconds(a), seconds(b), pitch, name) for a, b, pitch, name in spans),
-                  key=lambda note: (note.start, note.pitch))
+                    notes.append(Played(file.seconds(begun.pop(0)), file.seconds(tick), event.pitch, name))
+    return sorted(notes, key=lambda note: (note.start, note.pitch))
