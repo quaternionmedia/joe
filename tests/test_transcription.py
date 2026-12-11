@@ -152,6 +152,17 @@ def test_a_recording_that_falls_silent_is_heard_so_far_all_the_same(monkeypatch)
     assert [note.pitch for note in music.notes] == [60, 64, 67, 72] * 2 and told[-1] == 8 and 4 in told
 
 
+def test_the_hiss_left_when_the_music_has_stopped_is_not_notes():
+    """As a recording ends, or before it begins: what is left is far under
+    the music, and is loud only beside the silence about it."""
+    samples, rate = played(60, 64, 67, 72, seconds=0.5)
+    hiss = 1e-4 * np.random.default_rng(1).standard_normal(4 * rate)
+    assert [note.pitch for note in listen(np.concatenate([samples, hiss]), rate).notes] == [60, 64, 67, 72]
+    between = listen(np.concatenate([hiss, samples, hiss]), rate).notes
+    assert {60, 64, 67, 72} <= {note.pitch for note in between}
+    assert all(3.9 < note.start < 6 for note in between)
+
+
 def test_a_recording_is_heard_the_same_each_time():
     samples = sum(tones(*line) for line in ([60, 62, 64, 65], [67, 67, 69, 69]))
     assert transcribe(samples, RATE) == transcribe(samples, RATE)

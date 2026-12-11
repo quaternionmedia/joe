@@ -56,6 +56,9 @@ a velocity, and its section. It is signal processing, with nothing trained:
    octave and twelfth are, how suddenly it comes, and how near it is to the middle of the
    keyboard. The note ends when its level has fallen well below that. A note shorter than
    the shortest asked for is left out, but for those above C7, which die away at once.
+   No note begins in the hush left when the music has stopped, far under the recording's
+   loud: a quiet moment speaks for a note, and what is left of a recording would speak
+   loudest of all.
 4. **Each note's section** is what `Sections` makes of its tone.
 5. **The beats, bars and key** are what `Beats` and `Key` make of the notes.
 
