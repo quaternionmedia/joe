@@ -144,7 +144,7 @@ class Piece:
         """Every note of the score, as [start, end, pitch, section], and every
         beat and bar, by the recording's clock. Reading a score is slow, so
         each is read once."""
-        made_of = hashlib.sha256(("by clock" + repr(self) + self.timed.read_text(encoding="utf-8")).encode()).hexdigest()
+        made_of = hashlib.sha256(("by clock, each stroke" + repr(self) + self.timed.read_text(encoding="utf-8")).encode()).hexdigest()
         kept = self.folder / "played.json"
         if kept.is_file() and (read := json.loads(kept.read_text(encoding="utf-8")))["of"] == made_of:
             return read

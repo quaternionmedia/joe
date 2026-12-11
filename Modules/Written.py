@@ -5,7 +5,7 @@ from collections.abc import Callable
 from pathlib import Path
 
 import numpy as np
-from music21 import bar, chord, clef, converter, key, meter, note, spanner, stream
+from music21 import bar, chord, clef, converter, expressions, key, meter, note, spanner, stream
 
 from Modules.Scoring import Played
 from Modules.Sections import BRASS, STRINGS, WOODWINDS
@@ -13,6 +13,11 @@ from Modules.Sections import BRASS, STRINGS, WOODWINDS
 SUFFIXES = {".mxl", ".musicxml", ".xml", ".mid", ".midi"}  # of the files a score is read from
 
 SAME_MOMENT = 0.03  # seconds within which two players of a pitch are one note
+# Slashes through a note's stem say to strike it again and again: one, in
+# quavers, two, in semiquavers, and each stroke is a note. Three or more are a
+# shimmer, and one note.
+MEASURED = 2
+FLAGS = {"eighth": 1, "16th": 2, "32nd": 3}  # what a note has of its own, which slashes add to
 # Whose part it is, by a word in its name: the first that is there, so a
 # contrabassoon is not a contrabass. The timpani are in no section.
 PLAYERS = {"bassoon": WOODWINDS, "flute": WOODWINDS, "piccolo": WOODWINDS, "oboe": WOODWINDS, "clarinet": WOODWINDS,
@@ -67,12 +72,28 @@ def played(notes: list[Played], seconds: float, section: str | None = None) -> l
 
 def sounded(part: stream.Part):
     """Each note or chord of a part, tied ones joined, as the quarter notes it
-    begins and ends at and its pitches. Grace notes, whose moment a score
-    does not say, are left out."""
+    begins and ends at and its pitches: as it is played, so a note written
+    with a slash or two through its stem is each of its strokes. Grace notes,
+    whose moment a score does not say, are left out."""
     for one in part.flatten().stripTies().notes:
         if one.duration.quarterLength and one.pitches:
-            begins = float(one.offset)
-            yield begins, begins + float(one.duration.quarterLength), [pitch.midi for pitch in one.pitches]
+            begins, lasts = float(one.offset), float(one.duration.quarterLength)
+            pitches = [pitch.midi for pitch in one.pitches]
+            strokes = max(1, round(lasts / stroke)) if (stroke := _stroke(one)) else 1
+            for place in range(strokes):
+                yield begins + lasts * place / strokes, begins + lasts * (place + 1) / strokes, pitches
+
+
+def _stroke(one: note.NotRest) -> float:
+    """The quarter notes each stroke of a note lasts, where slashes through
+    its stem say it is struck again and again in time; or nought."""
+    slashes = next((mark.numberOfMarks for mark in one.expressions if isinstance(mark, expressions.Tremolo)), 0)
+    if not 0 < slashes <= MEASURED:
+        return 0.0
+    kind = one.duration.components[0].type if one.duration.components else one.duration.type
+    # In a triplet, its strokes are a triplet's.
+    within = float(one.duration.tuplets[0].tupletMultiplier()) if one.duration.tuplets else 1.0
+    return 4 / 2 ** (2 + FLAGS.get(kind, 0) + slashes) * within
 
 
 def beaten(part: stream.Part) -> tuple[list[float], list[float]]:

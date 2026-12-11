@@ -64,9 +64,11 @@ scores, which is what says what a change to them does ([contributing.md](contrib
 The same recording gives the same notes each time.
 
 One player, or a few instruments together, it hears well: most of the notes, and most of
-what it writes is right. Two are the exception: an organ, whose pipes sound octaves and
-twelfths that are in no score, and a singer with a piano, which it hears no better than
-an orchestra. Of a full orchestra it finds under half of the notes, and over half of what
+what it writes is right. Two things are the exception. An organ's pipes sound octaves and
+twelfths that are in no score. And a pitch struck again within a fifth of a second, as a
+pianist's hammered octaves are, or a measured tremolo, is seldom heard as struck again: of
+the evaluation's song, whose right hand is all such notes, it finds most of what is sung
+and of what the left hand plays, and few of those. Of a full orchestra it finds under half of the notes, and over half of what
 it writes is a note that was played, begun when it was played; much of the rest is a right
 pitch begun at the wrong moment. It is at its worst in slow, quiet music, where held notes
 swell and it begins them again. It finds no pitch under C1: a piano's lowest keys, or a
@@ -153,7 +155,9 @@ bars begins.
 ## Written
 
 `Written.read(path)` reads a score, MusicXML or a `.mid`, at the pitch it sounds, and
-`Written.by_clock` answers with its notes by a recording's clock.
+`Written.by_clock` answers with its notes by a recording's clock: as they are played, so
+a note written with a slash or two through its stem, to be struck again and again, is
+each of its strokes. Three slashes are a shimmer, and one note.
 
 ## Lineup
 
