@@ -30,8 +30,8 @@ from Modules.Spectrum import (BINS, FRAMES_PER_SECOND, HOP, RATE, bin_hz, bin_of
 
 SILENCE = 1e-3  # the loudest bin's amplitude, -60 dB of full scale, below which nothing sounds
 
-# The pitches looked for, C1 to G7, as MIDI numbers.
-LOWEST, HIGHEST = 24, 103
+# The pitches looked for, C1 to C8, the top of a piano, as MIDI numbers.
+LOWEST, HIGHEST = 24, 108
 PITCHES = np.arange(LOWEST, HIGHEST + 1)
 
 PARTIALS = 40  # in a pitch's harmonic series, as many as the spectrum holds
@@ -54,6 +54,7 @@ SPLASH = 12.0  # a note this far under the semitone beside it is that one's atta
 FALL = 14.0  # a note ends this far under its level
 BEFORE = 16  # frames of silence a recording is given, for a note it begins on to rise from
 ONSET = 6.0  # a note's start is where its pitch comes within this of its level
+BRIEF_FROM = 96  # C7, above which a string dies away the sooner the higher it is: in half the time an octave up
 
 # The evidence for a note: how much it has of each of these (`cues`), beside
 # how loud it is. The weights are constants, set on the pieces `evaluation`
@@ -90,7 +91,8 @@ class Music:
 
 def listen(audio: np.ndarray, rate: float, shortest: float = 0.1) -> Music:
     """What is heard in `audio`, samples or channels of them, its notes lasting
-    at least `shortest` seconds."""
+    at least `shortest` seconds, or less at the top of the keyboard, where
+    none lasts."""
     channels = np.atleast_2d(audio).astype(np.float32)
     if rate != RATE:
         channels = librosa.resample(channels, orig_sr=rate, target_sr=RATE)
@@ -256,7 +258,7 @@ def find_notes(levels: np.ndarray, series: np.ndarray, shown: np.ndarray, shorte
     for row, pitch in enumerate(PITCHES):
         for first, last in _spans(under[row], attack[row], rise[row], np.flatnonzero(begins[row])):
             start = _onset(under[row], first, attack[row, first] - ONSET)
-            if (last - start) / FRAMES_PER_SECOND < shortest:
+            if (last - start) / FRAMES_PER_SECOND < shortest * 2.0 ** (min(0, BRIEF_FROM - pitch) / 12):
                 continue
             peak = smooth[row, first:min(first + ATTACK_FRAMES, frames)].max()
             # A third of the decibels a synthesizer gives a velocity, so a

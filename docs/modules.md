@@ -46,14 +46,16 @@ a velocity, and its section. It is signal processing, with nothing trained:
    which is worked out first. The channels are summed in power, so what is out of phase
    between them, as the two sides of an orchestra are, is kept.
 2. **Each pitch's level** in each frame comes from explaining that spectrum as a sum of
-   harmonic series, one for each pitch from C1 to G7 (non-negative matrix factorisation). A
-   note's overtones are so counted as that note's. How strong each overtone is, the
-   recording says: a series starts as an ordinary one and is fitted to what is heard.
+   harmonic series, one for each pitch from C1 to C8, a piano's top key (non-negative
+   matrix factorisation). A note's overtones are so counted as that note's. How strong each
+   overtone is, the recording says: a series starts as an ordinary one and is fitted to
+   what is heard.
 3. **A note begins** where a pitch's level rises and the evidence for it is enough. The
    evidence is a sum in decibels: how loud the pitch is in its passage, how far its
    partials stand out, how much of the sound where they are is its own, how strong its
    octave and twelfth are, how suddenly it comes, and how near it is to the middle of the
-   keyboard. The note ends when its level has fallen well below that.
+   keyboard. The note ends when its level has fallen well below that. A note shorter than
+   the shortest asked for is left out, but for those above C7, which die away at once.
 4. **Each note's section** is what `Sections` makes of its tone.
 5. **The beats, bars and key** are what `Beats` and `Key` make of the notes.
 
@@ -67,7 +69,8 @@ twelfths that are in no score, and a singer with a piano, which it hears no bett
 an orchestra. Of a full orchestra it finds under half of the notes, and over half of what
 it writes is a note that was played, begun when it was played; much of the rest is a right
 pitch begun at the wrong moment. It is at its worst in slow, quiet music, where held notes
-swell and it begins them again. It finds no pitch above G7.
+swell and it begins them again. It finds no pitch under C1: a piano's lowest keys, or a
+contrabassoon's, it hears an octave up, or not at all.
 
 How it scores on each piece of the evaluation is in `evaluation/baseline.json`. The
 weights are set on the pieces `evaluation/pieces.py` names in `SET_ON`, so the others say
