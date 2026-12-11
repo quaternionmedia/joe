@@ -140,6 +140,22 @@ the sheet can be read, where the `.mid` keeps each note's own moment.
 can colour the notes the other does not have. Both say when in the recording each of their
 bars begins.
 
+## Written
+
+`Written.read(path)` reads a score, MusicXML or a `.mid`, at the pitch it sounds, and
+`Written.by_clock` answers with its notes by a recording's clock.
+
+## Lineup
+
+`Lineup.line_up(score, recording)` answers with when each moment of a score falls in a
+recording of it. It is told nothing: how fast the music is played, whether in the score's
+key or another, and whether with its repeats, are whichever of those it tries fits best. It
+does not follow a recording that leaves bars out, or one whose score is a `.mid` that says
+nothing of the repeats it takes.
+
+`alike` is whether the score is of that recording at all, judged by how well the two fit.
+Of a recording a few seconds long, it cannot be relied on.
+
 ## Scoring
 
 `Scoring` counts notes against notes, and beats against beats, and reads both from a `.mid`.

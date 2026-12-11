@@ -18,13 +18,13 @@ from music21.instrument import Instrument
 from Modules.Scoring import Played
 from Modules.Sections import SECTIONS
 from Modules.Transcribe import Music
+from Modules.Written import SAME_MOMENT
 
 # A note the score has and joe missed, or joe has and the score does not: a
 # vermilion that stands apart from black however its colour is seen.
 ASTRAY = "#C43302"
 
 MIDDLE_C = 60
-SAME_MOMENT = 0.03  # seconds within which two players of a pitch are one note
 FASTEST = 0.09  # seconds: joe's rhythms are written in nothing shorter
 HALVES = [Fraction(1, 2 ** power) for power in range(4)]  # of a quarter note
 THIRDS = [Fraction(1, 3), Fraction(1, 6)]
