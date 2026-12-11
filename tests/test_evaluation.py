@@ -10,8 +10,8 @@ import soundfile
 from music21 import bar, meter, midi, note, stream
 
 from evaluation.__main__ import BASELINE, fallen
-from evaluation.align import align
-from evaluation.piece import SIZES, played_through
+from evaluation.align import _rising, _settled, align
+from evaluation.piece import SIZES, begun_later, played_through
 from evaluation.pieces import PIECES
 from evaluation.score import Played, matches, read_midi, score_notes, score_sounding
 
@@ -130,6 +130,17 @@ def test_a_repeat_is_written_out_in_the_order_it_is_played():
     assert measures[2].timeSignature.ratioString == "3/4"
 
 
+def test_a_score_that_begins_inside_a_bar_has_the_rests_before_it():
+    part = stream.Part([meter.TimeSignature("4/4"), note.Note("C4", quarterLength=0.5),
+                        note.Note("D4", quarterLength=4), note.Note("E4", quarterLength=2)])
+    later = begun_later(stream.Score([part]), 3.5).parts[0]
+    bars = list(later.getElementsByClass(stream.Measure))
+    assert [[(float(one.offset), one.name) for one in each.notesAndRests][-1] for each in bars] == [
+        (3.5, "C"), (0, "D"), (2, "rest")]
+    assert bars[0].notesAndRests[0].isRest
+    assert [float(one.duration.quarterLength) for one in bars] == [4, 4, 4]
+
+
 def test_a_score_is_lined_up_with_a_recording_that_slows_down(tmp_path):
     pitches = [60, 64, 67, 72, 69, 65, 62, 67, 64, 60, 65, 69, 72, 71, 67, 62] * 2
     lasts = np.linspace(0.4, 0.8, len(pitches))  # seconds each, the last twice the first
@@ -147,3 +158,17 @@ def test_a_score_is_lined_up_with_a_recording_that_slows_down(tmp_path):
     quarters, seconds = zip(*align(piece))
     assert quarters == tuple(range(len(pitches)))
     assert np.abs(np.array(seconds) - begins).max() < 0.1
+
+
+def test_a_moment_lined_up_wrong_settles_where_its_pitch_begins():
+    pitches = [[60], [64], [67], [72], [69], [65], [62], [67], [64, 48], [60, 48]]
+    begins = np.arange(len(pitches)) * 0.5
+    rate = 22050
+    at = np.arange(int(0.5 * rate)) / rate
+    sound = np.concatenate([0.1 * sum(np.sin(2 * np.pi * 440 * 2 ** ((pitch - 69) / 12) * partial * at) / partial
+                                      for pitch in chord for partial in (1, 2, 3)) * np.exp(-3 * at)
+                            for chord in pitches]).astype(np.float32)
+    wrong = begins + np.array([0.1, -0.08, 0.1, -0.1, 0.05, 0.1, -0.1, 0.1, -0.05, 0.1])
+    settled = _settled(np.arange(len(pitches)), pitches, wrong, _rising(sound[None]))
+    assert np.abs(settled - begins).max() < 0.09
+    assert np.abs(settled - begins).mean() < 0.5 * np.abs(wrong - begins).mean()

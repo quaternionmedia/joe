@@ -12,7 +12,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 import numpy as np
-from music21 import bar, clef, converter, corpus, interval, key, meter, stream
+from music21 import chord, clef, converter, corpus, interval, key, meter, note, stream
 
 from evaluation.score import Played
 from Modules.Sections import BRASS, STRINGS, WOODWINDS
@@ -83,6 +83,7 @@ class Piece:
     column: str = ""  # a published timing's, for this recording
     parts: tuple[tuple[str, str], ...] = ()  # each part's name and section, where the score's names will not do
     order: tuple[tuple[float, float], ...] = ()  # the score's quarter notes in the order played, with any repeats
+    rests: float = 0  # the quarter notes of rest its first bar begins with, which a score that is a `.mid` leaves out
     transposed: str = ""  # how far from the score's key it is played, as an interval: "M-2" is a tone down
     pace: float = 0.5  # seconds a quarter note lasts, roughly, to line the score up by
 
@@ -115,6 +116,8 @@ class Piece:
         the recording's key, with the repeats the recording takes."""
         written = corpus.parse(self.score) if isinstance(self.score, str) else converter.parse(str(self.written))
         music = written.toSoundingPitch()
+        if self.rests:
+            music = begun_later(music, self.rests)
         if self.transposed:
             music = music.transpose(interval.Interval(self.transposed))
         for part, (name, _) in zip(music.parts, self.parts):
@@ -181,6 +184,25 @@ def sounded(part: stream.Part):
         if note.duration.quarterLength:
             begins = float(note.offset)
             yield begins, begins + float(note.duration.quarterLength), [pitch.midi for pitch in note.pitches]
+
+
+def begun_later(music: stream.Score, rests: float) -> stream.Score:
+    """A score with so many quarter notes of rest before it, in bars anew."""
+    later = stream.Score()
+    for part in music.parts:
+        moved = stream.Part()
+        moved.partName, moved.partAbbreviation = part.partName, part.partAbbreviation
+        for one in part.flatten():
+            if isinstance(one, (note.Note, chord.Chord)):
+                moved.insert(one.offset + rests, one)
+            elif one.offset == 0 and not isinstance(one, note.Rest):
+                moved.insert(0, one)
+        moved.makeMeasures(inPlace=True)
+        for measure in moved.getElementsByClass(stream.Measure):
+            measure.makeRests(inPlace=True, fillGaps=True, timeRangeFromBarDuration=True)
+        moved.makeTies(inPlace=True)
+        later.insert(0, moved)
+    return later
 
 
 def played_through(music: stream.Score, order: tuple[tuple[float, float], ...]) -> stream.Score:

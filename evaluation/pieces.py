@@ -72,7 +72,7 @@ ALONE = [
           score=Source(f"{MUTOPIA}BachJS/BWV1013/bwv1013/bwv1013-mids.zip",
                        "87923df54ebb8fad2782fba4146ee3c731f9cfe2a522af26e1ed07ab074f022e", "bwv1013-3.mid"),
           imslp="Partita in A minor, BWV 1013 (Bach, Johann Sebastian)",
-          parts=(("Flute", WOODWINDS),), pace=0.6),
+          parts=(("Flute", WOODWINDS),), rests=1.5, pace=0.6),
     Piece(name="bach-organ", title="Bach, Toccata and Fugue in D minor", size=SOLO, by="Norbert Schenk, organ",
           **_commons("4/4d", "Bach,_Toccata_und_Fuge_d-moll_BWV_565,_Norbert_Schenk.mp3",
                      "6f1072a28933fb0cc2efe50cb20606c4c1dd9dde4fe4d69f1a09bc5a4c49f972", "CC BY 4.0"),
@@ -96,7 +96,7 @@ UNDER_EIGHT = [
           **_commons("c/cd", "Cambini_-_Quintet3-mov3.ogg",
                      "0ed52cb5a911e315b534c618c703c87f88535dd6103b046b5f5740e48ffc92ca", "CC BY-SA 2.0"),
           score=_musicnet("Cambini/2083_quint3f3.mid"),
-          imslp="3 Wind Quintets (Cambini, Giuseppe Maria)", pace=0.6),
+          imslp="3 Wind Quintets (Cambini, Giuseppe Maria)", rests=3, pace=0.6),
     Piece(name="schubert-erlkonig", title="Schubert, Erlkönig", size=SMALL,
           by="Eula Beal, contralto, and Marguerite Campbell, piano",
           **_commons("2/22", "Schubert_-_Erlkönig_(Beal,_Campbell).flac",
@@ -130,7 +130,7 @@ EIGHT_TO_THIRTY_TWO = [
                        "1e3d57ffee2dc77a4d06d777f01633d3726c57221b35661d6093095ca8cef3fd", "spring-score.mid"),
           imslp="Violin Concerto in E major, RV 269 (Vivaldi, Antonio)",
           parts=(("Solo violin", STRINGS), ("Violins 1", STRINGS), ("Violins 2", STRINGS),
-                 ("Violas", STRINGS), ("Cellos", STRINGS)), pace=0.6),
+                 ("Violas", STRINGS), ("Cellos", STRINGS)), rests=3.5, pace=0.6),
 ]
 
 # Brahms's fourth is what the transcription's weights are set on; every other
