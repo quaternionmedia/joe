@@ -40,6 +40,8 @@ answers 403 while it is off; a fresh joe has only [media] on
     GET  /family/state              The last cue taken, the latest take's result, and whether one is running  [family]
     GET  /family/events             That state as server-sent events: at once, then at every change  [family]
     GET  /family/identity           What this joe is: its family, the contract it keeps, the running instance  [family]
+    GET  /joe/                      joe's page, as `npm run build` makes it; / goes there
+    GET, POST /v1/...               What the page's Voice window asks of qmcp, passed on (Modules/Page.py)  [microphone]
 
 Run directly, with JOE_ALLOW_<NAME>=1 in the environment for each capability
 to turn on:
@@ -65,14 +67,14 @@ from pathlib import Path
 
 from fastapi import APIRouter, Depends, FastAPI, HTTPException, Query, Request, Response
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
+from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, StreamingResponse
 from fastapi.routing import APIRoute
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.requests import ClientDisconnect
 
 from capture import AudioCapture
 
-from Modules import Access, Analysis, Bench, Cue, Family, Media
+from Modules import Access, Analysis, Bench, Cue, Family, Media, Page
 from Modules.Control import Control
 from Modules.Transcript import Datapoints, LiveTranscript
 from Modules.Conversation import POSTED, Conversation
@@ -93,7 +95,7 @@ async def _lifespan(_app):
         print(f"joe: {problem}", file=sys.stderr, flush=True)
     if problems:
         raise RuntimeError("joe will not start on a setting it cannot read (above)")
-    for line in Access.banner():
+    for line in [*Access.banner(), Page.says(Page.standing())]:
         print(line, file=sys.stderr, flush=True)
     stop = threading.Event()
     threading.Thread(target=_sweep_media, args=(stop,), name="joe-media-sweep", daemon=True).start()
@@ -1214,3 +1216,20 @@ async def family_events(request: Request):
         media_type="text/event-stream",
         headers={"Cache-Control": "no-cache", **_ANY_ORIGIN},
     )
+
+
+# ─── The page ─────────────────────────────────────────────────────────────────
+
+# What the page's Voice window asks of qmcp, which speaks its questions and
+# hears the answers through joe's microphone.
+for _method, _path in Page.ASKS:
+    app.add_api_route(_path, Page.ask, methods=[_method], dependencies=MICROPHONE)
+
+
+@app.get("/", include_in_schema=False)
+def root():
+    """To joe's page."""
+    return RedirectResponse("/joe/")
+
+
+app.mount("/joe", Page.Files(Page.DIST), name="page")

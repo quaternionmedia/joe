@@ -16,7 +16,7 @@ stay separate on purpose: one page trying to be both serves neither.
 | `npm run build` | The frontend, built into `dist/` |
 | `uv run joe dev` | Vite on `localhost:3000` and the API on `localhost:8000`, every capability on; Ctrl+C stops both |
 | `uv run joe frontend` | Vite alone |
-| `uv run joe backend` | The API alone, serving the media API and nothing else until `--allow` names a capability (`docs/security.md`) |
+| `uv run joe backend` | joe's page and API on one port, the API serving the media API and nothing else until `--allow` names a capability (`docs/security.md`) |
 | `uv run joe run` | The pipeline once, on the newest recording in `Data/Audio/`, those named, or every one with `--all` |
 | `uv run joe serve --host H --port P --api-port A --state DIR` | `joe dev` on the addresses given: the API on `A`, every capability on, then Vite on `P` with `--strictPort`. Data stays in this checkout's `Data/` |
 | `uv run joe check --url U --shots DIR` | `03-in-the-browser` against the joe already serving `U`, with its pictures written to `DIR` |
@@ -101,7 +101,7 @@ those answers, and runs one take through the real API and the real pipeline;
 | Variable | Read by | Does |
 | --- | --- | --- |
 | `JOE_API_URL` | `vite.config.js` | Where the dev server sends `/api`; `http://localhost:8000` unless set |
-| `QMCP_URL` | `vite.config.js` | Where the dev server sends `/v1`, qmcp's API; `http://localhost:3141` unless set |
+| `QMCP_URL` | `vite.config.js`, `Modules/Page.py` | Where the page's `/v1` goes, qmcp's API, from the dev server and from joe; port 3141 of this machine unless set |
 | `JOE_ALLOW_` and a capability's name | `Modules/Access.py` | `1` turns that capability of the API on and `0` off: `JOE_ALLOW_MEDIA`, `_MICROPHONE`, `_TRANSCRIPTS`, `_LIBRARY`, `_FAMILY` (`docs/security.md`) |
 | `JOE_ALLOWED_HOSTS` | `Modules/Access.py` | Host names joe answers to besides loopback names, IP addresses and `host.docker.internal` |
 | `JOE_ALLOWED_ORIGINS` | `Modules/Access.py` | Pages, besides joe's own, that may send state-changing requests and read the answers |

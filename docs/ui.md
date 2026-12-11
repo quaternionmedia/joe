@@ -1,7 +1,8 @@
 # joe's page
 
-The page joe serves at `http://localhost:3000/joe/` (`uv run joe dev`): a dock
-of windows, and below it the first-run hint and the transport.
+The page joe serves at `/joe/` on its API's port (`uv run joe backend --allow
+all`), or from the dev server at `http://localhost:3000/joe/` (`uv run joe
+dev`): a dock of windows, and below it the first-run hint and the transport.
 
 ## The window
 
