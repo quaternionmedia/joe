@@ -204,11 +204,11 @@ def _bars(beats: np.ndarray, new: np.ndarray, long: np.ndarray, bass: np.ndarray
 
     louder = np.log(loud(beats, beats + half) / loud(beats - 2 * half, beats + 2 * half)) / 2
     strong = np.zeros(len(beats))
-    weights = {BAR_NEW: near(new), BAR_LONG: near(long), BAR_BASS: near(bass), BAR_LOUDER: louder,
-               BAR_CHANGE: _changed(_classes(shown), beats, half)}
-    for weight, cue in weights.items():
+    weighed = ((BAR_NEW, near(new)), (BAR_LONG, near(long)), (BAR_BASS, near(bass)), (BAR_LOUDER, louder),
+               (BAR_CHANGE, _changed(_classes(shown), beats, half)))
+    for weight, cue in weighed:
         strong += weight * np.clip((cue - cue.mean()) / (cue.std() + 1e-9), -2.5, 2.5)
-    strong /= np.sqrt(sum(weight ** 2 for weight in weights))
+    strong /= np.sqrt(sum(weight ** 2 for weight, _ in weighed))
 
     best, chosen = -np.inf, None
     for size, shape in BARS.items():

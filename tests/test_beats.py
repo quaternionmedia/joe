@@ -51,6 +51,23 @@ def test_the_beats_and_bars_of_an_accompaniment_are_heard(size, beat):
     assert score_beats(beats[::size], firsts) > 0.85
 
 
+@pytest.mark.parametrize("size", [3, 4])
+def test_a_bar_begins_where_the_bass_does_when_nothing_else_says(size):
+    """One chord throughout, as loud on every beat: the bass note under a
+    bar's first beat is all that marks it, and the same note far above it
+    is on the others."""
+    beat, notes, beats = 0.5, [], []
+    for place in range(size * 10):
+        at = place * beat
+        beats.append(at)
+        notes += [(at, at + beat * 0.8, pitch, 1.0) for pitch in CHORDS["C"]]
+        notes.append((at, at + beat * 0.8, 36 if place % size == 0 else 84, 1.0))
+    heard = listen(sounded(notes, len(beats) * beat + 0.5), RATE).beats
+    assert heard.size == size
+    firsts = [second for second, place in zip(heard.seconds, heard.places) if place == 0]
+    assert score_beats(beats[::size], firsts) > 0.85
+
+
 def test_a_tempo_that_changes_is_followed():
     """From a beat of 0.5 s to one of 0.4 s, a little at a time."""
     gaps = np.linspace(0.5, 0.4, 40)
