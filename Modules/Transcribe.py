@@ -52,6 +52,7 @@ PASSAGE_SECONDS = 4.0  # about a note, that it is judged in
 AGAIN = 4.0  # the rise that starts a sounding pitch again
 AGAIN_FRAMES = 4  # and how long after it began
 SPLASH = 12.0  # a note this far under the semitone beside it is that one's attack
+HUSH = -60.0  # a moment this far under the recording's loud is what is left when the music stops: nothing begins in it
 FALL = 14.0  # a note ends this far under its level
 BEFORE = 16  # frames of silence a recording is given, for a note it begins on to rise from
 ONSET = 6.0  # a note's start is where its pitch comes within this of its level
@@ -309,7 +310,7 @@ def find_notes(levels: np.ndarray, series: np.ndarray, shown: np.ndarray, shorte
     cue = cues(levels, series, shown)
     under, attack, rise = cue["under"], cue["attack"], cue["rise"]
     begins = ((rise == maximum_filter1d(rise, 5, axis=1)) & (rise > RISE_LEAST) & (evidence(cue) > ENOUGH)
-              & (_beside(attack) < SPLASH))
+              & (_beside(attack) < SPLASH) & (cue["passage"] > HUSH))
 
     smooth = gaussian_filter1d(levels, 1, axis=1)
     loud = np.percentile(smooth.max(axis=0), 95)
