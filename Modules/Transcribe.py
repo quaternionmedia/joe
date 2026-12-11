@@ -52,6 +52,7 @@ AGAIN = 4.0  # the rise that starts a sounding pitch again
 AGAIN_FRAMES = 4  # and how long after it began
 SPLASH = 12.0  # a note this far under the semitone beside it is that one's attack
 FALL = 14.0  # a note ends this far under its level
+BEFORE = 16  # frames of silence a recording is given, for a note it begins on to rise from
 ONSET = 6.0  # a note's start is where its pitch comes within this of its level
 
 # The evidence for a note: how much it has of each of these (`cues`), beside
@@ -91,11 +92,15 @@ def listen(audio: np.ndarray, rate: float, shortest: float = 0.1) -> Music:
         channels = librosa.resample(channels, orig_sr=rate, target_sr=RATE)
     if channels.shape[1] < HOP:
         return Music()
+    channels = np.pad(channels, ((0, 0), (BEFORE * HOP, 0)))
     shown = spectrum(channels)
     if shown.max() < SILENCE:
         return Music()
     shown = spectrum(channels, tuning(shown))
-    notes = find_notes(*pitch_levels(shown), shown, shortest)
+    notes = [replace(note, start=max(0.0, float(note.start - BEFORE / FRAMES_PER_SECOND)),
+                     end=float(note.end - BEFORE / FRAMES_PER_SECOND))
+             for note in find_notes(*pitch_levels(shown), shown, shortest)]
+    shown = shown[:, BEFORE:]
     notes = tuple(replace(note, section=section) for note, section in zip(notes, sections(notes, shown)))
     return Music(notes, find_beats(notes, shown), find_key(notes))
 

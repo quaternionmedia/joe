@@ -101,6 +101,16 @@ def test_an_instrument_whose_odd_partials_are_strong_is_not_heard_as_two():
     assert [note.pitch for note in heard] == line
 
 
+def test_a_note_the_recording_begins_on_is_heard():
+    pitches = [60, 64, 67, 72]
+    at = np.arange(int(0.5 * RATE)) / RATE
+    struck = [0.2 * np.exp(-2 * at) * sum(np.sin(2 * np.pi * 440 * 2 ** ((pitch - 69) / 12) * n * at) / n
+                                          for n in (1, 2, 3)) for pitch in pitches]
+    notes = transcribe(np.concatenate(struck), RATE)
+    assert [note.pitch for note in notes if note.start < 0.5 + 0.1][:2] == pitches[:2]
+    assert notes[0].start == 0
+
+
 def test_a_recording_is_heard_the_same_each_time():
     samples = sum(tones(*line) for line in ([60, 62, 64, 65], [67, 67, 69, 69]))
     assert transcribe(samples, RATE) == transcribe(samples, RATE)
