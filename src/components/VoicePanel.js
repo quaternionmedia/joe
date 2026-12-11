@@ -9,10 +9,11 @@
  * states apart.
  *
  * joe reports the microphone's states itself; the program asking the question
- * posts `speaking`, `recorded`, `gave_up` and `idle`.
+ * posts `speaking`, `recorded`, `gave_up` and `idle`. What was said is the
+ * transcript's to show (Transcript), which hears every event through `onEvent`.
  *
  * Usage:
- *   const panel = new VoicePanel(document.getElementById('voice-panel'));
+ *   const panel = new VoicePanel(document.getElementById('voice-panel'), { window });
  *   panel.mount();   // subscribes to /api/voice/conversation
  */
 export const STATES = {
@@ -38,7 +39,6 @@ const REASKS = {
 // A finished exchange stays on screen this long before the panel steps aside.
 const LINGER_MS = 10000;
 const FINISHED = ['recorded', 'gave_up', 'idle', 'no_speech'];
-const LOG_LINES = 8;
 
 export class VoicePanel {
   /**
@@ -60,7 +60,6 @@ export class VoicePanel {
     });
     this._label   = el.querySelector('[data-testid="voice-label"]');
     this._hint    = el.querySelector('[data-testid="voice-hint"]');
-    this._log     = el.querySelector('[data-testid="voice-log"]');
     this._fill    = el.querySelector('.voice-level-fill');
     this._gate    = el.querySelector('.voice-level-gate');
     this._steps   = [...el.querySelectorAll('[data-step]')];
@@ -110,18 +109,11 @@ export class VoicePanel {
 
   /** Apply one conversation event: `{ seq, state, text, reason? }`. */
   show(event) {
-    // The take as it is written: not a turn of its own, so the state, the
-    // label and the log are left as they are, for whatever follows the words.
-    if (event.state === 'transcript') {
+    // The take as it is written: not a turn of its own, so the state and the
+    // label are left as they are. Nor is what joe says of a segment said to it
+    // -- a take marked for tuning, the voice's level.
+    if (event.state === 'transcript' || event.state === 'note') {
       this._open();
-      if (this.onEvent) this.onEvent(event);
-      return;
-    }
-    // Something joe says of a segment said to it -- a take marked for tuning,
-    // the voice's level: logged, and no turn of its own.
-    if (event.state === 'note') {
-      this._open();
-      this._append(event);
       if (this.onEvent) this.onEvent(event);
       return;
     }
@@ -135,7 +127,7 @@ export class VoicePanel {
     this._label.textContent = spec.label;
     this._hint.textContent =
       (event.state === 'speaking' && REASKS[event.reason]) ||
-      (event.state === 'idle' && event.text) ||
+      (['idle', 'recorded'].includes(event.state) && event.text) ||
       spec.hint;
 
     const at = this._steps.findIndex(li => li.dataset.step === spec.step);
@@ -144,7 +136,6 @@ export class VoicePanel {
       li.classList.toggle('is-done', at >= 0 && i < at);
     });
 
-    this._append(event);
     if (this.onEvent) this.onEvent(event);
 
     clearTimeout(this._linger);
@@ -165,41 +156,12 @@ export class VoicePanel {
     this._gate.hidden = !threshold;
   }
 
-  _append(event) {
-    const line = document.createElement('li');
-    line.dataset.state = event.state;
-    if (event.state === 'speaking') {
-      line.className = 'voice-line voice-line-asked';
-      line.textContent = event.text || STATES.speaking.label;
-    } else if (event.state === 'heard') {
-      line.className = 'voice-line voice-line-said';
-      line.textContent = event.text ? `“${event.text}”` : '(nothing clear)';
-      if (event.source === 'key') line.textContent += ' (key)';
-    } else if (event.state === 'no_speech') {
-      line.className = 'voice-line voice-line-said is-muted';
-      line.textContent = '(silence)';
-    } else if (event.state === 'recorded') {
-      line.className = 'voice-line voice-line-outcome';
-      line.textContent = `Recorded: ${event.text}`;
-    } else if (event.state === 'gave_up') {
-      line.className = 'voice-line voice-line-outcome is-refused';
-      line.textContent = 'Nothing recorded';
-    } else {
-      return;
-    }
-    this._log.append(line);
-    while (this._log.children.length > LOG_LINES) this._log.firstElementChild.remove();
-  }
-
   _connect() {
     const source = new EventSource(this._url);
     this._source = source;
 
     source.onopen = () => {
-      // The server replays its recent events on every connection, so the log
-      // starts over rather than showing them twice.
       this._retryMs = 2000;
-      this._log.replaceChildren();
     };
     source.onmessage = e => {
       try { this.show(JSON.parse(e.data)); } catch { /* one bad event is not the stream */ }

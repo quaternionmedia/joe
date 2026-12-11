@@ -31,22 +31,30 @@ npx playwright test --grep @voice-loop
    `uv run qmcp serve --converse --runtime local`. Either may start first; the
    conversation waits for the other.
 
-2. qmcp says *"Ready. What should be done?"* and the Voice window opens, in a
-   stack of its own above the transcript when the transcript is open. Until a
-   conversation starts the Voice window stays closed, and **Instruct by voice**
-   is at hand in the transport. A tab put in front of the Voice window stays in
-   front. A Voice window opened from the Panels menu stays open, and a reload
-   brings it back; one the conversation opened closes once the exchange is over
-   and nothing in it waits, and a reload does not bring it back.
+2. qmcp says *"Ready. What should be done?"* and the Voice window opens, in front
+   of whatever was open beside the visualiser. Until a conversation starts it
+   stays closed; `V`, or **Voice** in the transport, opens it. A tab put in front
+   of the Voice window stays in front. A Voice window the person opened stays
+   open, and a reload brings it back; one that opened itself closes once the
+   exchange is over and nothing in it waits, and a reload does not bring it back.
 
    - spec: the Voice window stays closed until a conversation starts
    - spec: a Voice window opened from the Panels menu stays open while no conversation runs
-   - spec: the button is at hand while the Voice window is closed
-   - spec: a conversation opens the Voice window above the transcript, so both can be read
+   - spec: a conversation opens the Voice window in front of the window that was open
    - spec: a conversation leaves a tab the person put in front of the Voice window where it is
+   - spec: the Voice window opens from the transport, and is remembered across a reload
    - spec: a Voice window opened from the Panels menu is brought back by a reload
    - spec: a Voice window the conversation opened is not brought back by a reload, and opens again in its own colour
    - spec: a Voice window the conversation opened is the person's once they open it themselves
+
+3. The Voice window alone is at `/joe/voice/`: another program on this machine
+   shows it in a frame, and the conversation is had there as it is here.
+
+   - spec: the Voice window opens on its own at /joe/voice/, the size of the page, with nothing else of joe
+   - spec: on its own the Voice window reads back what was said, and its keys answer
+   - spec: on its own the Voice window greys what this joe has off
+   - spec: in a short frame the Voice window keeps its buttons within reach, and the transcript scrolls
+   - test: tests/test_page.py::test_the_voice_window_alone_is_served_beside_it
 
 ## 3. Take a turn
 
@@ -70,11 +78,15 @@ npx playwright test --grep @voice-loop
 
 3. The take is written as it is spoken, a struck word crossed out and a segment
    still being read marked. Clicking a word strikes it, and `Backspace` strikes
-   the last word standing, unless the focus is in a field.
+   the last word standing, unless the focus is in a field. Once the take is
+   over its words stand as they are.
 
    - spec: the take shows as it is written, a struck word crossed out and a pending segment marked
    - spec: clicking a word strikes it, and Backspace strikes the last one standing
    - spec: Backspace typed into a field strikes nothing
+   - spec: a take that is over has no word to strike, and says what was heard at once
+   - spec: a take heard is one line, whether the stream or the history has it first
+   - spec: what the stream says over is shown once, and a question asked again is shown again
 
 4. Or answer without speaking: a question's options are numbered buttons, and
    with the page focused `1`–`9` answer by position, `R` asks for it again,
@@ -96,19 +108,19 @@ npx playwright test --grep @voice-loop
 
 ## 4. Read back what was heard
 
-1. `T`, or **Transcript**, opens the whole exchange, oldest first: each question
-   as it was asked and each take as it was heard, its struck words crossed out,
-   how sure the transcriber was, and how it was labelled. It is read from joe's
+1. The Voice window holds the whole exchange, oldest first: each question as it
+   was asked and each take as it was heard, its struck words crossed out, how
+   sure the transcriber was, and how it was labelled. It is read from joe's
    datapoints, so a reload keeps it, and it is extended live, following the
    newest line unless scrolled back.
 
-   - spec: T opens the whole transcript, oldest first, with strikes, confidence and labels
+   - spec: V opens the Voice window on the whole transcript, oldest first, with strikes, confidence and labels
    - spec: opening the transcript shows its newest line
-   - spec: the pane closes with ×, opens from the transport, and is remembered across a reload
+   - spec: scrolled back, the transcript stays where it is; scrolled to its end, it follows again
    - spec: what is asked and the take being written arrive live
    - spec: a history that arrives after the stream keeps what streamed in
-   - spec: T typed into a field opens nothing
-   - spec: the first-run hint sits below the pane, not over its last lines
+   - spec: V typed into a field opens nothing
+   - spec: the first-run hint sits below the Voice window, not over its last lines
    - test: tests/test_history.py::test_the_history_route_serves_the_transcript_within_its_bounds
 
 2. A long exchange stays readable: takes in a row that heard nothing fold into
@@ -149,11 +161,12 @@ npx playwright test --grep @voice-loop
 
 ## 5. Instruct by voice, and answer qmcp's queue
 
-1. With qmcp started without `--converse`, **Instruct by voice** takes one
-   instruction aloud into qmcp's inbox, follows the run to its end, and shows
+1. With qmcp started without `--converse`, **Instruct by voice**, in the Voice
+   window, takes one instruction aloud into qmcp's inbox, follows the run to its end, and shows
    what was recorded and for which project. While a conversation runs it says
    so, rather than opening the microphone a second time.
 
+   - spec: Instruct by voice is in the Voice window, with or without a conversation
    - spec: instructing posts once, waits for the run, then shows what was recorded
    - spec: an instruction that named no project is shown as such, unresolved
    - spec: a run that ends with the inbox empty says so
@@ -165,10 +178,12 @@ npx playwright test --grep @voice-loop
 
 2. qmcp's oldest waiting request is offered in the Voice window with its
    options, and **Answer by voice** answers it aloud, follows the run, and reads
-   the queue again.
+   the queue again. The window opens when a request begins to wait; closed, it
+   stays closed until another does.
 
    - spec: nothing waiting leaves the Voice window closed
    - spec: the oldest waiting request is offered with its options
+   - spec: a Voice window closed while something waits stays closed until something new does
    - spec: answering asks qmcp once, waits for the run, then reads the queue again
    - spec: a run that fails shows the command's own last words
    - spec: a refusal of the answer shows qmcp's reason

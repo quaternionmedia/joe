@@ -111,7 +111,7 @@ on. Nothing is spoken until the button is pressed. If the conversation cannot
 start, the panel shows qmcp's own reason.
 joe and its dev server reach qmcp at port 3141 of this machine; `QMCP_URL` moves it.
 
-**Instructing by voice from the page:** **Instruct by voice** in the bottom bar
+**Instructing by voice from the page:** **Instruct by voice** in the same panel
 has qmcp ask aloud what should be done and take the answer into its
 instruction inbox; the panel shows the turn, and when it ends, the newest row
 in the inbox — the words, the project they resolved to or "no project", and
@@ -128,9 +128,9 @@ the same without looking:
 | `R` | asks for it to be said again |
 | `Shift`+`Esc` | stops listening |
 | `~`, held | keeps the turn open through pauses; releasing it ends the turn |
-| `T` | opens or closes the Transcript |
+| `V` | opens or closes the Voice window |
 | `L`, `A` | open or close the Library and the analysis Results |
-| `Esc` | closes the Library, the Results and the Transcript |
+| `Esc` | closes all three |
 
 A key or button counts as having said the word: the turn in progress ends at
 once. **A question can be answered before it ends:** a key, the held `~`, or
@@ -144,9 +144,9 @@ heard. They play only after a question, never through a silent wait, and
 `JOE_OUTPUT_DEVICE` (or `VOX_OUTPUT_DEVICE`, the output qmcp's voice is heard
 on) names another by a fragment of its name.
 
-**The whole transcript, beside the piano roll:** `T`, or the transport's
-**Transcript** button, opens a window beside the piano roll holding everything said
-in the exchange, oldest first -- each question as it was asked and each take
+**The whole transcript, beside the piano roll:** `V`, or the transport's
+**Voice** button, opens the Voice window beside the piano roll. It holds everything
+said in the exchange, oldest first -- each question as it was asked and each take
 as it was heard, with its struck words crossed out, how sure the transcriber
 was, whether it came by key or over the question, and how it was labelled.
 It is read from joe's datapoints, so a reload keeps it, and extended live; it
@@ -267,7 +267,7 @@ visualiser and every panel as windows of one GoldenLayout, described in
 ### Bottom bar control groups
 
 ```text
-[Joe, go!] | [Browser mic|joe's mic] [Live] [dot] | [LIVE|RESULTS] [Play] [Stop] [scrub] | [♫] [▤] [¶] [▦] | [Instruct by voice]
+[Joe, go!] | [Browser mic|joe's mic] [Live] [dot] | [LIVE|RESULTS] [Play] [Stop] [scrub] | [♫] [▤] [▦] | [Voice]
 ```
 
 | Group | Controls | Notes |
@@ -275,9 +275,9 @@ visualiser and every panel as windows of one GoldenLayout, described in
 | Audio context | `Joe, go!` | Starts Web Audio and enables Live; it then reads **Joe, stop!**, and a second press stops audio, unless a recording is running |
 | Live capture | where Live records from + `Live` + indicator | **Browser mic** = this browser's microphone (MediaRecorder); **joe's mic** = the microphone of the machine joe runs on (sounddevice WAV) |
 | Transport | mode badge + `Play/Stop` + scrub + `×` eject | `Play` and `Stop` are disabled while recording; badge shows `LIVE` or `RESULTS`; `×` clears active source |
-| Windows | `♫` Library + `▤` Results + `¶` Transcript + `▦` Panels | Each opens its window beside the visualiser, or closes it when it is in front; `▦`, the Panels menu, lists every window and resets the layout ([docs/ui.md](docs/ui.md)) |
+| Windows | `♫` Library + `▤` Results + `▦` Panels | Each opens its window beside the visualiser, or closes it when it is in front; `▦`, the Panels menu, lists every window and resets the layout ([docs/ui.md](docs/ui.md)) |
 | What is off | any of the above | The page reads `/api/health`: a control whose capability is off is greyed, its tooltip naming the setting, and its panel says so with a link to [docs/security.md](docs/security.md) |
-| Voice | `Instruct by voice` | One spoken instruction into qmcp's inbox; the outcome shows in the voice panel |
+| Voice | `Voice` | Its window: the conversation, live and read back, and **Instruct by voice**. `/joe/voice/` is the window alone, for a frame |
 
 Each user path, step by step, is a page in [docs/paths/](docs/paths/README.md).
 

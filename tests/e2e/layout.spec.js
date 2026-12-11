@@ -79,10 +79,10 @@ test("a window's button or key closes it when it is in front, and the visualiser
   await open(page);
   const full = (await roll(page).boundingBox()).width;
 
-  await page.getByTestId('transcript-toggle').click();
-  await expect(tab(page, 'transcript')).toBeVisible();
-  await page.getByTestId('transcript-toggle').click();
-  await expect(tab(page, 'transcript')).toHaveCount(0);
+  await page.getByTestId('voice-toggle').click();
+  await expect(tab(page, 'voice')).toBeVisible();
+  await page.getByTestId('voice-toggle').click();
+  await expect(tab(page, 'voice')).toHaveCount(0);
 
   await page.keyboard.press('l');
   await expect(tab(page, 'library')).toBeVisible();
@@ -129,17 +129,18 @@ test("a closed window's panel waits in the page, hidden, so what reaches for it 
   await expect(page.getByTestId('fetch-latest')).toBeHidden();
 });
 
-test('the window buttons are icons, each named for its window and its key', { tag: '@music-page' }, async ({ page }) => {
+test('each window has a button, named for its window and its key', { tag: '@music-page' }, async ({ page }) => {
   await page.route('**/api/health', route => route.fulfill({ json: { status: 'ok', allowed:
     { media: true, library: true, microphone: true, transcripts: true } } }));
   await open(page);
 
   for (const [name, key, testid] of [['Library', 'L', 'capture-toggle'], ['Results', 'A', 'results-toggle'],
-                                     ['Transcript', 'T', 'transcript-toggle'], ['Panels', '', 'panels-button']]) {
-    const button = page.getByRole('button', { name, exact: true });
+                                     ['Panels', '', 'panels-button'], ['Voice', 'V', 'voice-toggle']]) {
+    const button = page.locator('#transport').getByRole('button', { name, exact: true });
     await expect(button).toHaveAttribute('data-testid', testid);
     await expect(button).toHaveAttribute('title', new RegExp(`^${name}: .+${key ? ` \\(${key}\\)` : ''}$`));
-    expect([...(await button.textContent()).trim()]).toHaveLength(1);
+    // A glyph each, but for Voice, whose button is a word.
+    expect([...(await button.textContent()).trim()]).toHaveLength(name === 'Voice' ? 5 : 1);
   }
 });
 
@@ -154,22 +155,22 @@ test('the visualiser cannot be closed: its tab has no ✕, and Delete on it leav
 
 test('a window that can be closed closes by Delete on its tab', { tag: '@music-page' }, async ({ page }) => {
   await open(page);
-  await page.getByTestId('transcript-toggle').click();
+  await page.getByTestId('voice-toggle').click();
 
-  await tab(page, 'transcript').focus();
+  await tab(page, 'voice').focus();
   await page.keyboard.press('Delete');
 
-  await expect(tab(page, 'transcript')).toHaveCount(0);
+  await expect(tab(page, 'voice')).toHaveCount(0);
 });
 
 test('every window carries its id, its tab names it, and none of them pops out', { tag: '@music-page' }, async ({ page }) => {
   await open(page);
-  for (const button of ['capture-toggle', 'results-toggle', 'transcript-toggle']) {
+  for (const button of ['capture-toggle', 'results-toggle', 'voice-toggle']) {
     await page.getByTestId(button).click();
   }
 
   for (const [id, title] of [['visualiser', 'Visualiser'], ['library', 'Library'],
-                             ['results', 'Results'], ['transcript', 'Transcript']]) {
+                             ['results', 'Results'], ['voice', 'Voice']]) {
     await expect(tab(page, id)).toHaveAttribute('role', 'tab');
     await expect(tab(page, id)).toHaveAttribute('aria-label', title);
     await expect(tab(page, id)).toHaveAttribute('aria-controls', `panelbody-${id}`);
@@ -180,12 +181,12 @@ test('every window carries its id, its tab names it, and none of them pops out',
 
 test('the arrangement is kept across a reload, and Reset layout puts back the visualiser alone', { tag: '@music-page' }, async ({ page }) => {
   await open(page);
-  await page.getByTestId('transcript-toggle').click();
+  await page.getByTestId('voice-toggle').click();
   await page.getByTestId('capture-toggle').click();
   await expect.poll(() => saved(page)).toContain('"library"');
 
   await page.reload();
-  await expect(tab(page, 'transcript')).toBeVisible();
+  await expect(tab(page, 'voice')).toBeVisible();
   await expect(tab(page, 'library')).toHaveAttribute('aria-selected', 'true');
 
   await page.getByTestId('panels-button').click();
@@ -197,10 +198,6 @@ test('the arrangement is kept across a reload, and Reset layout puts back the vi
 
 const UNUSABLE = [
   ['is not JSON', '{', 'it is not JSON'],
-  ['names a window this version lacks', JSON.stringify({ root: { type: 'row', content: [
-    { type: 'stack', content: [{ type: 'component', componentType: 'visualiser', id: 'visualiser' }] },
-    { type: 'stack', content: [{ type: 'component', componentType: 'mixer', id: 'mixer' }] },
-  ] } }), 'which this version does not have'],
   ['has no visualiser', JSON.stringify({ root: { type: 'stack', content: [
     { type: 'component', componentType: 'library', id: 'library' },
   ] } }), 'it has no Visualiser'],
@@ -237,6 +234,28 @@ for (const [what, raw, why] of UNUSABLE) {
   });
 }
 
+test('a window this version lacks is left out of a saved arrangement, and the rest of it is kept', { tag: '@music-page' }, async ({ page }) => {
+  const panel = id => ({ type: 'component', componentType: id, id, title: id });
+  // As a joe with a Transcript window saved it.
+  await seed(page, JSON.stringify({ root: { type: 'row', content: [
+    { type: 'stack', size: '60%', content: [panel('visualiser')] },
+    { type: 'column', size: '40%', content: [
+      { type: 'stack', size: '40%', content: [panel('transcript')] },
+      { type: 'stack', size: '60%', activeItemIndex: 1, content: [panel('transcript'), panel('library')] },
+    ] },
+  ] } }));
+
+  await open(page);
+
+  await expect(page.locator('.lm_tab')).toHaveText(['Visualiser', 'Library']);
+  await expect(page.getByTestId('capture-panel')).toBeVisible();
+  await expect(page.getByTestId('layout-note')).toBeHidden();
+  const dock = await page.getByTestId('dock').boundingBox();
+  const library = await body(page, 'library').boundingBox();
+  expect(library.width / dock.width).toBeCloseTo(0.4, 1);
+  expect(library.height / dock.height).toBeGreaterThan(0.9);
+});
+
 test('the Panels menu lists every window, says which are closed, and opens one', { tag: '@music-page' }, async ({ page }) => {
   await open(page);
   await page.getByTestId('capture-toggle').click();
@@ -244,12 +263,12 @@ test('the Panels menu lists every window, says which are closed, and opens one',
   await page.getByTestId('panels-button').click();
 
   const items = page.locator('#panels-menu [data-panel]');
-  await expect(items.locator('.pm-name')).toHaveText(['Visualiser', 'Library', 'Results', 'Transcript', 'Voice']);
-  await expect(page.locator('#panels-menu [data-panel].closed')).toHaveCount(3);
+  await expect(items.locator('.pm-name')).toHaveText(['Visualiser', 'Library', 'Results', 'Voice']);
+  await expect(page.locator('#panels-menu [data-panel].closed')).toHaveCount(2);
   await expect(page.locator('#panels-menu [data-panel="library"]')).not.toHaveClass(/closed/);
-  await page.locator('#panels-menu [data-panel="transcript"]').click();
+  await page.locator('#panels-menu [data-panel="voice"]').click();
   await expect(page.locator('#panels-menu')).toBeHidden();
-  await expect(tab(page, 'transcript')).toHaveAttribute('aria-selected', 'true');
+  await expect(tab(page, 'voice')).toHaveAttribute('aria-selected', 'true');
 });
 
 test('the Panels menu by keyboard: arrows move, and Escape closes the menu and leaves the windows', { tag: '@music-page' }, async ({ page }) => {
@@ -325,7 +344,10 @@ test('readSavedLayout: nothing saved, a layout to load, or why it cannot be', { 
       notLayout: why('[]'),
       noRoot: why('{}'),
       popouts: why(JSON.stringify({ root: stack('visualiser'), openPopouts: [{}] })),
-      unknown: why(layout({ type: 'row', content: [stack('visualiser'), stack('mixer')] })),
+      // A window this version lacks is left out; with nothing left, there is no layout.
+      unknown: readSavedLayout(layout({ type: 'row', content: [stack('visualiser'), stack('mixer')] }))
+        .config.root.content.map(s => s.content.map(c => c.id)),
+      onlyUnknown: why(layout(stack('mixer'))),
       notUnderId: why(layout({ type: 'stack', content: [panel('visualiser', { id: 'roll' })] })),
       twice: why(layout({ type: 'row', content: [stack('visualiser'), stack('voice', 'voice')] })),
       noVisualiser: why(layout(stack('library'))),
@@ -345,7 +367,8 @@ test('readSavedLayout: nothing saved, a layout to load, or why it cannot be', { 
     notLayout: 'it is not a layout',
     noRoot: 'it has no windows in it',
     popouts: 'it has windows popped out of the page',
-    unknown: 'it names "mixer", which this version does not have',
+    unknown: [['visualiser']],
+    onlyUnknown: 'it has no Visualiser',
     notUnderId: 'its Visualiser window is not under its id',
     twice: 'it shows voice twice',
     noVisualiser: 'it has no Visualiser',
@@ -372,7 +395,7 @@ test('withoutWindows: the windows named go, and what held them gives up their ro
       firstInItsRow: without({ type: 'row', content: [stack('30%', ['voice']), stack('70%', ['visualiser'])] }, 'voice'),
       betweenTwo: without({ type: 'row', content: [stack('50%', ['visualiser']), stack('20%', ['voice']), stack('30%', ['library'])] }, 'voice'),
       aboveInAColumn: without({ type: 'row', content: [stack('60%', ['visualiser']), { type: 'column', size: '40%', content: [
-        stack('40%', ['voice']), stack('60%', ['transcript', 'library'], 1)] }] }, 'voice'),
+        stack('40%', ['voice']), stack('60%', ['results', 'library'], 1)] }] }, 'voice'),
       tabBeforeTheFront: without({ type: 'row', content: [stack('70%', ['visualiser']), stack('30%', ['library', 'voice', 'results'], 2)] }, 'voice'),
       tabInFront: without({ type: 'row', content: [stack('70%', ['visualiser']), stack('30%', ['library', 'voice'], 1)] }, 'voice'),
       absent: without(row, 'library'),
@@ -385,7 +408,7 @@ test('withoutWindows: the windows named go, and what held them gives up their ro
     firstInItsRow: { row: [{ stack: ['visualiser'], size: '100%', front: 0 }] },
     betweenTwo: { row: [{ stack: ['visualiser'], size: '70%', front: 0 }, { stack: ['library'], size: '30%', front: 0 }] },
     aboveInAColumn: { row: [{ stack: ['visualiser'], size: '60%', front: 0 },
-                            { column: [{ stack: ['transcript', 'library'], size: '100%', front: 1 }], size: '40%' }] },
+                            { column: [{ stack: ['results', 'library'], size: '100%', front: 1 }], size: '40%' }] },
     tabBeforeTheFront: { row: [{ stack: ['visualiser'], size: '70%', front: 0 }, { stack: ['library', 'results'], size: '30%', front: 1 }] },
     tabInFront: { row: [{ stack: ['visualiser'], size: '70%', front: 0 }, { stack: ['library'], size: '30%', front: 0 }] },
     absent: { row: [{ stack: ['visualiser'], size: '68%', front: 0 }, { stack: ['voice'], size: '32%', front: 0 }] },

@@ -31,7 +31,6 @@ const WINDOWS = Object.freeze([
   { id: 'visualiser', title: 'Visualiser', element: 'visualiser', closable: false },
   { id: 'library', title: 'Library', element: 'capture-panel' },
   { id: 'results', title: 'Results', element: 'results-panel' },
-  { id: 'transcript', title: 'Transcript', element: 'transcript-pane' },
   { id: 'voice', title: 'Voice', element: 'voice-panel' },
 ]);
 

@@ -76,6 +76,18 @@ def test_the_page_and_its_parts_are_served(dist):
     assert joe.get("/joe/assets/index-abc.css").headers["content-type"].startswith("text/css")
 
 
+def test_the_voice_window_alone_is_served_beside_it(dist):
+    (dist / "voice").mkdir()
+    (dist / "voice" / "index.html").write_text("<title>Voice | Joe</title>", encoding="utf-8")
+    joe = served(dist)
+
+    for path in ("/joe/voice/", "/joe/voice"):
+        page = joe.get(path)
+        assert page.status_code == 200, path
+        assert "Voice | Joe" in page.text
+        assert "frame-ancestors" in page.headers["content-security-policy"]
+
+
 def test_the_page_is_asked_for_each_time_and_its_parts_need_not_be(dist):
     joe = served(dist)
 
@@ -232,10 +244,10 @@ def test_the_page_asks_qmcp_for_nothing_joe_does_not_pass_on():
         for path, rest in re.findall(r"fetch\(\s*`\$\{this\._base\}([^`?]*)[^`]*`,?([^)]*)\)", text):
             path = re.sub(r"\$\{encodeURIComponent\(first\.id\)\}", "{request_id}", path)
             made.add(("POST" if "'POST'" in rest else "GET", "/v1" + path))
-    text = (ROOT / "src" / "components" / "TranscriptPane.js").read_text(encoding="utf-8")
+    text = (ROOT / "src" / "components" / "Transcript.js").read_text(encoding="utf-8")
     asking = re.search(r"asking = '([^']+)'", text).group(1)
     made |= {("GET", asking + path) for path in re.findall(r"\$\{this\._asking\}([^`]*)`", text)}
 
     assert made == set(Page.ASKS)
     users = {f.stem for f in (ROOT / "src").rglob("*.js") if re.search(r"'/v1", f.read_text(encoding="utf-8"))}
-    assert users == {"VoiceQueue", "VoiceInstruct", "TranscriptPane"}
+    assert users == {"VoiceQueue", "VoiceInstruct", "Transcript"}

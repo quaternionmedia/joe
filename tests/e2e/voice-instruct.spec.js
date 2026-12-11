@@ -36,15 +36,23 @@ async function script(page, { post = STARTED, runs = [], latest = [ROTATE], pend
   return calls;
 }
 
-test('the button is at hand while the Voice window is closed', { tag: '@voice-loop' }, async ({ page }) => {
+// The Voice window, opened, and its button pressed.
+async function instruct(page) {
+  await page.keyboard.press('v');
+  await page.getByTestId('voice-instruct').click();
+}
+
+test('Instruct by voice is in the Voice window, with or without a conversation', { tag: '@voice-loop' }, async ({ page }) => {
   await script(page, {});
   const asked = page.waitForRequest(req => new URL(req.url()).pathname === '/v1/human/requests');
   await page.goto('/');
   await asked;
-  await page.waitForSelector('canvas');
-
-  await expect(page.getByTestId('voice-instruct')).toBeEnabled();
   await expect(page.locator('#paneltab-voice')).toHaveCount(0);
+
+  await page.getByTestId('voice-toggle').click();
+
+  await expect(page.getByTestId('voice-panel').getByTestId('voice-instruct')).toBeVisible();
+  await expect(page.getByTestId('voice-instruct')).toBeEnabled();
 });
 
 // Seen to fail: with the POST sent to `/instructions/voic`, the mock never saw
@@ -57,7 +65,7 @@ test('instructing posts once, waits for the run, then shows what was recorded', 
     runs: [{ running: true, kind: 'instruction' }, { running: false, kind: 'instruction', exit_code: 0, output: ['  r1  rad  recorded'] }],
   });
   await page.goto('/');
-  await page.getByTestId('voice-instruct').click();
+  await instruct(page);
   // One conversation at a time: the button is off the moment it is pressed,
   // read without waiting -- a waiting assertion also passes once the run has
   // ended and the button is back on.
@@ -86,7 +94,7 @@ test('an instruction that named no project is shown as such, unresolved', { tag:
     latest: [VAGUE],
   });
   await page.goto('/');
-  await page.getByTestId('voice-instruct').click();
+  await instruct(page);
 
   await expect(page.getByTestId('voice-instruct-text')).toHaveText('“Tidy the docs”', { timeout: 10000 });
   await expect(page.getByTestId('voice-instruct-project')).toHaveText('no project');
@@ -101,7 +109,7 @@ test('a run that ends with the inbox empty says so', { tag: '@voice-loop' }, asy
     latest: [],
   });
   await page.goto('/');
-  await page.getByTestId('voice-instruct').click();
+  await instruct(page);
 
   await expect(page.getByTestId('voice-instruct-note'))
     .toHaveText('The conversation ended, and the inbox is empty.', { timeout: 10000 });
@@ -121,7 +129,7 @@ test('a second conversation that fails does not show the first one\'s row', { ta
     ],
   });
   await page.goto('/');
-  await page.getByTestId('voice-instruct').click();
+  await instruct(page);
   await expect(page.getByTestId('voice-instruct-text')).toHaveText('“Rotate the vectors nightly”', { timeout: 10000 });
   await expect(page.getByTestId('voice-instruct')).toBeEnabled();
 
@@ -168,7 +176,7 @@ test('a run that fails shows the command\'s own last words, not the inbox', { ta
     runs: [{ running: false, kind: 'instruction', exit_code: 1, output: ['Checking...', words] }],
   });
   await page.goto('/');
-  await page.getByTestId('voice-instruct').click();
+  await instruct(page);
 
   await expect(page.getByTestId('voice-instruct-note')).toHaveText(words, { timeout: 10000 });
   await expect(page.getByTestId('voice-instruct-latest')).toBeHidden();
@@ -180,7 +188,7 @@ test('a refusal of the instruction shows qmcp\'s reason', { tag: '@voice-loop' }
   const detail = "A conversation is already running, for 'demo'. One at a time: there is one microphone.";
   await script(page, { post: { status: 409, body: { detail } } });
   await page.goto('/');
-  await page.getByTestId('voice-instruct').click();
+  await instruct(page);
 
   await expect(page.getByTestId('voice-instruct-note')).toHaveText(detail);
   await expect(page.getByTestId('voice-instruct')).toBeEnabled();
@@ -191,7 +199,7 @@ test('a refusal of the instruction shows qmcp\'s reason', { tag: '@voice-loop' }
 test('a qmcp without the inbox gets a note, and the page goes on', { tag: '@voice-loop' }, async ({ page }) => {
   await script(page, { post: { status: 404, body: { detail: 'Not Found' } } });
   await page.goto('/');
-  await page.getByTestId('voice-instruct').click();
+  await instruct(page);
 
   await expect(page.getByTestId('voice-instruct-note')).toContainText('no instruction inbox');
   await expect(page.getByTestId('voice-instruct')).toBeEnabled();
@@ -202,7 +210,7 @@ test('a qmcp without the inbox gets a note, and the page goes on', { tag: '@voic
 test('a qmcp that cannot be reached is said so', { tag: '@voice-loop' }, async ({ page }) => {
   await script(page, { unreachable: true });
   await page.goto('/');
-  await page.getByTestId('voice-instruct').click();
+  await instruct(page);
 
   await expect(page.getByTestId('voice-instruct-note')).toContainText('qmcp could not be reached');
   await expect(page.getByTestId('voice-instruct')).toBeEnabled();

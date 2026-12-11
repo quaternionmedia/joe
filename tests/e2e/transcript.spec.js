@@ -1,6 +1,6 @@
 const { test, expect } = require('@playwright/test');
 
-// The whole spoken exchange, docked beside the piano roll. The history, the
+// The whole spoken exchange, in the Voice window. The history, the
 // stream and both vocabularies are scripted rather than served by joe or qmcp.
 function sse(events) {
   return events.map((e, i) =>
@@ -40,13 +40,13 @@ async function script(page, { events = [], history = HISTORY, asking = ASKING, h
     asking ? route.fulfill({ json: asking }) : route.fulfill({ status: 503, body: '' }));
 }
 
-test('T opens the whole transcript, oldest first, with strikes, confidence and labels', { tag: '@voice-loop' }, async ({ page }) => {
+test('V opens the Voice window on the whole transcript, oldest first, with strikes, confidence and labels', { tag: '@voice-loop' }, async ({ page }) => {
   await script(page);
   await page.goto('/');
-  const pane = page.getByTestId('transcript-pane');
+  const pane = page.getByTestId('voice-panel');
   await expect(pane).toBeHidden();
 
-  await page.keyboard.press('t');
+  await page.keyboard.press('v');
 
   await expect(pane).toBeVisible();
   const entries = pane.getByTestId('transcript-entries').locator('.tp-entry');
@@ -59,20 +59,19 @@ test('T opens the whole transcript, oldest first, with strikes, confidence and l
   await expect(entries.nth(2).locator('.tp-text')).toHaveText('Agree or again?');
 });
 
-test('the pane closes with ×, opens from the transport, and is remembered across a reload', { tag: '@voice-loop' }, async ({ page }) => {
+test('the Voice window opens from the transport, and is remembered across a reload', { tag: '@voice-loop' }, async ({ page }) => {
   await script(page);
   await page.goto('/');
-  await page.getByTestId('transcript-toggle').click();
-  await expect(page.getByTestId('transcript-pane')).toBeVisible();
-  await expect(page.locator('#paneltab-transcript')).toBeVisible();
+  await page.getByTestId('voice-toggle').click();
+  await expect(page.locator('#paneltab-voice')).toBeVisible();
 
   await page.reload();
-  await expect(page.getByTestId('transcript-pane')).toBeVisible();
+  await expect(page.getByTestId('voice-panel')).toBeVisible();
   await expect(page.getByTestId('transcript-entries').locator('.tp-entry')).toHaveCount(3);
 
-  await page.getByTestId('transcript-close').click();
-  await expect(page.getByTestId('transcript-pane')).toBeHidden();
-  await expect(page.locator('#paneltab-transcript')).toHaveCount(0);
+  await page.getByTestId('voice-toggle').click();
+  await expect(page.getByTestId('voice-panel')).toBeHidden();
+  await expect(page.locator('#paneltab-voice')).toHaveCount(0);
 });
 
 test('what is asked and the take being written arrive live', { tag: '@voice-loop' }, async ({ page }) => {
@@ -85,7 +84,6 @@ test('what is asked and the take being written arrive live', { tag: '@voice-loop
     { state: 'note', text: 'The last take is marked misheard.' },
   ] });
   await page.goto('/');
-  await page.keyboard.press('t');
 
   const entries = page.getByTestId('transcript-entries').locator('.tp-entry');
   await expect(entries).toHaveCount(6);
@@ -101,7 +99,7 @@ test('what is asked and the take being written arrive live', { tag: '@voice-loop
 test('what can be said lists the conversation, its checks and joe', { tag: '@voice-loop' }, async ({ page }) => {
   await script(page);
   await page.goto('/');
-  await page.keyboard.press('t');
+  await page.keyboard.press('v');
   await page.getByTestId('transcript-say-toggle').click();
 
   const say = page.getByTestId('transcript-say');
@@ -115,7 +113,7 @@ test('what can be said lists the conversation, its checks and joe', { tag: '@voi
 test('without the conversation running, joe\'s words are still listed', { tag: '@voice-loop' }, async ({ page }) => {
   await script(page, { asking: null });
   await page.goto('/');
-  await page.keyboard.press('t');
+  await page.keyboard.press('v');
   await page.getByTestId('transcript-say-toggle').click();
 
   const say = page.getByTestId('transcript-say');
@@ -123,7 +121,7 @@ test('without the conversation running, joe\'s words are still listed', { tag: '
   await expect(say).toContainText('“scratch that”');
 });
 
-test('T typed into a field opens nothing', { tag: '@voice-loop' }, async ({ page }) => {
+test('V typed into a field opens nothing', { tag: '@voice-loop' }, async ({ page }) => {
   await script(page);
   await page.goto('/');
   await page.evaluate(() => {
@@ -131,9 +129,9 @@ test('T typed into a field opens nothing', { tag: '@voice-loop' }, async ({ page
     field.id = 'typing';
     document.body.append(field);
   });
-  await page.locator('#typing').press('t');
+  await page.locator('#typing').press('v');
 
-  await expect(page.getByTestId('transcript-pane')).toBeHidden();
+  await expect(page.getByTestId('voice-panel')).toBeHidden();
 });
 
 test('a history that arrives after the stream keeps what streamed in', { tag: '@voice-loop' }, async ({ page }) => {
@@ -143,7 +141,6 @@ test('a history that arrives after the stream keeps what streamed in', { tag: '@
       { index: 0, words: ['run', 'the', 'tests', 'in', 'vox'], struck: [], pending: false }] },
   ] });
   await page.goto('/');
-  await page.keyboard.press('t');
 
   const entries = page.getByTestId('transcript-entries').locator('.tp-entry');
   await expect(entries).toHaveCount(5);
@@ -183,7 +180,7 @@ test('takes in a row that heard nothing fold into one line, which opens and stay
   await script(page, { history });
   const release = await noteLater(page);
   await page.goto('/');
-  await page.keyboard.press('t');
+  await page.keyboard.press('v');
 
   const folds = page.getByTestId('transcript-fold');
   await expect(folds).toHaveText(['3 takes, nothing heard', '1 take, nothing heard']);
@@ -215,7 +212,7 @@ test('a long question shows three lines until opened, and stays open', { tag: '@
   await script(page, { history });
   const release = await noteLater(page);
   await page.goto('/');
-  await page.keyboard.press('t');
+  await page.keyboard.press('v');
 
   const asks = page.getByTestId('transcript-entries').locator('.tp-said');
   const text = asks.first().locator('.tp-text');
@@ -249,7 +246,7 @@ test('the transcript names each day where it changes: today, yesterday, then the
   ] };
   await script(page, { history });
   await page.goto('/');
-  await page.keyboard.press('t');
+  await page.keyboard.press('v');
 
   const older = await page.evaluate(at => new Date(at * 1000).toLocaleDateString([],
     { weekday: 'short', day: 'numeric', month: 'short' }), now - 2 * 86400);
@@ -261,7 +258,7 @@ test('the transcript names each day where it changes: today, yesterday, then the
 test('a day this year is named without its year, and one in another year with it', { tag: '@voice-loop' }, async ({ page }) => {
   await page.goto('/');
   const said = await page.evaluate(async () => {
-    const { dayLabel } = await import('/joe/components/TranscriptPane.js');
+    const { dayLabel } = await import('/joe/components/Transcript.js');
     const now = new Date(2026, 0, 2, 9);
     return [dayLabel(new Date(2026, 0, 2, 0, 1), now), dayLabel(new Date(2026, 0, 1, 23, 59), now),
             dayLabel(new Date(2025, 11, 31, 12), now).includes('2025'),
@@ -279,17 +276,41 @@ test('opening the transcript shows its newest line', { tag: '@voice-loop' }, asy
   // Read while the window is closed.
   await expect(list.locator('.tp-entry')).toHaveCount(60);
 
-  await page.keyboard.press('t');
+  await page.keyboard.press('v');
 
   await expect(list).toBeVisible();
   await expect.poll(() => list.evaluate(el => el.scrollHeight - el.scrollTop - el.clientHeight)).toBeLessThan(2);
 });
 
-test('the first-run hint sits below the pane, not over its last lines', { tag: '@voice-loop' }, async ({ page }) => {
+test('scrolled back, the transcript stays where it is; scrolled to its end, it follows again', { tag: '@voice-loop' }, async ({ page }) => {
+  const entries = Array.from({ length: 60 }, (_, i) => ({ kind: 'said', text: `Question ${i + 1}?`, at: 1000 + i }));
+  await script(page, { history: { kept: true, entries } });
+  const release = await noteLater(page);
+  await page.goto('/');
+  await page.keyboard.press('v');
+  const list = page.getByTestId('transcript-entries');
+  const left = () => list.evaluate(el => el.scrollHeight - el.scrollTop - el.clientHeight);
+  await expect(list.locator('.tp-entry')).toHaveCount(60);
+  await expect.poll(left).toBeLessThan(2);
+
+  await list.evaluate(el => { el.scrollTop = 100; });
+  release();
+  await expect(page.locator('.tp-note')).toHaveCount(1, { timeout: 10_000 });
+  expect(await list.evaluate(el => el.scrollTop)).toBe(100);
+
+  // To its end again, and with less room -- the words that can be said, opened -- it is still there.
+  await list.evaluate(el => { el.scrollTop = el.scrollHeight; });
+  await page.waitForTimeout(100);
+  await page.getByTestId('transcript-say-toggle').click();
+  await expect(page.getByTestId('transcript-say').locator('h3').first()).toBeVisible();
+  await expect.poll(left).toBeLessThan(2);
+});
+
+test('the first-run hint sits below the Voice window, not over its last lines', { tag: '@voice-loop' }, async ({ page }) => {
   await script(page);
   await page.goto('/');
-  await page.keyboard.press('t');
-  const pane = page.getByTestId('transcript-pane');
+  await page.keyboard.press('v');
+  const pane = page.getByTestId('voice-panel');
   const hint = page.locator('#first-run-hint');
   await expect(hint).toBeVisible();
 

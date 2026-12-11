@@ -5,7 +5,7 @@ the text it came to, what was struck, how it was labelled and what the dialog
 asking made of it -- and, with the `said` records the conversation route writes,
 every sentence the program asking said. Read in order, that is the whole
 transcript: `read` returns its last entries, oldest first, for the page's
-transcript pane to show in full and to keep across a reload.
+Voice window to show in full and to keep across a reload.
 
 A take whose recording never ended -- a watch closed before anyone spoke over the
 question -- has segments and no `take` record, and is not an entry. A line cut
