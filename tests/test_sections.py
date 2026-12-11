@@ -4,7 +4,7 @@ import numpy as np
 import pytest
 from music21 import midi
 
-from evaluation.score import Played, read_midi
+from Modules.Scoring import Played, read_midi
 from Modules.MIDI import MIDI, instrument
 from Modules.Sections import BRASS, SECTIONS, STRINGS, WOODWINDS, sections
 from Modules.Transcribe import Heard, Music, transcribe

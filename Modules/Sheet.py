@@ -1,30 +1,30 @@
-"""A score, and what joe heard of it, as two pieces of sheet music with the
-same bars.
+"""Sheet music: what joe hears in a recording, on the bars it hears, and a
+score the recording is of, on the score's own.
 
-joe's `.mid` says when a note sounds in seconds, and nothing of beats or bars.
-They are the score's here, through the piece's timing, so the two can be read
-side by side: what joe's sheet shows of rhythm is joe's, and its barlines,
-metre and key are not.
+Each says when in the recording its bars begin, so the two can be read side by
+side while either is heard.
 """
 
-import copy
-from collections import Counter
+from collections import Counter, deque
+from collections.abc import Container
 from dataclasses import dataclass
 from fractions import Fraction
+from pathlib import Path
 
 import numpy as np
-from music21 import bar, chord, clef, key, layout, meter, note, pitch, stream, tempo, tie
+from music21 import bar, chord, clef, key, layout, metadata, meter, note, pitch, stream, tempo, tie
 from music21.instrument import Instrument
 
-from evaluation.piece import SAME_MOMENT, Piece
-from evaluation.score import Played, matches
+from Modules.Scoring import Played
 from Modules.Sections import SECTIONS
+from Modules.Transcribe import Music
 
 # A note the score has and joe missed, or joe has and the score does not: a
 # vermilion that stands apart from black however its colour is seen.
 ASTRAY = "#C43302"
 
 MIDDLE_C = 60
+SAME_MOMENT = 0.03  # seconds within which two players of a pitch are one note
 FASTEST = 0.09  # seconds: joe's rhythms are written in nothing shorter
 HALVES = [Fraction(1, 2 ** power) for power in range(4)]  # of a quarter note
 THIRDS = [Fraction(1, 3), Fraction(1, 6)]
@@ -37,43 +37,69 @@ LENGTHS = [Fraction(length) for length in (4, 3, 2, 1)] + [
 @dataclass(frozen=True)
 class Bar:
     number: int
-    begins: float  # in quarter notes
-    lasts: float
     second: float  # of the recording, when it begins
-    due: int  # the notes the score has in it
-    found: int  # the notes joe has
-    right: int  # the notes joe has that the score does
 
 
 @dataclass(frozen=True)
-class Sheets:
-    score: stream.Score
-    heard: stream.Score
+class Sheet:
+    music: stream.Score
     bars: list[Bar]
 
+    def write(self, path: str | Path) -> None:
+        """As MusicXML."""
+        self.music.write("musicxml", fp=path)
 
-def sheets(piece: Piece, found: list[Played], seconds: float) -> Sheets:
-    """The bars of the recording's first `seconds`: the score's, and joe's."""
-    quarters, times = piece.clock()
-    score = _opening(piece.music(), float(np.interp(seconds, times, quarters)))
+
+def written(music: stream.Score, quarters: list, times: list, seconds: float, due: list[Played] = (),
+            caught: Container[int] = ()) -> Sheet:
+    """A score, as far as a recording's first `seconds` go: `quarters` of its
+    quarter notes and the `times` they fall at in the recording, in step. The
+    notes due that were not caught are coloured."""
+    score = _opening(music, float(np.interp(seconds, times, quarters)))
     if any(one.sharps for one in score.recurse().getElementsByClass(key.KeySignature)):
         _agree_on_key(score)
     else:
         _find_key(score)
-
-    due = piece.played(seconds)
-    pairs = matches(due, found)
-    caught, right = {place for place, _ in pairs}, {place for _, place in pairs}
     _colour(score, quarters, times, due, caught)
-
     measures = list(score.parts[0].getElementsByClass(stream.Measure))
-    edges = [float(one.offset) for one in measures] + [float(score.parts[0].highestTime)]
-    starts = np.interp(edges, quarters, times)
-    in_bar = [np.searchsorted(starts, [each.start for each in notes], side="right") - 1
-              for notes in (due, found, [found[place] for place in sorted(right)])]
-    bars = [Bar(one.number, edges[place], edges[place + 1] - edges[place], round(float(starts[place]), 3),
-                *(int((which == place).sum()) for which in in_bar)) for place, one in enumerate(measures)]
-    return Sheets(score, _heard(measures, bars, found, right, quarters, times), bars)
+    return Sheet(score, [Bar(one.number, round(float(np.interp(one.offset, quarters, times)), 3)) for one in measures])
+
+
+def heard(music: Music, title: str = "", right: Container[int] | None = None) -> Sheet:
+    """What joe hears, on the bars and in the key it hears: a stave above
+    middle C and one below for each section that plays there. When it is said
+    which notes are right, by their places, the others are coloured."""
+    beats = music.beats.through(max((one.end for one in music.notes), default=0.0))
+    beat = Fraction(3, 2) if beats.thirds else Fraction(1)
+    quarters = [float(beat * place) for place in range(len(beats.seconds))]
+    edges = beats.bars()
+    ruled = [(beat * since, beat * until) for since, until in zip(edges, edges[1:])]
+    pickup = beat * beats.places[0]  # what the first bar is without
+    first = 0 if pickup else 1
+
+    score = stream.Score()
+    if title:
+        score.insert(0, metadata.Metadata(title=title))
+    for section in SECTIONS:
+        staves = []
+        for high in (True, False):
+            notes = [(*np.interp([one.start, one.end], beats.seconds, quarters).tolist(), one.pitch,
+                      right is None or place in right)
+                     for place, one in enumerate(music.notes)
+                     if one.section == section and (one.pitch >= MIDDLE_C) == high]
+            if notes:
+                line = _rhythm(notes, quarters, beats.seconds, quarters[-1])
+                staves.append(_stave(ruled, first, pickup, beats.thirds, music.key.sharps, line, high))
+                _name(staves[-1], f"{section}-{'high' if high else 'low'}")
+        for place, stave in enumerate(staves):
+            stave.partName = section.capitalize() if place == 0 else ""
+            score.insert(0, stave)
+        if len(staves) == 2:
+            score.insert(0, layout.StaffGroup(staves, symbol="brace", barTogether=True))
+    if not score.parts:
+        score.insert(0, _stave(ruled, first, pickup, beats.thirds, music.key.sharps, [], True))
+        _name(score.parts[0], "silence")
+    return Sheet(score, [Bar(first + place, round(beats.seconds[edge], 3)) for place, edge in enumerate(edges[:-1])])
 
 
 def _opening(music: stream.Score, until: float) -> stream.Score:
@@ -138,7 +164,7 @@ def spelled(midi: int, sharps: int) -> pitch.Pitch:
     return pitch.Pitch(f"{name}{'#' * accidental if accidental > 0 else '-' * -accidental}{octave}")
 
 
-def _colour(score: stream.Score, quarters: list, times: list, due: list[Played], caught: set[int]) -> None:
+def _colour(score: stream.Score, quarters: list, times: list, due: list[Played], caught: Container[int]) -> None:
     """Colour each note of a score that joe missed."""
     at: dict[int, list[tuple[float, bool]]] = {}
     for place, each in enumerate(due):
@@ -159,37 +185,16 @@ def _colour(score: stream.Score, quarters: list, times: list, due: list[Played],
                     sounding.style.color = ASTRAY
 
 
-def _heard(measures: list, bars: list[Bar], found: list[Played], right: set[int],
-           quarters: list, times: list) -> stream.Score:
-    """joe's notes on the score's bars: a stave above middle C and one below
-    for each section that plays there."""
-    heard = stream.Score()
-    by_second = np.array(times) + np.arange(len(times)) * 1e-9  # so no two are the same
-    for section in SECTIONS:
-        theirs = [(place, one) for place, one in enumerate(found) if one.section == section]
-        staves = []
-        for high in (True, False):
-            notes = [(float(np.interp(one.start, by_second, quarters)), float(np.interp(one.end, by_second, quarters)),
-                      one.pitch, place in right) for place, one in theirs if (one.pitch >= MIDDLE_C) == high]
-            end = bars[-1].begins + bars[-1].lasts
-            notes = [one for one in notes if one[0] < end]
-            if notes:
-                staves.append(_stave(measures, bars, _rhythm(notes, quarters, times, end), high))
-        for place, stave in enumerate(staves):
-            stave.partName = section.capitalize() if place == 0 else ""
-            heard.insert(0, stave)
-        if len(staves) == 2:
-            heard.insert(0, layout.StaffGroup(staves, symbol="brace", barTogether=True))
-    return heard
-
-
 def _rhythm(notes: list, quarters: list, times: list, end: float) -> list[tuple]:
     """Notes as a line of chords, (begins, ends, {pitch: whether it is right}),
     on a grid, each chord cut short where the next begins."""
     grids: dict[int, Fraction] = {}
-    for beat in {int(begins) for begins, *_ in notes}:
+    within: dict[int, list[float]] = {}
+    for begins, *_ in notes:
+        within.setdefault(int(begins), []).append(begins - int(begins))
+    for beat, places in within.items():
         lasts = float(np.diff(np.interp([beat, beat + 1], quarters, times))[0])  # in seconds
-        places = np.array([begins - beat for begins, *_ in notes if int(begins) == beat])
+        places = np.array(places)
 
         def finest(steps: list[Fraction]) -> Fraction:
             return next((step for step in reversed(steps) if step * lasts >= FASTEST), steps[0])
@@ -222,26 +227,31 @@ def _rhythm(notes: list, quarters: list, times: list, end: float) -> list[tuple]
     return line
 
 
-def _stave(measures: list, bars: list[Bar], line: list[tuple], high: bool) -> stream.Part:
-    """A line of chords on a stave with the score's bars."""
-    stave, sharps = stream.Part(), 0
-    for place, (like, one) in enumerate(zip(measures, bars)):
-        measure = stream.Measure(number=one.number)
+def _stave(ruled: list[tuple], first: int, pickup: Fraction, thirds: bool, sharps: int, line: list[tuple],
+           high: bool) -> stream.Part:
+    """A line of chords on a stave, in bars from one quarter note to another."""
+    stave, said, coming = stream.Part(), None, deque(line)
+    for place, (begins, ends) in enumerate(ruled):
+        measure = stream.Measure(number=first + place)
+        lasts = ends - begins
         if place == 0:
             measure.insert(0, clef.TrebleClef() if high else clef.BassClef())
-        for kind in (key.KeySignature, meter.TimeSignature):
-            for said in like.getElementsByClass(kind):
-                measure.insert(0, copy.deepcopy(said))
-                sharps = said.sharps if kind is key.KeySignature else sharps
-        begins = Fraction(one.begins).limit_denominator(48)
-        ends = Fraction(one.begins + one.lasts).limit_denominator(48)
+            measure.insert(0, key.KeySignature(sharps))
+            measure.paddingLeft = pickup
+            lasts += pickup
+        if lasts != said:
+            measure.insert(0, meter.TimeSignature(f"{2 * lasts}/8" if thirds else f"{lasts}/4"))
+            said = lasts
         at = begins
-        for since, until, pitches in line:
-            if since < ends and until > begins:
-                inside = max(since, begins), min(until, ends)
-                _write(measure, begins, at, inside[0], {}, sharps)
-                _write(measure, begins, *inside, pitches, sharps, tied=(since < begins, until > ends))
-                at = inside[1]
+        while coming and coming[0][0] < ends:
+            since, until, pitches = coming[0]
+            inside = max(since, begins), min(until, ends)
+            _write(measure, begins, at, inside[0], {}, sharps)
+            _write(measure, begins, *inside, pitches, sharps, tied=(since < begins, until > ends))
+            at = inside[1]
+            if until > ends:
+                break  # and goes on in the next
+            coming.popleft()
         _write(measure, begins, at, ends, {}, sharps)
         stave.append(measure)
     for measure in stave.getElementsByClass(stream.Measure):
@@ -249,6 +259,13 @@ def _stave(measures: list, bars: list[Bar], line: list[tuple], high: bool) -> st
     stave.makeAccidentals(inPlace=True, overrideStatus=True)
     stave.getElementsByClass(stream.Measure)[-1].rightBarline = bar.Barline("regular")
     return stave
+
+
+def _name(stave: stream.Part, name: str) -> None:
+    """Name a stave in its file, which would otherwise be named at random."""
+    player = Instrument()
+    player.partId = name
+    stave.insert(0, player)
 
 
 def _write(measure: stream.Measure, zero: Fraction, since: Fraction, until: Fraction, pitches: dict[int, bool],

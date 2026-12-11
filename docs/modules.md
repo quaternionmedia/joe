@@ -11,6 +11,7 @@
 - `Transcribe` finds the recording's notes, `Sections` the section of the orchestra that plays
   each, `Beats` where the beats and bars fall, and `Key` the key.
 - `MIDI` keeps them by pitch and writes the `.mid` file, a track to each section.
+- `Sheet` writes the same as sheet music.
 - `Chroma` draws each transform's spectrogram.
 - `save_json()` writes run metadata and note details to a process JSON file.
 
@@ -124,6 +125,24 @@ dotted one where beats divide in three; with no beats to be heard, it is half a 
 The file holds a track for each section that plays, named for it (`strings`, `woodwinds`,
 `brass`), on a channel and with a General MIDI instrument of its own: strings that stay in
 a violin's range are a violin, and woodwinds in a flute's are a flute.
+
+## Sheet
+
+`Sheet.heard(music)` is what joe hears as sheet music, and the pipeline writes it beside the
+`.mid`, as MusicXML:
+- `Data/Output/<timestamp>/MIDI/<recording>_r.musicxml`
+
+It is on the bars joe hears, in the key it hears: a stave above middle C and one below for
+each section that plays. Each note is moved to the nearest place its beat divides into, so
+the sheet can be read, where the `.mid` keeps each note's own moment.
+
+`Sheet.written(score, ...)` is a score the recording is of, as far as the recording goes. Either
+can colour the notes the other does not have. Both say when in the recording each of their
+bars begins.
+
+## Scoring
+
+`Scoring` counts notes against notes, and beats against beats, and reads both from a `.mid`.
 
 ## Note
 

@@ -8,6 +8,7 @@ Writes `Data/Baseline/`, which git ignores: a folder for each piece, and
 """
 
 import json
+import shutil
 import sys
 import tempfile
 from pathlib import Path
@@ -20,8 +21,8 @@ from evaluation.__main__ import SECONDS, transcribe
 from evaluation.piece import FOLDER as FETCHED
 from evaluation.piece import Piece
 from evaluation.pieces import PIECES
-from evaluation.score import read_midi, score_notes, score_sounding
-from evaluation.sheet import Bar, sheets
+from Modules import Sheet
+from Modules.Scoring import Played, matches, score_notes, score_sounding
 
 FOLDER = FETCHED.parent / "Baseline"
 RATE = 44100
@@ -34,33 +35,45 @@ def show(piece: Piece) -> dict:
     piece.fetch()
     folder = FOLDER / piece.name
     folder.mkdir(parents=True, exist_ok=True)
-    midi = folder / "joe.mid"
     with tempfile.TemporaryDirectory() as there:
-        midi.write_bytes(transcribe(piece, Path(there)).read_bytes())
+        written = transcribe(piece, Path(there))
+        shutil.copy(written.file_path, folder / "joe.mid")
+    music = written.music
+    found = [Played(one.start, one.end, one.pitch, one.section) for one in music.notes]
+    played = piece.played(SECONDS)
+    pairs = matches(played, found)
+    caught, right = {place for place, _ in pairs}, {place for _, place in pairs}
 
-    found = read_midi(midi)
     recorded, _ = librosa.load(piece.audio, sr=RATE, mono=False, duration=SECONDS)
     _keep(np.atleast_2d(recorded).T, folder / "recording.mp3")
-    _keep(performed(midi), folder / "joe.mp3")
-    both = sheets(piece, found, SECONDS)
-    both.score.write("musicxml", fp=folder / "score.musicxml")
-    both.heard.write("musicxml", fp=folder / "joe.musicxml")
+    _keep(performed(folder / "joe.mid"), folder / "joe.mp3")
+    score = Sheet.written(piece.music(), *piece.clock(), SECONDS, played, caught)
+    score.write(folder / "score.musicxml")
+    heard = Sheet.heard(music, right=right)
+    heard.write(folder / "joe.musicxml")
 
-    played = piece.played(SECONDS)
     notes, sounding = score_notes(played, found), score_sounding(played, found)
     return {"name": piece.name, "title": piece.title, "size": piece.size, "by": piece.by,
             "licence": piece.licence, "page": piece.page, "imslp": piece.imslp,
             "recording": f"{piece.name}/recording.mp3", "score": f"{piece.name}/score.musicxml",
             "joe": {"audio": f"{piece.name}/joe.mp3", "midi": f"{piece.name}/joe.mid",
-                    "score": f"{piece.name}/joe.musicxml"},
+                    "score": f"{piece.name}/joe.musicxml",
+                    "bars": [{"number": one.number, "second": one.second} for one in heard.bars]},
             "notes": {"f1": round(notes.f1, 3), "precision": round(notes.precision, 3),
                       "recall": round(notes.recall, 3)},
             "sounding": round(sounding.f1, 3),
-            "bars": [_told(one) for one in both.bars]}
+            "bars": _told(score.bars, played, found, right)}
 
 
-def _told(one: Bar) -> dict:
-    return {"number": one.number, "second": one.second, "due": one.due, "found": one.found, "right": one.right}
+def _told(bars: list[Sheet.Bar], due: list[Played], found: list[Played], right: set[int]) -> list[dict]:
+    """Of each bar of the score, when it begins, the notes it has, those joe
+    has in it, and those that are right."""
+    starts = [one.second for one in bars]
+    counts = [np.searchsorted(starts, [each.start for each in notes], side="right") - 1
+              for notes in (due, found, [found[place] for place in sorted(right)])]
+    return [{"number": one.number, "second": one.second}
+            | {name: int((which == place).sum()) for name, which in zip(("due", "found", "right"), counts)}
+            for place, one in enumerate(bars)]
 
 
 def performed(midi: Path) -> np.ndarray:

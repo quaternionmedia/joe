@@ -4,7 +4,7 @@ import numpy as np
 import pytest
 from music21 import midi
 
-from evaluation.score import Played, read_beats, read_midi, score_beats, score_pulse
+from Modules.Scoring import Played, read_beats, read_midi, score_beats, score_pulse
 from Modules.Beats import Beats
 from Modules.Key import Key, find_key
 from Modules.MIDI import MIDI

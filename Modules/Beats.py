@@ -56,8 +56,8 @@ class Beats:
 
     def through(self, second: float) -> "Beats":
         """The same, and beats before and after them: from a recording's start
-        to the first of the bar that begins past a second of it. Where there
-        are none they are half a second apart."""
+        to the first of a bar that begins at a second of it, or after. Where
+        there are none they are half a second apart."""
         seconds, places = list(self.seconds) or [0.0, 0.5], list(self.places) or [0, 1]
         gaps = np.diff(seconds)
         before, after = float(np.median(gaps[:4])), float(np.median(gaps[-4:]))
@@ -67,7 +67,7 @@ class Beats:
             places[:0] = [(places[0] - count + place) % self.size for place in range(count)]
         else:
             seconds[0] = 0.0
-        while seconds[-1] <= second or places[-1]:
+        while seconds[-1] < second or places[-1]:
             seconds.append(seconds[-1] + after)
             places.append((places[-1] + 1) % self.size)
         return Beats(tuple(seconds), tuple(places), self.size, self.thirds)

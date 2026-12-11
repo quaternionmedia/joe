@@ -1,18 +1,22 @@
-"""joe's notes as sheet music, beside the score's."""
+"""joe's notes as sheet music, and a score's."""
 
-from types import SimpleNamespace
+import re
 
 import pytest
-from music21 import chord, key, meter, note, stream
+from music21 import chord, converter, key, meter, note, stream
 
-from evaluation.score import Played
-from evaluation.sheet import ASTRAY, sheets, spelled
+from Modules import Sheet
+from Modules.Beats import Beats
+from Modules.Key import Key
+from Modules.Scoring import Played
 from Modules.Sections import BRASS, STRINGS
+from Modules.Sheet import ASTRAY, spelled
+from Modules.Transcribe import Heard, Music
 
 
-def a_piece(*bars, seconds_a_quarter=0.5, time="4/4", sharps=2):
-    """A piece of one violin's, its bars given as the pitches of their crotchets."""
-    part, played = stream.Part(), []
+def a_score(*bars, time="4/4", sharps=2):
+    """A violin's, its bars given as the pitches of their crotchets."""
+    part = stream.Part()
     part.partName = "Violin"
     for number, pitches in enumerate(bars, start=1):
         measure = stream.Measure(number=number)
@@ -20,60 +24,125 @@ def a_piece(*bars, seconds_a_quarter=0.5, time="4/4", sharps=2):
             measure.insert(0, meter.TimeSignature(time))
             measure.insert(0, key.KeySignature(sharps))
         for pitch in pitches:
-            begins = (part.highestTime + measure.highestTime) * seconds_a_quarter
-            played.append(Played(begins, begins + seconds_a_quarter, pitch))
             measure.append(note.Note(pitch, quarterLength=1))
         part.append(measure)
-    quarters = [float(quarter) for quarter in range(int(part.highestTime) + 1)]
-    return SimpleNamespace(music=lambda: stream.Score([part]), played=lambda seconds: played,
-                           clock=lambda: (quarters, [quarter * seconds_a_quarter for quarter in quarters]))
+    return stream.Score([part])
+
+
+def beats(count, size=4, lasts=0.5, first=0, thirds=False):
+    return Beats(tuple(lasts * place for place in range(count)),
+                 tuple((first + place) % size for place in range(count)), size, thirds)
 
 
 def heard(*notes, section=STRINGS):
-    return [Played(start, end, pitch, section) for start, end, pitch in notes]
+    return tuple(Heard(start, end, pitch, 90, section) for start, end, pitch in notes)
+
+
+def measures(part):
+    return list(part.getElementsByClass(stream.Measure))
+
+
+def written_out(part):
+    """Each bar of a stave, as (offset, length, pitches) of what is in it."""
+    return [[(float(one.offset), float(one.quarterLength), [each.midi for each in one.pitches])
+             for one in measure.notesAndRests] for measure in measures(part)]
 
 
 def colours(score):
     return [one.style.color for one in score.recurse().notes]
 
 
-def test_a_note_is_coloured_where_the_score_and_joe_differ():
-    piece = a_piece([62, 64, 66, 67], [69, 71, 73, 74])
-    found = heard((0.0, 0.5, 62), (0.5, 1.0, 65), (2.0, 2.5, 69))  # right; a semitone out; right
-    both = sheets(piece, found, seconds=4.0)
-    assert colours(both.score) == [None, ASTRAY, ASTRAY, ASTRAY, None, ASTRAY, ASTRAY, ASTRAY]
-    assert colours(both.heard) == [None, ASTRAY, None]
-    assert [(one.due, one.found, one.right) for one in both.bars] == [(4, 2, 1), (4, 1, 1)]
-    assert [one.second for one in both.bars] == [0.0, 2.0]
+def test_joe_s_notes_are_on_the_bars_joe_hears():
+    """Three beats to a bar, at two beats a second."""
+    notes = heard((0.02, 0.98, 72), (1.01, 1.5, 74), (1.5, 2.0, 76), (2.26, 2.5, 77))
+    sheet = Sheet.heard(Music(notes, beats(6, size=3), Key(-1)))
+    part = sheet.music.parts[0]
+    assert part.recurse().getElementsByClass(meter.TimeSignature)[0].ratioString == "3/4"
+    assert part.recurse().getElementsByClass(key.KeySignature)[0].sharps == -1
+    assert written_out(part) == [[(0, 2, [72]), (2, 1, [74])],
+                                 [(0, 1, [76]), (1, 0.5, []), (1.5, 0.5, [77]), (2, 1, [])]]
+    assert [(one.number, one.second) for one in sheet.bars] == [(1, 0.0), (2, 1.5)]
 
 
-def test_the_two_sheets_have_the_same_bars():
-    piece = a_piece([62, 64, 66], [69, 71, 73], [74, 73, 71], time="3/4")
-    # Notes that begin off the beat, overlap, last across a barline, and leave a bar empty.
-    found = heard((0.13, 0.4, 62), (0.62, 1.9, 64), (0.8, 1.1, 50), (0.97, 1.2, 67))
-    both = sheets(piece, found, seconds=4.5)
-    for part in both.heard.parts:
-        bars = list(part.getElementsByClass(stream.Measure))
-        assert [one.number for one in bars] == [1, 2, 3]
-        assert [one.highestTime for one in bars] == pytest.approx([3, 3, 3])
-    assert both.heard.parts[0].recurse().getElementsByClass(key.KeySignature)[0].sharps == 2
+def test_music_that_begins_inside_a_bar_has_a_pickup():
+    """On the last beat of four."""
+    sheet = Sheet.heard(Music(heard((0.0, 0.5, 67), (0.5, 2.5, 72)), beats(5, first=3)))
+    first, second = measures(sheet.music.parts[0])
+    assert [(one.number, one.second) for one in sheet.bars] == [(0, 0.0), (1, 0.5)]
+    assert (first.number, first.highestTime, first.paddingLeft) == (0, 1, 3)
+    assert [one.ratioString for one in sheet.music.recurse().getElementsByClass(meter.TimeSignature)] == ["4/4"]
+    assert [one.pitch.midi for one in second.notes] == [72]
+
+
+def test_beats_that_divide_in_three_are_written_in_quavers_by_threes():
+    notes = heard((0.0, 0.2, 72), (0.2, 0.4, 74), (0.4, 0.6, 76), (0.6, 1.2, 77))
+    part = Sheet.heard(Music(notes, beats(2, size=2, lasts=0.6, thirds=True))).music.parts[0]
+    assert part.recurse().getElementsByClass(meter.TimeSignature)[0].ratioString == "6/8"
+    assert [(begins, pitches) for begins, _, pitches in written_out(part)[0]][:4] == [
+        (0, [72]), (0.5, [74]), (1, [76]), (1.5, [77])]
+
+
+def test_a_bar_cut_short_says_so():
+    places = (0, 1, 2, 3, 0, 1, 0, 1, 2, 3, 0)
+    sheet = Sheet.heard(Music(heard((0.0, 4.9, 72)), Beats(tuple(0.5 * n for n in range(11)), places)))
+    assert [(one.measureNumber, one.ratioString)
+            for one in sheet.music.recurse().getElementsByClass(meter.TimeSignature)] == [
+        (1, "4/4"), (2, "2/4"), (3, "4/4")]
+    assert [one.highestTime for one in measures(sheet.music.parts[0])] == [4, 2, 4]
+
+
+def test_every_bar_is_full_however_the_notes_fall():
+    """Off the beat, overlapping, past a barline, and leaving a bar empty."""
+    notes = heard((0.13, 0.4, 62), (0.62, 1.9, 64), (0.8, 1.1, 50), (0.97, 1.2, 67), (5.1, 5.2, 71))
+    sheet = Sheet.heard(Music(notes, beats(12, size=3)))
+    for part in sheet.music.parts:
+        assert [one.highestTime for one in measures(part)] == pytest.approx([3] * len(sheet.bars))
 
 
 def test_joe_has_a_stave_above_middle_c_and_one_below_for_each_section_that_plays_there():
-    piece = a_piece([62, 64, 66, 67])
-    found = heard((0.0, 0.5, 72), (0.0, 0.5, 48)) + heard((0.5, 1.0, 50), section=BRASS)
-    staves = sheets(piece, found, seconds=2.0).heard.parts
+    notes = heard((0.0, 0.5, 72), (0.0, 0.5, 48)) + heard((0.5, 1.0, 50), section=BRASS)
+    staves = Sheet.heard(Music(notes, beats(4))).music.parts
     assert [(one.partName, [each.pitch.midi for each in one.recurse().notes]) for one in staves] == [
         ("Strings", [72]), ("", [48]), ("Brass", [50])]
 
 
 def test_notes_begun_together_are_a_chord_and_one_held_over_a_bar_is_tied():
-    piece = a_piece([62, 64, 66, 67], [69, 71, 73, 74])
-    found = heard((1.5, 2.5, 66), (1.51, 2.5, 69))
-    bars = list(sheets(piece, found, seconds=4.0).heard.parts[0].getElementsByClass(stream.Measure))
+    notes = heard((1.5, 2.5, 66), (1.51, 2.5, 69))
+    bars = measures(Sheet.heard(Music(notes, beats(8))).music.parts[0])
     first, second = bars[0].notes[0], bars[1].notes[0]
     assert isinstance(first, chord.Chord) and [each.midi for each in first.pitches] == [66, 69]
     assert (first.offset, first.tie.type, second.offset, second.tie.type) == (3, "start", 0, "stop")
+
+
+@pytest.mark.parametrize("music", [Music(), Music(heard((0.0, 0.5, 60)))])
+def test_there_is_a_sheet_whatever_was_heard_and_it_is_the_same_each_time(tmp_path, music):
+    for name in ("once", "again"):
+        Sheet.heard(music, "A take").write(tmp_path / f"{name}.musicxml")
+    once, again = (re.sub("<encoding-date>.*?</encoding-date>", "", (tmp_path / f"{name}.musicxml").read_text("utf-8"))
+                   for name in ("once", "again"))
+    assert once == again
+    assert "A take" in once
+    read = converter.parse(tmp_path / "once.musicxml")
+    assert [one.pitch.midi for one in read.recurse().notes] == [one.pitch for one in music.notes]
+
+
+def test_a_note_is_coloured_where_the_score_and_joe_differ():
+    score = a_score([62, 64, 66, 67], [69, 71, 73, 74])
+    due = [Played(0.5 * place, 0.5 * place + 0.5, pitch)
+           for place, pitch in enumerate((62, 64, 66, 67, 69, 71, 73, 74))]
+    sheet = Sheet.written(score, list(range(9)), [0.5 * place for place in range(9)], 4.0, due, {0, 4})
+    assert colours(sheet.music) == [None, ASTRAY, ASTRAY, ASTRAY, None, ASTRAY, ASTRAY, ASTRAY]
+    assert [(one.number, one.second) for one in sheet.bars] == [(1, 0.0), (2, 2.0)]
+
+    notes = heard((0.0, 0.5, 62), (0.5, 1.0, 65), (2.0, 2.5, 69))
+    assert colours(Sheet.heard(Music(notes, beats(8)), right={0, 2}).music) == [None, ASTRAY, None]
+    assert colours(Sheet.heard(Music(notes, beats(8))).music) == [None, None, None]
+
+
+def test_a_score_goes_as_far_as_the_recording_s_first_seconds():
+    sheet = Sheet.written(a_score(*[[62, 64, 66]] * 5, time="3/4"), [0, 15], [0.0, 7.5], 3.1)
+    assert [one.number for one in sheet.bars] == [1, 2, 3]
+    assert len(measures(sheet.music.parts[0])) == 3
 
 
 @pytest.mark.parametrize("midi, sharps, name", [

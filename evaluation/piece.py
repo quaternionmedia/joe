@@ -14,15 +14,15 @@ from pathlib import Path
 import numpy as np
 from music21 import chord, clef, converter, corpus, interval, key, meter, note, stream
 
-from evaluation.score import Played, Ruled
+from Modules.Scoring import Played, Ruled
 from Modules.Sections import BRASS, STRINGS, WOODWINDS
+from Modules.Sheet import SAME_MOMENT
 
 FOLDER = Path(__file__).resolve().parent.parent / "Data" / "Evaluation"
 TIMINGS = Path(__file__).resolve().parent / "timings"
 
 SIZES = SOLO, SMALL, MEDIUM, LARGE = "solo", "small ensemble", "medium ensemble", "large ensemble"
 
-SAME_MOMENT = 0.03  # seconds within which two players of a pitch are one note
 # Whose part it is, by a word in its name: the first that is there, so a
 # contrabassoon is not a contrabass. The timpani are in no section.
 PLAYERS = {"bassoon": WOODWINDS, "flute": WOODWINDS, "piccolo": WOODWINDS, "oboe": WOODWINDS, "clarinet": WOODWINDS,
