@@ -204,10 +204,10 @@ apart: the binding and the capabilities are its whole access control.
 | `POST /api/voice/transcribe?filename=` | `library` | Transcribes a file in `Data/Audio/` or `Data/Voice/` by name |
 | `POST /api/run`, `/api/run/{filename}` | `library` | Runs the pipeline (`main.py`, up to 120 s) on the newest recording, those named, every one, or the one in the path; answers its output |
 | `GET /api/results/latest` | `library` | The latest pipeline output: every note found |
-| `GET /api/pieces` | `library` | What is in `Data/Pieces/`: each piece's title, its credits, how right joe is, and whether it is being run |
+| `GET /api/pieces`, `/api/pieces/{name}` | `library` | What is in `Data/Pieces/`: each piece's title, its credits, how right joe is, when its bars begin, and whether it is being run |
 | `GET /api/pieces/{name}/{file}` | `library` | A piece's sound, `.mid` and sheet music, of the five files a run leaves, and no other |
-| `POST /api/pieces`, `/api/pieces/{name}/score` | `library` | Writes up to 100 MB, a recording or a score, into `Data/Pieces/` |
-| `POST /api/pieces/{name}/run` | `library` | Runs a piece that was added (`Modules/Pieces.py`, up to 30 minutes), after those asked for before it, one at a time |
+| `POST /api/pieces`, `/api/pieces/{name}/score` | `library` | Writes up to 1 GiB, a recording or a score, into `Data/Pieces/`, while more than 2 GiB of the disk is free |
+| `POST /api/pieces/{name}/run` | `library` | Runs a piece that was added (`Modules/Pieces.py`, up to 30 minutes), after those asked for before it, `JOE_PIECES_AT_ONCE` at a time |
 | `DELETE /api/pieces/{name}` | `library` | Deletes a piece that was added, with its recording and its score |
 | `POST /family/cue` | `family` | Takes a hub's cue: synthesizes up to 16 notes, 64 s at most, into `Data/Audio/` and runs the pipeline on that recording, one take at a time |
 | `GET /family/state` | `family` | The last cue taken, the latest take's file name and note count, and whether one is running |
@@ -298,7 +298,7 @@ checkout, as every command here does, and they are one `Data/`.
 | --- | --- | --- |
 | `POST /api/media` | `JOE_MEDIA_MAX_BYTES` (1 GiB), and `JOE_MEDIA_MAX_SECONDS` (two hours) of sound | Type (`415`) and declared length (`413`) before a byte is read; written to its private directory as it arrives, refused the moment it passes the cap; decoding stops just past the longest sound |
 | `POST /api/audio/upload` | 100 MB | The same: type, then declared length, then written under `Data/Audio/.incoming/` -- served by no route, skipped by the pipeline -- and moved into the library only when whole ([F6](#findings)) |
-| `POST /api/pieces`, `/api/pieces/{name}/score` | 100 MB | The same, under `Data/Pieces/.incoming/`, its kind judged by the suffix of the name given |
+| `POST /api/pieces`, `/api/pieces/{name}/score` | 1 GiB, and none while the disk has 2 GiB or less free | The same, under `Data/Pieces/.incoming/`, its kind judged by the suffix of the name given |
 
 Nothing caps how many uploads are kept: a caller can keep a gigabyte an hour
 per request ([F11](#findings)).
@@ -326,10 +326,12 @@ removed. The voice datapoints -- every segment's WAV and a line of
 - **The CLI** starts npm, uvicorn and, on Windows, `taskkill`, with fixed
   arguments.
 - **A piece** is run by `python -m Modules.Pieces`, given the folder joe
-  named, one at a time, stopped after half an hour or as the server stops.
-  It reads the recording with libsndfile alone, never ffmpeg, and the score
-  with music21. No cap is put on the memory a score unpacks to
-  ([F11](#findings)).
+  named, `JOE_PIECES_AT_ONCE` at a time (one by default), stopped after half
+  an hour or as the server stops; what was asked for and not run is run when
+  it starts again. It reads the recording with libsndfile alone, never
+  ffmpeg, and the score with music21. Each takes up to two and a half
+  gigabytes of memory for half an hour of sound, and no cap is put on the
+  memory a score unpacks to ([F11](#findings)).
 
 **What an error says.** A media route's unforeseen failure answers `500`
 with the exception's message, and `/api/run` answers the pipeline's output;

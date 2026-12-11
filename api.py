@@ -51,6 +51,8 @@ Or via the CLI:
 
 import asyncio
 import functools
+import gzip
+import hashlib
 import json
 import os
 import subprocess
@@ -89,13 +91,15 @@ async def _lifespan(_app):
 
     While it runs, uploaded media is swept as it expires -- even when nothing
     is being asked of it (`_sweep_media`)."""
-    problems = Access.problems()
+    problems = Access.problems() + Pieces.problems()
     for problem in problems:
         print(f"joe: {problem}", file=sys.stderr, flush=True)
     if problems:
         raise RuntimeError("joe will not start on a setting it cannot read (above)")
     for line in Access.banner():
         print(line, file=sys.stderr, flush=True)
+    if Access.allowed("library") and (asked := pieces_runner.resume()):
+        print(f"joe: {asked} piece(s) asked for before joe stopped will be run", file=sys.stderr, flush=True)
     stop = threading.Event()
     threading.Thread(target=_sweep_media, args=(stop,), name="joe-media-sweep", daemon=True).start()
     try:
@@ -304,13 +308,14 @@ async def audio_upload(request: Request):
 
 
 @asynccontextmanager
-async def _incoming(request: Request, folder: Path, filename: str):
+async def _incoming(request: Request, folder: Path, filename: str, most: int | None = None):
     """A request's body as a file, under `folder`'s `.incoming/`, until it is
-    moved or done with. 413 for one over 100 MB: for its declared length,
-    before a byte is read, or the moment it passes that."""
-    too_large = HTTPException(status_code=413, detail="File too large (max 100 MB)")
+    moved or done with. 413 for one over `most` bytes, or 100 MB: for its
+    declared length, before a byte is read, or the moment it passes that."""
+    most = most or _UPLOAD_MAX_BYTES
+    too_large = HTTPException(status_code=413, detail=f"File too large (max {most // 2**20} MB)")
     declared = request.headers.get("content-length", "")
-    if declared.isdigit() and int(declared) > _UPLOAD_MAX_BYTES:
+    if declared.isdigit() and int(declared) > most:
         raise too_large
     incoming = folder / ".incoming"
     incoming.mkdir(parents=True, exist_ok=True)
@@ -320,7 +325,7 @@ async def _incoming(request: Request, folder: Path, filename: str):
         with open(partial, "wb") as out:  # noqa: ASYNC230 -- each chunk as it arrives, as media_upload
             async for chunk in request.stream():
                 written += len(chunk)
-                if written > _UPLOAD_MAX_BYTES:
+                if written > most:
                     raise too_large
                 out.write(chunk)
         yield partial
@@ -922,17 +927,46 @@ def _suffix(file: str, taken: tuple[str, ...]) -> str:
     return suffix
 
 
+_pieces_told: dict = {}  # the list as it was last said, and what it was said of
+
+
 @app.get("/api/pieces", dependencies=LIBRARY)
-def pieces_list():
-    """Every piece, with whether it is "waiting" to be run or "running", and
-    what may be asked of one."""
+def pieces_list(request: Request):
+    """Every piece, without what only the piece itself has, with whether it
+    is "waiting" to be run or "running", and what may be asked of one. It is
+    said again only when it has changed: its `ETag` answers `If-None-Match`
+    with a 304. It is gzipped for a caller that takes that."""
     # Asked first: what comes of a run is kept before it is said to be over.
     states = pieces_runner.states()
-    return {
-        "players": Pieces.PLAYERS, "lengths": Pieces.LENGTHS,
-        "recordings": Pieces.RECORDINGS, "scores": Pieces.SCORES,
-        "pieces": [one | {"state": states.get(one["name"], "")} for one in Pieces.listed()],
-    }
+    listed, changes = Pieces.looked()
+    said_of = (str(Pieces.FOLDER), changes, sorted(states.items()))
+    if _pieces_told.get("of") != said_of:
+        body = json.dumps({
+            "players": Pieces.PLAYERS, "lengths": Pieces.LENGTHS,
+            "recordings": Pieces.RECORDINGS, "scores": Pieces.SCORES,
+            "pieces": [Pieces.brief(one) | {"state": states.get(one["name"], "")} for one in listed],
+        }, ensure_ascii=False).encode()
+        _pieces_told.update({"of": said_of, "body": body, "gzipped": gzip.compress(body, 6),
+                             "tag": f'"{hashlib.sha256(body).hexdigest()[:20]}"'})
+    told = dict(_pieces_told)
+    headers = {"ETag": told["tag"], "Cache-Control": "no-cache", "Vary": "Accept-Encoding"}
+    if told["tag"] in request.headers.get("if-none-match", ""):
+        return Response(status_code=304, headers=headers)
+    if "gzip" in request.headers.get("accept-encoding", ""):
+        return Response(told["gzipped"], media_type="application/json", headers=headers | {"Content-Encoding": "gzip"})
+    return Response(told["body"], media_type="application/json", headers=headers)
+
+
+@app.get("/api/pieces/{name}", dependencies=LIBRARY)
+def piece_told(name: str):
+    """All that is said of a piece, each of its bars and joe's among it,
+    with whether it is "waiting" to be run or "running"."""
+    piece = _piece(name)
+    state = pieces_runner.state(piece)
+    record = Pieces.read(piece)
+    if record is None:
+        raise HTTPException(status_code=404, detail="Piece not found")
+    return record | {"state": state}
 
 
 @app.post("/api/pieces", status_code=201, dependencies=LIBRARY)
@@ -942,7 +976,9 @@ async def piece_add(request: Request, title: str = Query(max_length=200), file: 
     suffix = _suffix(file, Pieces.RECORDINGS)
     if not title.strip():
         raise HTTPException(status_code=422, detail="A piece needs a title")
-    async with _incoming(request, Pieces.FOLDER, f"{uuid.uuid4().hex}{suffix}") as whole:
+    if not Pieces.room():
+        raise HTTPException(status_code=507, detail="joe's disk is nearly full: no piece can be added")
+    async with _incoming(request, Pieces.FOLDER, f"{uuid.uuid4().hex}{suffix}", Pieces.LARGEST) as whole:
         return {"name": Pieces.add(title, whole)}
 
 
@@ -951,7 +987,7 @@ async def piece_score(request: Request, name: str, file: str = Query(max_length=
     """Gives a piece its score, the raw body, in place of any it has."""
     piece = _own_piece(name)
     suffix = _suffix(file, Pieces.SCORES)
-    async with _incoming(request, Pieces.FOLDER, f"{uuid.uuid4().hex}{suffix}") as whole:
+    async with _incoming(request, Pieces.FOLDER, f"{uuid.uuid4().hex}{suffix}", Pieces.LARGEST) as whole:
         Pieces.give_score(piece, whole)
     return {"name": name}
 

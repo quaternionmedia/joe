@@ -9,10 +9,17 @@ same each time.
 
     uv run python -m Modules.Pieces Data/Pieces/<piece>
 
-runs one. A `Runner` runs them one after another, each in a process of its own.
+runs one. A `Runner` runs them in the order asked, each in a process of its
+own, as many at once as `JOE_PIECES_AT_ONCE` says, and what it was asked to run
+and has not is run when joe starts again.
+
+The folder is `JOE_PIECES_DIR`, or `Data/Pieces/` in the checkout. However
+many pieces it has and however many ask, what is said of them is read again
+only where it has changed, and the folder is looked at once a second at most.
 """
 
 import json
+import math
 import os
 import re
 import shutil
@@ -27,7 +34,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-FOLDER = ROOT / "Data" / "Pieces"
+FOLDER = Path(os.environ.get("JOE_PIECES_DIR") or ROOT / "Data" / "Pieces")
 RECORD = "piece.json"
 ADDED = "added"  # the size of a piece that was: the others are the evaluation's
 
@@ -39,8 +46,13 @@ PLAYERS = ("", "piano", "organ", "strings", "woodwinds", "brass")
 LENGTHS = (60, 180, 0)
 LONGEST = 1800  # as long as all of it may be
 PATIENCE = 1800  # seconds a run may take
+LARGEST = 2**30  # bytes a recording or a score may be
+ROOM = 2 * 2**30  # bytes left free on the disk, which no piece is added into
+FRESH = 1.0  # seconds the folder is taken to be as it was when last looked at
 # What a piece is said to be, which a run leaves as it is.
 SAID = ("name", "title", "size", "place", "by", "licence", "page", "imslp", "players", "seconds")
+# What is said of a piece that only the piece itself needs: each bar's, by the second.
+ITS_OWN = ("bars",)
 
 # What a run leaves in a piece's folder, and nothing else there is served.
 SERVED = {
@@ -61,8 +73,80 @@ class Unfit(ValueError):
 
 def listed() -> list[dict]:
     """Every piece, in the order they came."""
-    pieces = [read(one.parent) for one in FOLDER.glob(f"*/{RECORD}")]
-    return sorted((one for one in pieces if one), key=lambda one: (one["place"], one["name"]))
+    return [dict(one) for one in looked()[0]]
+
+
+def looked() -> tuple[list[dict], int]:
+    """Every piece, in the order they came, and how often that has changed:
+    as the folder was when last looked at, if that was less than `FRESH`
+    seconds ago. They are not to be changed."""
+    return _shelf.look()
+
+
+def brief(record: dict) -> dict:
+    """What is said of a piece, without what only the piece itself needs."""
+    told = {key: value for key, value in record.items() if key not in ITS_OWN}
+    if isinstance(told.get("joe"), dict):
+        told["joe"] = {key: value for key, value in told["joe"].items() if key not in ITS_OWN}
+    return told
+
+
+def room() -> bool:
+    """Whether a piece may be added: whether the disk has room left."""
+    FOLDER.mkdir(parents=True, exist_ok=True)
+    return shutil.disk_usage(FOLDER).free > ROOM
+
+
+class _Shelf:
+    """What is said of each piece, read again only when its record has changed."""
+
+    def __init__(self):
+        self._lock = threading.Lock()
+        self._kept: dict[str, tuple[tuple[int, int], dict]] = {}
+        self._folder: Path | None = None
+        self._looked = -math.inf
+        self._listed: list[dict] = []
+        self._changes = 0
+
+    def look(self) -> tuple[list[dict], int]:
+        with self._lock:
+            if self._folder != FOLDER or time.monotonic() - self._looked >= FRESH:
+                self._look()
+            return self._listed, self._changes
+
+    def forget(self, name: str = "") -> None:
+        """Look again when next asked, and read that piece again."""
+        with self._lock:
+            self._looked = -math.inf
+            self._kept.pop(name, None)
+
+    def _look(self) -> None:
+        if self._folder != FOLDER:
+            self._folder, self._kept = FOLDER, {}
+        try:
+            entries = [entry for entry in os.scandir(FOLDER) if not entry.name.startswith(".") and entry.is_dir()]
+        except FileNotFoundError:
+            entries = []
+        kept = {}
+        for entry in entries:
+            try:
+                found = os.stat(os.path.join(entry.path, RECORD))
+            except (FileNotFoundError, NotADirectoryError):
+                continue
+            mark = (found.st_mtime_ns, found.st_size)
+            if (was := self._kept.get(entry.name)) is None or was[0] != mark:
+                if (record := read(Path(entry.path))) is None:
+                    continue
+                was = (mark, record)
+            kept[entry.name] = was
+        if {name: one[0] for name, one in kept.items()} != {name: one[0] for name, one in self._kept.items()}:
+            self._changes += 1
+        self._kept, self._looked = kept, time.monotonic()
+        self._listed = sorted((record for _, record in kept.values()),
+                              key=lambda one: (one.get("place", 0), one.get("name", "")))
+
+
+_shelf = _Shelf()
 
 
 def find(name: str) -> Path:
@@ -86,6 +170,7 @@ def write(piece: Path, record: dict) -> None:
     partial = piece / f".{RECORD}"
     partial.write_text(json.dumps(record, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
     _patiently(lambda: os.replace(partial, piece / RECORD))
+    _shelf.forget(piece.name)
 
 
 def _patiently(does: Callable):
@@ -130,6 +215,7 @@ def give_score(piece: Path, score: Path) -> None:
 
 def remove(piece: Path) -> None:
     shutil.rmtree(piece)
+    _shelf.forget(piece.name)
 
 
 def _given(piece: Path, suffixes: tuple[str, ...]) -> list[Path]:
@@ -246,27 +332,58 @@ def _told(bars: list, due: list, found: list, pairs: list[tuple[int, int]]) -> l
             for place, one in enumerate(bars)]
 
 
-# ─── One after another ────────────────────────────────────────────────────────
+# ─── In the order asked ───────────────────────────────────────────────────────
+
+
+def at_once() -> int:
+    """How many pieces run at once: `JOE_PIECES_AT_ONCE`, or one. One, too,
+    for a setting that cannot be read, which `problems` says."""
+    raw = os.environ.get("JOE_PIECES_AT_ONCE", "1")
+    return int(raw) if raw.isdigit() and 1 <= int(raw) <= 64 else 1
+
+
+def problems() -> list[str]:
+    """Each setting of the pieces' that cannot be read, in a sentence."""
+    raw = os.environ.get("JOE_PIECES_AT_ONCE", "1")
+    if not raw.isdigit() or not 1 <= int(raw) <= 64:
+        return [f"JOE_PIECES_AT_ONCE={raw!r} is not a whole number from 1 to 64"]
+    return []
 
 
 class Runner:
-    """Runs pieces one after another, in the order asked, each in a process of its own."""
+    """Runs pieces in the order asked, so many at once, each in a process of
+    its own. A piece asked for is marked so in its record until its run is
+    over, so what joe was stopped before running can be run when it starts."""
 
-    def __init__(self):
+    def __init__(self, at_once: int | None = None):
+        self._at_once = at_once
         self._lock = threading.Lock()
         self._waiting: deque[Path] = deque()
-        self._running: Path | None = None
-        self._process: subprocess.Popen | None = None
+        self._running: dict[Path, subprocess.Popen | None] = {}
+        self._working = 0
+        self._stopped = False
+        self._asked = 0  # when the last piece was asked for, so no two were at once
 
     def ask(self, piece: Path) -> None:
         """Have a piece run when those asked before it have."""
         with self._lock:
-            if piece == self._running or piece in self._waiting:
+            if self._stopped or piece in self._running or piece in self._waiting:
                 return
+            if (record := read(piece)) is not None and "asked" not in record:
+                self._asked = max(time.time_ns(), self._asked + 1)
+                write(piece, record | {"asked": self._asked})
             self._waiting.append(piece)
-            if self._running is None:
-                self._running = self._waiting.popleft()
-                threading.Thread(target=self._run, name="joe-pieces", daemon=True).start()
+            if self._working < (self._at_once or at_once()):
+                self._working += 1
+                threading.Thread(target=self._work, name="joe-pieces", daemon=True).start()
+
+    def resume(self) -> int:
+        """Ask again for each piece that was asked for and has not been run,
+        in the order it was asked; how many."""
+        asked = sorted((one for one in looked()[0] if "asked" in one), key=lambda one: one["asked"])
+        for one in asked:
+            self.ask(FOLDER / one["name"])
+        return len(asked)
 
     def state(self, piece: Path) -> str:
         """Whether it is "waiting", "running" or, as "", neither."""
@@ -275,43 +392,51 @@ class Runner:
     def states(self) -> dict[str, str]:
         """Of each piece that is waiting or running, by name, which it is."""
         with self._lock:
-            waiting = {piece.name: "waiting" for piece in self._waiting}
-            return waiting | ({self._running.name: "running"} if self._running else {})
+            return {piece.name: "waiting" for piece in self._waiting} | {piece.name: "running" for piece in self._running}
 
     def stop(self) -> None:
-        """Run no more, and end the one that runs."""
+        """Run no more, and end those that run. Each stays asked for."""
         with self._lock:
+            self._stopped = True
             self._waiting.clear()
-            if self._process:
-                self._process.kill()
+            for process in self._running.values():
+                if process:
+                    process.kill()
 
-    def _run(self) -> None:
+    def _work(self) -> None:
         while True:
-            problem = self._run_one(self._running)
             with self._lock:
-                if problem and (record := read(self._running)):
-                    write(self._running, record | {"problem": problem})
-                self._process = None
-                self._running = self._waiting.popleft() if self._waiting else None
-                if self._running is None:
+                if self._stopped or not self._waiting:
+                    self._working -= 1
                     return
+                piece = self._waiting.popleft()
+                self._running[piece] = None
+            problem = self._run_one(piece)
+            with self._lock:
+                _shelf.forget(piece.name)
+                if not self._stopped and (record := read(piece)) is not None and ("asked" in record or problem):
+                    record.pop("asked", None)
+                    write(piece, record | ({"problem": problem} if problem else {}))
+                del self._running[piece]
 
     def _run_one(self, piece: Path) -> str:
         """Run a piece, and say what went wrong, if anything did."""
         try:
             with self._lock:
-                self._process = subprocess.Popen(
+                if self._stopped:
+                    return "It was stopped."
+                process = self._running[piece] = subprocess.Popen(
                     [sys.executable, "-W", "ignore", "-m", "Modules.Pieces", str(piece)], cwd=ROOT,
                     stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE,
                     encoding="utf-8", errors="replace", env=os.environ | {"PYTHONIOENCODING": "utf-8"})
-            said = self._process.communicate(timeout=PATIENCE)[1]
+            said = process.communicate(timeout=PATIENCE)[1]
         except subprocess.TimeoutExpired:
-            self._process.kill()
-            self._process.communicate()
+            process.kill()
+            process.communicate()
             return f"It took more than {PATIENCE // 60} minutes."
         except OSError as problem:
             return f"It could not be started: {problem}"
-        if self._process.returncode == 0:
+        if process.returncode == 0:
             return ""
         return (said.strip().splitlines() or ["It was stopped."])[-1]
 

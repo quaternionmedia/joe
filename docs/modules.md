@@ -159,7 +159,8 @@ Of a recording a few seconds long, it cannot be relied on.
 ## Pieces
 
 A piece is a recording beside what joe hears in it, and beside its score when there is
-one: a folder of `Data/Pieces/`, which git ignores. `Pieces.run` writes, into it:
+one: a folder of `Data/Pieces/`, which git ignores, or of the folder `JOE_PIECES_DIR`
+names. `Pieces.run` writes, into it:
 
 | File | What it is |
 | --- | --- |
@@ -173,6 +174,14 @@ compare page does by hand; `uv run python -m Modules.Pieces Data/Pieces/<piece>`
 too. The first minute is listened to, or three, or all of it, up to half an hour. joe
 judges which section plays each note unless it is said that a piano, an organ or one of
 the sections plays them all. The same recording and score come to the same each time.
+
+A run takes some 20 seconds for a minute and four minutes for half an hour, and a
+process with about a gigabyte of memory, and two and a half for half an hour.
+`JOE_PIECES_AT_ONCE` says how many run at once: one by default. A piece asked for is
+marked `asked` in its `piece.json` until its run is over, so what joe was stopped before
+running is run when it starts again. However many pieces there are, `Pieces.looked`
+reads a `piece.json` again only when it has changed, and looks at the folder once a
+second at most, however many ask.
 
 ## Scoring
 
