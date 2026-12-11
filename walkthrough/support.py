@@ -125,8 +125,7 @@ def arpeggio(rate: int = 22050) -> bytes:
     """The fixture: C4, E4, G4 and C5, half a second each, as a WAV file.
 
     Made rather than committed, so the page shows what it is. Each note has
-    five partials falling off as 1/n, because the pipeline's harmonic check
-    looks for overtones and a bare sine has none.
+    five partials falling off as 1/n: a note of music, not a bare sine.
     """
     import numpy as np
     import soundfile

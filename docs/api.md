@@ -814,14 +814,13 @@ The last cue joe accepted, and how its takes stand.
 ```json
 {"member": "joe",
  "cue": {"number": "3", "name": "Second tune", "fired_at": "2026-10-10T20:00:00+00:00"},
- "state": {"latest": {"file": "cue-3_20261010_200000_123456.wav", "events": 12},
+ "state": {"latest": {"file": "cue-3_20261010_200000_123456.wav", "events": 4},
            "busy": false, "error": null}}
 ```
 
 `cue` is `null` until a cue is accepted. `latest` is the newest take the
 pipeline finished, by its file in `Data/Audio/` and the note events found in it
-across Raw, Harmonic and Percussive -- the count the page's results panel
-shows -- and `null` until one has. `busy` is true while a take is waiting or
+-- the count the page's results panel shows -- and `null` until one has. `busy` is true while a take is waiting or
 running. `error` is the last take's failure, if it failed, and `latest` then
 keeps the take before it.
 

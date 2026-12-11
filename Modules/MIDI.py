@@ -1,125 +1,65 @@
-import os
-import numpy as np
-from music21 import stream, note, midi, pitch 
-from Modules.Note import Note 
+from music21 import midi, pitch
+from Modules.Note import Note
+from Modules.Transcribe import Heard
+
+TICKS_PER_BEAT = 480
+TICKS_PER_SECOND = 2 * TICKS_PER_BEAT  # 120 beats a minute, a .mid file's tempo when it states none
+
 
 class MIDI():
-    """ Midi class to store the midi properties. \n
+    """ The notes found in a recording. \n
         Properties: \n
-            file_path: str, path of midi file. \n
-            transform_type: str, type of transform. \n
-            notes: list of note classes. \n
-            file: midi.MidiFile, midi file. \n
+            file_path: str, path of the .mid file. \n
+            heard: list[Heard], the notes, in the order they begin. \n
+            notes: list[Note], the same by pitch, as save_json() writes them. \n
     """
-    def __init__(self, file_path:str, transform_type:str, unfiltered:np.ndarray, 
-                 filtered:np.ndarray, overtone_weights:list[float], chroma_threshold:float, 
-                 min_duration:float, harmonic_threshold:float): 
+    def __init__(self, file_path: str, heard: list[Heard]):
         self.file_path: str = file_path
-        self.transform_type: str = transform_type
-        #self.transforms: list[Transform] = []
-        self.notes: list[Note] = []
-        self.file: midi.MidiFile = None
-        self.unfiltered: np.ndarray = unfiltered
-        self.filtered: np.ndarray = filtered
-        self.overtone_weights: list[float] = overtone_weights
-        self.chroma_threshold: float = chroma_threshold
-        self.min_duration: float = min_duration
-        self.harmonic_threshold: float = harmonic_threshold
-        self.process_midi()
+        self.heard: list[Heard] = heard
+        self.notes: list[Note] = self.by_pitch()
 
-    def process_midi(self):
-        """ Process midi file. \n """ 
-        # create notes from chroma
-        notes:dict = self.chroma_to_midi()
-        for pitch, start_dur in notes.items(): 
-            note = Note()
-            note.note = self.midi_to_note_name_music21(pitch)
-            note.pitch = pitch
-            note.start_dur = start_dur
-            self.notes.append(note)
+    def by_pitch(self) -> list[Note]:
+        """ One Note for each pitch heard, with the start and duration in seconds of each time it was. \n """
+        notes: dict[int, Note] = {}
+        for one in self.heard:
+            if one.pitch not in notes:
+                notes[one.pitch] = Note()
+                notes[one.pitch].pitch = one.pitch
+                notes[one.pitch].note = pitch.Pitch(midi=one.pitch).nameWithOctave
+            notes[one.pitch].start_dur.append([round(one.start, 3), round(one.end - one.start, 3)])
+        return [notes[number] for number in sorted(notes)]
 
-    def chroma_to_midi(self):
-        """ Convert chromagram to midi and save to file. \n """
-        # Initialize the MIDI stream
-        # # Calculate the key signature
-        # key_signature = self.calculate_key_signature()
+    def write(self):
+        """ Write the notes to the .mid file, each when it was heard. \n """
+        track = midi.MidiTrack(1)
+        now = 0
 
-        # # Add the key signature to the MIDI file
-        # midi_stream.insert(0, key_signature)
+        def add(tick: int, kind, **fields):
+            nonlocal now
+            track.events.append(midi.DeltaTime(track, time=tick - now))
+            event = midi.MidiEvent(track, type=kind, channel=1)
+            for name, value in fields.items():
+                setattr(event, name, value)
+            track.events.append(event)
+            now = tick
 
-        # Calculate the duration of each note 
-        midi_stream:stream.Stream = stream.Stream() 
-        note_durations:dict[int,list] = self.calculate_note() 
+        # A pitch that ends as it begins again ends first.
+        edges = []
+        for one in self.heard:
+            begins, ends = round(one.start * TICKS_PER_SECOND), round(one.end * TICKS_PER_SECOND)
+            edges.append((begins, 1, one.pitch, one.velocity))
+            edges.append((max(ends, begins + 1), 0, one.pitch, 0))
+        add(0, midi.MetaEvents.SET_TEMPO, data=midi.putNumber(500_000, 3))
+        for tick, sounds, number, velocity in sorted(edges):
+            kind = midi.ChannelVoiceMessages.NOTE_ON if sounds else midi.ChannelVoiceMessages.NOTE_OFF
+            add(tick, kind, pitch=number, velocity=velocity)
+        add(now, midi.MetaEvents.END_OF_TRACK, data=b'')
 
-        # Add notes to the MIDI stream
-        for pitch, durations in note_durations.items():
-            for start, duration in durations:
-                new_note = note.Note(pitch)
-                new_note.quarterLength = duration/100
-                new_note.offset = start
-                midi_stream.insert(new_note) 
-
-        # Make sure the output file exists 
-        if not os.path.exists(os.path.dirname(self.file_path)):
-            os.makedirs(os.path.dirname(self.file_path))
-
-        # Save the MIDI stream to file 
-        midi_stream.write('midi', fp=self.file_path)
-
-        return note_durations 
-
-    def calculate_note(self) -> dict[int,list]:
-        """ Calculate the duration of each note. \n 
-            Returns:\n
-                note_durations (dict): Dictionary of note durations {key: pitch ,value: tuple(start, duration)}.
-        """   
-        note_durations:dict[int,list] = {}
-        # takes the first chromagram length as the time step
-        time_steps = len(self.filtered[0]) 
-        for pitch, chroma_data in enumerate(self.filtered):
-            note_active = False
-            start_time = 0 
-            for time_step in range(time_steps):
-                # Use magnitude (np.abs) so that complex STFT values from all
-                # three transforms (Raw, Harmonic, Percussive) are compared on
-                # energy, not just the real part which can be negative.
-                mag = np.abs(chroma_data[time_step])
-                if (not note_active and mag > self.chroma_threshold
-                    and self.has_sufficient_harmonics(pitch, time_step)):
-                    note_active = True
-                    start_time = time_step
-                elif note_active and mag < self.chroma_threshold:
-                    note_active = False
-                    duration = time_step - start_time
-                    if duration > self.min_duration:
-                        if pitch not in note_durations:
-                            note_durations[pitch] = []
-                        note_durations[pitch].append((start_time, duration)) 
-        return note_durations
-
-    def has_sufficient_harmonics(self, pitch:int, time_step:int) -> bool:
-        """ Check if a note has sufficient harmonics. \n
-            Args:\n 
-                pitch (int): Pitch of the note.\n
-                time_step (int): Time step.\n 
-            Returns:\n
-                bool: True if the note has sufficient harmonics, False otherwise.
-        """
-        harmonics_present = 0
-        total_weight = 0 
-
-        # Check the 2nd to 5th harmonics in the Klang overtone series
-        for idx, harmonic in enumerate(range(1, len(self.overtone_weights))): 
-            harmonic_pitch = pitch * harmonic 
-            if harmonic_pitch >= len(self.filtered):
-                break 
-            weight = self.overtone_weights[idx]
-            total_weight += weight
-            if np.abs(self.unfiltered[harmonic_pitch][time_step]) > self.harmonic_threshold:
-                harmonics_present += weight 
-        # Require the weighted sum of the harmonics to be at least half of the total possible weighted sum
-        return (harmonics_present >= total_weight / 2)
-
-    def midi_to_note_name_music21(self, midi_number):
-        note = pitch.Pitch(midi=midi_number)
-        return f"{note.nameWithOctave}"
+        file = midi.MidiFile()
+        file.ticksPerQuarterNote = TICKS_PER_BEAT
+        file.tracks = [track]
+        file.open(self.file_path, 'wb')
+        try:
+            file.write()
+        finally:
+            file.close()

@@ -2,14 +2,15 @@
 
 ## Runtime Flow
 
-`main.py` -> `Audio` -> `Chroma` -> `MIDI` -> `utilities.save_json()`
+`main.py` -> `Audio` -> `Transcribe` -> `MIDI` -> `Chroma` -> `utilities.save_json()`
 
 - `main.py` analyses recordings in `Data/Audio/` -- the newest, those named on its command
   line, or every one with `--all` (`Modules.utilities.audio_files`) -- into a timestamped
   output folder.
 - `Audio` loads audio and orchestrates transform-specific chroma processing.
-- `Chroma` computes and post-processes chromagrams, then emits image outputs.
-- `MIDI` converts processed chroma data into MIDI note events and `.mid` files.
+- `Transcribe` finds the recording's notes.
+- `MIDI` keeps them by pitch and writes the `.mid` file.
+- `Chroma` draws each transform's spectrogram.
 - `save_json()` writes run metadata and note details to a process JSON file.
 
 ## utilities
@@ -25,25 +26,45 @@ It creates multiple `Chroma` instances for different transform types and handles
 ## Chroma
 
 `Audio` does the analysis: the STFT of the recording, its split into harmonic and
-percussive parts (HPSS), and a band-pass filter over each, giving three transform types
-(Raw, Harmonic, Percussive). For each it builds a `Chroma` and a `MIDI`.
+percussive parts (HPSS), giving three transform types (Raw, Harmonic, Percussive). For
+each it builds a `Chroma` and a `MIDI`. The notes are the recording's, so Raw's `MIDI`
+has them and the other two have none.
 
-`Chroma` holds a transform's unfiltered and filtered spectra and plots its spectrogram,
-writing the image to:
+`Chroma` holds a transform's spectrum and plots its spectrogram, writing the image to:
 - `Data/Output/<timestamp>/Chroma/`
+
+## Transcribe
+
+`Transcribe.transcribe(audio, rate)` answers with the notes in a recording: for each, when
+it begins and ends in seconds, its MIDI pitch, and a velocity. It is signal processing,
+with nothing trained:
+
+1. **The spectrum** is constant-Q, three bins to a semitone. The channels are summed in
+   power, so what is out of phase between them, as the two sides of an orchestra are, is
+   kept.
+2. **Each pitch's level** in each frame comes from explaining that spectrum as a sum of
+   harmonic series, one for each pitch from C1 to G7 (non-negative matrix factorisation,
+   with the series fixed). A note's overtones are so counted as that note's.
+3. **A note begins** where a pitch's level rises and the evidence for it is enough. The
+   evidence is a sum in decibels: how loud the pitch is in its passage, how suddenly it
+   comes, how far its partials and its octave stand out, and how far it belongs to the
+   harmony around it and to the middle of the keyboard. The note ends when its level has
+   fallen well below that.
+
+The weights of the evidence are constants, set on two of the pieces `python -m evaluation`
+scores, which is what says what a change to them does ([contributing.md](contributing.md#scoring-the-transcription)).
+
+On a full orchestra it finds under half of the notes, and about half of what it writes is
+a note that was played, begun when it was played; much of the rest is a right pitch begun
+at the wrong moment. It is at its best where attacks are clear, and at its worst in slow,
+quiet music, where held notes swell and it begins them again. It does not tell instruments
+apart, and writes no beats or bars: the `.mid` is in seconds, at a nominal 120 beats a
+minute.
 
 ## MIDI
 
-`MIDI` takes the same spectra, generates note events, and writes `.mid` output to:
-- `Data/Output/<timestamp>/MIDI/`
-
-It stores a series of `Note` objects for downstream save/export operations.
-
-Note detection operates on the complex STFT spectrum. Energy at each frequency bin is measured
-using `np.abs()` (magnitude), which gives correct results across all three transform types
-(Raw, Harmonic, Percussive). Comparing the raw complex value directly would only examine the
-real part — which can be negative — and silently suppresses note detection for HPSS-decomposed
-signals where phase structure differs from the original STFT.
+`MIDI` keeps the notes by pitch, as `Note` objects for `save_json()`, and writes them to:
+- `Data/Output/<timestamp>/MIDI/<recording>_r.mid`
 
 ## Note
 

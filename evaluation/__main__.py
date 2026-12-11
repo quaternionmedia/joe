@@ -23,10 +23,9 @@ SECONDS = 60.0
 
 
 def transcribed(recording: Path, folder: Path) -> list[Played]:
-    """The notes of the `.mid` the pipeline writes for a recording, with
-    `main.py`'s settings."""
+    """The notes of the `.mid` the pipeline writes for a recording."""
     there = str(folder) + os.sep
-    audio = Audio(recording.stem, str(recording), there, there, there, [0.5, 0.4, 0.3, 0.2], 0.3, 0.1, 0.3)
+    audio = Audio(recording.stem, str(recording), there, there, there, 0.1)
     return read_midi(audio.chromas["Raw"].midi.file_path)
 
 

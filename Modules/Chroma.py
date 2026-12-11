@@ -7,15 +7,13 @@ class Chroma():
     """ Chroma class to store the chroma properties. \n
         Properties: \n
             file_path: str, path of chroma file. \n
-            filtered: np.ndarray, filtered chroma data. \n
             midi: the chroma's midi class. \n
             plot_image: np.ndarray, image of chroma data. \n
             transform_type: str, type of transform. \n
             unfiltered: np.ndarray, unfiltered chroma data. \n
     """ 
-    def __init__(self, file_path:str, unfiltered:np.ndarray, filtered:np.ndarray, transform_type:str):
+    def __init__(self, file_path:str, unfiltered:np.ndarray, transform_type:str):
         self.file_path: str = file_path
-        self.filtered: np.ndarray = filtered
         self.transform_type: str = transform_type
         self.unfiltered: np.ndarray = unfiltered
         self.midi: MIDI = None
