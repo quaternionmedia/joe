@@ -20,12 +20,16 @@
 > `--allow` names fewer. [docs/security.md](docs/security.md) is the threat
 > model, and says which settings each program using joe needs.
 
-Joe (named after Joseph Fourier) is an audio workbench for turning audio files into chroma visualizations and MIDI outputs.
+Joe (named after Joseph Fourier) is an audio workbench. It transcribes a recording, from
+one player to an orchestra, into a `.mid` with a track for each section, its beats, bars
+and key, and the same as sheet music, by signal processing alone; and it draws the
+recording's chroma.
 
-The repo has two primary parts:
+The repo has three primary parts:
 
 - Python backend/analysis pipeline (`Modules/`, `main.py`, `api.py`)
 - p5.js + Vite frontend (`src/`)
+- The transcription's scoring, against recordings whose scores are known (`evaluation/`)
 
 ![The piano roll after a recording has been through the pipeline](walkthrough/media/03-in-the-browser-results.png)
 
@@ -41,6 +45,17 @@ picture above comes from. One command runs the suite and all of them:
 ```powershell
 uv run pytest tests walkthrough --doctest-glob=*.md
 ```
+
+## Transcribe recordings
+
+- **A recording or two:** put them in `Data/Audio/` and `uv run joe run`, as below. Each
+  run writes `<name>_r.mid` and `<name>_r.musicxml` under `Data/Output/<timestamp>/MIDI/`.
+- **A dozen, heard and read beside their scores:** [Leo](https://github.com/quaternionmedia/leo)'s
+  Scores page does it by hand, with joe running beside it; its README's
+  [Transcribe your own recordings](https://github.com/quaternionmedia/leo#transcribe-your-own-recordings)
+  has the steps.
+- **What the transcription does, and where it is weak:** [docs/modules.md](docs/modules.md#transcribe).
+- **Changing it, and measuring the change:** [docs/contributing.md](docs/contributing.md#scoring-the-transcription).
 
 ## Quickstart
 
@@ -243,7 +258,8 @@ Input audio is read from `Data/Audio/`.
 ## Project Structure
 
 - `Data/`: input audio and generated outputs (git-ignored)
-- `Modules/`: core Python classes (`Audio`, `Chroma`, `MIDI`, `Note`, utilities), and `Media` and `Analysis` behind the media API — see [docs/modules.md](docs/modules.md)
+- `Modules/`: core Python classes (`Audio`, `Chroma`, `MIDI`, `Note`, utilities), the transcription (`Transcribe`, `Sections`, `Beats`, `Key`, `Sheet`, `Lineup`, `Pieces`), and `Media` and `Analysis` behind the media API — see [docs/modules.md](docs/modules.md)
+- `evaluation/`: the recordings the transcription is scored on, and the scoring — see [docs/contributing.md](docs/contributing.md#scoring-the-transcription)
 - `src/`: frontend source (`p5.js` + Vite) — components, config, sketch
 - `tests/`: Python unit tests; `tests/e2e/` for Playwright E2E tests
 - `docs/`: contributor guide, module reference, API reference
@@ -291,7 +307,7 @@ Each user path, step by step, is a page in [docs/paths/](docs/paths/README.md).
 | [docs/media.md](docs/media.md) | The media API a video editor uses: uploads, transcripts with word times, analysis |
 | [docs/security.md](docs/security.md) | The threat model: what joe serves without authentication, the setting for each part, which each program using joe needs, and the review's findings |
 | [docs/manual-test-plan.md](docs/manual-test-plan.md) | What only a person with a microphone can check, step by step |
-| [docs/modules.md](docs/modules.md) | Python module architecture and data flow |
+| [docs/modules.md](docs/modules.md) | Python module architecture and data flow: the transcription, what it does and how well |
 
 ## Contributing
 

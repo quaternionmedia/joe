@@ -332,7 +332,8 @@ curl -o recording.wav http://localhost:8000/api/audio/capture_20240101_120000.wa
 **Capability:** `library`.
 
 Pieces: recordings beside what joe hears in them, and beside their scores
-([modules.md](modules.md#pieces)). Leo's compare page is made of these routes.
+([modules.md](modules.md#pieces)). Leo's Scores page is made of these routes, which
+Leo's development server passes on from its own `/compared`.
 
 Every piece, without what only the piece itself has: when each of its bars begins,
 which [`GET /api/pieces/{name}`](#get-apipiecesname) has. The list is said again only

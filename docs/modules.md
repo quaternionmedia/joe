@@ -61,12 +61,17 @@ The weights of the evidence are constants, set on some of the pieces `python -m 
 scores, which is what says what a change to them does ([contributing.md](contributing.md#scoring-the-transcription)).
 The same recording gives the same notes each time.
 
-One player, or a few, it hears well: most of the notes, and most of what it writes is
-right. An organ is the exception, whose pipes sound octaves and twelfths that are in no
-score. Of a full orchestra it finds under half of the notes, and over half of what it
-writes is a note that was played, begun when it was played; much of the rest is a right
+One player, or a few instruments together, it hears well: most of the notes, and most of
+what it writes is right. Two are the exception: an organ, whose pipes sound octaves and
+twelfths that are in no score, and a singer with a piano, which it hears no better than
+an orchestra. Of a full orchestra it finds under half of the notes, and over half of what
+it writes is a note that was played, begun when it was played; much of the rest is a right
 pitch begun at the wrong moment. It is at its worst in slow, quiet music, where held notes
-swell and it begins them again.
+swell and it begins them again. It finds no pitch above G7.
+
+How it scores on each piece of the evaluation is in `evaluation/baseline.json`. The
+weights are set on the pieces `evaluation/pieces.py` names in `SET_ON`, so the others say
+how it does on music it was not set on.
 
 ## Sections
 
@@ -102,10 +107,12 @@ how many beats a bar has, and whether a beat divides in two or in three:
 4. **A beat divides in three** where notes fall nearer thirds of beats than halves and
    quarters.
 
-A dance, or anything with an accompaniment, it counts as a listener would, though it may
-hear two beats for each one written, or one for each two. Bars are harder: in most music
-some of them begin on the wrong beat. In a free tempo, as an organ's toccata has, or a slow
-orchestral movement, it cannot be relied on for either.
+Music whose pulse is played out, a dance's or a busy accompaniment's, it counts as a
+listener would, though it may hear two beats for each one written, or one for each two.
+Bars are harder: in most pieces more of them begin on the wrong beat than on the right
+one, a string quartet and a Brandenburg concerto among the exceptions. In a free tempo, as
+an organ's toccata has, a song that follows its words, or a slow orchestral movement, it
+cannot be relied on for either.
 
 ## Key
 
@@ -170,13 +177,13 @@ names. `Pieces.run` writes, into it:
 | `piece.json` | What the piece is, when each bar begins, and how many of its notes joe has |
 
 Pieces are added, run and removed [by the API](api.md#get-apipieces), which Leo's
-compare page does by hand; `uv run python -m Modules.Pieces Data/Pieces/<piece>` runs one
+Scores page (`/scores/`) does by hand, reaching it at `/compared`; `uv run python -m Modules.Pieces Data/Pieces/<piece>` runs one
 too. The first minute is listened to, or three, or all of it, up to half an hour. joe
 judges which section plays each note unless it is said that a piano, an organ or one of
 the sections plays them all. The same recording and score come to the same each time.
 
-A run takes some 20 seconds for a minute and four minutes for half an hour, and a
-process with about a gigabyte of memory, and two and a half for half an hour.
+A run takes some 20 seconds and a gigabyte of memory for a minute of music, and four
+minutes and two and a half gigabytes for half an hour.
 `JOE_PIECES_AT_ONCE` says how many run at once: one by default. A piece asked for is
 marked `asked` in its `piece.json` until its run is over, so what joe was stopped before
 running is run when it starts again. However many pieces there are, `Pieces.looked`
@@ -247,8 +254,12 @@ The other voice modules, each documented through the routes that use it in
 
 ## Final Artifacts
 
-After outputs are generated, `utilities.save_json()` writes process metadata and note details to:
-- `Data/Output/<timestamp>/Process_Data_<timestamp>.json`
+Each run of `main.py` writes, under `Data/Output/<timestamp>/`:
+- `MIDI/<name>_r.mid` and `MIDI/<name>_r.musicxml`, what joe heard in each recording, as
+  a `.mid` and as sheet music
+- `Chroma/`, each transform's spectrogram
+- `Process_Data_<timestamp>.json`, from `utilities.save_json()`: the run's metadata and
+  each note, which the page's Results window loads
 
 ## Access (who may ask for what)
 

@@ -200,23 +200,25 @@ has each route.
 ## 6. Put a recording beside what joe hears in it
 
 A person does this on [Leo](https://github.com/quaternionmedia/leo)'s Scores page, and
-Leo does it here. joe needs `--allow library`, and `JOE_ALLOWED_ORIGINS` naming Leo's
-page; [api.md](../api.md#get-apipieces) has each route.
+Leo does it here; Leo's README says how to start the two. joe needs `--allow library`,
+and `JOE_ALLOWED_ORIGINS` naming Leo's page; [api.md](../api.md#get-apipieces) has each
+route.
 
 1. On the page's **Add**, drop recordings, with their scores in MusicXML or
    MIDI or without, and press **Have joe listen**. Each recording is a piece
-   from then on, and joe listens to them one at a time, in order.
+   from then on, and joe listens to them in the order they came, one at a
+   time unless `JOE_PIECES_AT_ONCE` says more.
 
    - test: tests/test_pieces.py::test_a_recording_becomes_a_piece
    - test: tests/test_pieces.py::test_a_recording_is_of_a_kind_joe_takes
    - test: tests/test_pieces.py::test_a_piece_is_given_a_score_in_place_of_any_it_has
    - test: tests/test_pieces.py::test_pieces_run_one_at_a_time_in_the_order_asked
 
-2. About a minute later, the recording and joe's `.mid` of it are there to
-   hear, and the sheet music of both to read; with a score, joe's notes are
-   marked against it. joe works out by itself how fast it is played, in what
-   key, and whether with its repeats. The same files come to the same each
-   time.
+2. When joe has listened, some twenty seconds for each minute of music, the
+   recording and joe's `.mid` of it are there to hear, and the sheet music of
+   both to read; with a score, joe's notes are marked against it. joe works
+   out by itself how fast it is played, in what key, and whether with its
+   repeats. The same files come to the same each time.
 
    - test: tests/test_pieces.py::test_a_piece_comes_to_its_sound_and_its_sheet_music_and_how_right_joe_is
    - test: tests/test_pieces.py::test_a_piece_with_no_score_is_heard_and_not_judged
