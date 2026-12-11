@@ -121,6 +121,7 @@ AUDIO_DIR  = Path("Data/Audio")
 _HERE    = Path(__file__).parent
 _MAIN_PY = (_HERE / "main.py") if (_HERE / "main.py").exists() else Path("main.py").resolve()
 _PROJECT_ROOT = _MAIN_PY.parent
+PIPELINE_SECONDS = 30 * 60  # a run longer than this is stopped; a symphony's movement takes a few minutes
 AUDIO_EXTENSIONS = {".wav", ".webm", ".mp3", ".ogg", ".flac"}
 MEDIA_TYPES = {
     ".wav": "audio/wav",
@@ -210,10 +211,10 @@ async def _run_main(*args: str) -> dict:
             stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.PIPE,
         )
-        stdout, stderr = await asyncio.wait_for(proc.communicate(), timeout=120)
+        stdout, stderr = await asyncio.wait_for(proc.communicate(), timeout=PIPELINE_SECONDS)
     except asyncio.TimeoutError:
         proc.kill()
-        return {"returncode": -1, "stdout": "", "stderr": "Pipeline timeout (120 s)"}
+        return {"returncode": -1, "stdout": "", "stderr": f"Pipeline timeout ({PIPELINE_SECONDS} s)"}
     except Exception as exc:
         return {"returncode": -1, "stdout": "", "stderr": f"Pipeline error: {exc}"}
     return {
@@ -1111,7 +1112,7 @@ def _run_pipeline(path: Path) -> int:
         [sys.executable, str(_MAIN_PY), path.name],
         cwd=str(_PROJECT_ROOT),
         capture_output=True,
-        timeout=120,
+        timeout=PIPELINE_SECONDS,
         check=False,
     )
     return done.returncode
