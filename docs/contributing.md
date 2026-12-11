@@ -171,19 +171,31 @@ A change to how the pipeline finds notes is scored before and after:
 uv run python -m evaluation
 ```
 
-It runs the pipeline on a minute of each of four orchestral recordings in the
-public domain, and scores the `.mid` against what was played: the notes found
-that were right, the notes played that were found, and the two as one number,
-F1. Two pieces have a bar; the command ends with status 1 when either is under
-it. `sounding` is the same of every pitch sounding from moment to moment,
-which a listener hears and which does not mind where a held note is said to
-begin. The last three columns are the F1 of each section's track against what
-that section played.
+It runs the pipeline on the first minute of each piece in `evaluation/pieces.py`, from
+one player to an orchestra, and scores the `.mid` against what was played: the notes
+found that were right, the notes played that were found, and the two as one number, F1.
+`sounding` is the same of every pitch sounding from moment to moment, which a listener
+hears and which does not mind where a held note is said to begin. The last three columns
+are the F1 of each section's track against what that section played.
 
-The first run fetches the recordings, from archive.org, and their scores, from
-GitHub, into `Data/Evaluation/`. No CI job runs it. What CI runs is
-`tests/test_transcription.py` and `tests/test_sections.py`, on notes they
-synthesize.
+`change` is how far F1 is from the baseline, `evaluation/baseline.json`, and the command
+ends with status 1 when a piece has fallen from it. A change that is meant to move the
+scores keeps the new ones, and commits them:
+
+```powershell
+uv run python -m evaluation --keep
+```
+
+A piece's name scores that piece alone. The weights in `Modules/Transcribe.py` are set on
+Brahms's fourth symphony, so the others say how it does on music it was not set on.
+
+The first run fetches the recordings and their scores into `Data/Evaluation/`; the
+recordings may all be copied and shared, and each says under what licence. A new piece
+wants a score and a recording of it, and is lined up with
+`uv run python -m evaluation.align <name>`.
+
+No CI job runs it. What CI runs is `tests/test_transcription.py` and
+`tests/test_sections.py`, on notes they synthesize, and `tests/test_evaluation.py`.
 
 ## Pull Request Expectations
 

@@ -1,0 +1,58 @@
+{
+  "bach-violin": {
+    "notes": 0.517,
+    "sounding": 0.527
+  },
+  "chopin-mazurka": {
+    "notes": 0.653,
+    "sounding": 0.606
+  },
+  "bach-flute": {
+    "notes": 0.762,
+    "sounding": 0.595
+  },
+  "bach-organ": {
+    "notes": 0.322,
+    "sounding": 0.369
+  },
+  "haydn-quartet": {
+    "notes": 0.546,
+    "sounding": 0.573
+  },
+  "cambini-quintet": {
+    "notes": 0.669,
+    "sounding": 0.634
+  },
+  "schubert-erlkonig": {
+    "notes": 0.341,
+    "sounding": 0.54
+  },
+  "bach-brandenburg": {
+    "notes": 0.603,
+    "sounding": 0.512
+  },
+  "beethoven-octet": {
+    "notes": 0.57,
+    "sounding": 0.584
+  },
+  "vivaldi-spring": {
+    "notes": 0.587,
+    "sounding": 0.582
+  },
+  "brahms-4-i": {
+    "notes": 0.503,
+    "sounding": 0.67
+  },
+  "brahms-4-iii": {
+    "notes": 0.516,
+    "sounding": 0.542
+  },
+  "brahms-2-iv": {
+    "notes": 0.48,
+    "sounding": 0.53
+  },
+  "beethoven-3-ii": {
+    "notes": 0.303,
+    "sounding": 0.652
+  }
+}

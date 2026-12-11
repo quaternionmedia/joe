@@ -1,12 +1,16 @@
-"""What joe's pipeline hears of an orchestra.
+"""What joe's pipeline hears, against what was played.
 
-    uv run python -m evaluation
+    uv run python -m evaluation [--keep] [a piece's name ...]
 
 Runs the pipeline on the first minute of each piece in `evaluation/pieces.py`,
-fetched the first time, and scores the `.mid` it writes against the notes that
-were played. It ends with status 1 when a piece is under its bar.
+or of the ones named, fetched the first time, and scores the `.mid` it writes
+against the notes that were played. Beside each score is how far it is from
+the one in `evaluation/baseline.json`, and it ends with status 1 when a piece
+has fallen from it. `--keep` makes these scores the baseline.
 """
 
+import argparse
+import json
 import os
 import sys
 import tempfile
@@ -15,43 +19,82 @@ from pathlib import Path
 import librosa
 import soundfile
 
-from evaluation.pieces import PIECES, Piece
+from evaluation.piece import SIZES, Piece
+from evaluation.pieces import PIECES
 from evaluation.score import TOLERANCE, Played, read_midi, score_notes, score_sounding
 from Modules.Audio import Audio
 from Modules.Sections import SECTIONS
 
 SECONDS = 60.0
+BASELINE = Path(__file__).resolve().parent / "baseline.json"
+FALLEN = 0.02  # how far under the baseline a piece may be and still be said to keep to it
 
 
-def transcribed(recording: Path, folder: Path) -> list[Played]:
-    """The notes of the `.mid` the pipeline writes for a recording."""
+def transcribe(piece: Piece, folder: Path) -> Path:
+    """The `.mid` the pipeline writes into a folder for the piece's first minute."""
+    excerpt = folder / "excerpt.wav"
+    samples, rate = librosa.load(piece.audio, sr=None, mono=False, duration=SECONDS)
+    soundfile.write(excerpt, samples.T, int(rate))
     there = str(folder) + os.sep
-    audio = Audio(recording.stem, str(recording), there, there, there, 0.1)
-    return read_midi(audio.chromas["Raw"].midi.file_path)
+    audio = Audio(excerpt.stem, str(excerpt), there, there, there, 0.1)
+    return Path(audio.chromas["Raw"].midi.file_path)
 
 
-def evaluate(piece: Piece) -> bool:
-    """Say what a piece scores, and whether that meets its bar, if it has one."""
-    piece.fetch()
-    with tempfile.TemporaryDirectory() as folder:
-        excerpt = Path(folder) / "excerpt.wav"
-        samples, rate = librosa.load(piece.audio, sr=None, mono=False, duration=SECONDS)
-        soundfile.write(excerpt, samples.T, int(rate))
-        found = transcribed(excerpt, Path(folder))
+def evaluate(piece: Piece, found: list[Played], baseline: dict) -> dict:
+    """Say what a piece scores, and return it."""
     played = piece.played(SECONDS)
     notes, sounding = score_notes(played, found), score_sounding(played, found)
-    met = piece.bar is None or notes.f1 >= piece.bar
-    verdict = "watched" if piece.bar is None else f"{'meets' if met else 'UNDER'} {piece.bar:.2f}"
-    row = f"{piece.title:38s}{notes.f1:6.2f}{notes.precision:11.2f}{notes.recall:8.2f}{sounding.f1:10.2f}"
+    was = baseline.get(piece.name)
+    row = f"  {piece.title:46s}{notes.f1:6.2f}" + (f"{notes.f1 - was['notes']:+7.2f}" if was else f"{'new':>7s}")
+    row += f"{notes.precision:11.2f}{notes.recall:8.2f}{sounding.f1:10.2f}"
     for section in SECTIONS:
+        due = piece.played(SECONDS, section)
         given = [note for note in found if note.section == section]
-        row += f"{score_notes(piece.played(SECONDS, section), given).f1:11.2f}"
-    print(f"{row}   {verdict}", flush=True)
-    return met
+        row += f"{score_notes(due, given).f1:11.2f}" if due else f"{'':11s}"
+    print(row.rstrip(), flush=True)
+    return {"notes": round(notes.f1, 3), "sounding": round(sounding.f1, 3)}
+
+
+def fallen(scores: dict, baseline: dict) -> list[str]:
+    """The pieces whose notes are further under the baseline than they may be."""
+    return [name for name, score in scores.items()
+            if name in baseline and score["notes"] < baseline[name]["notes"] - FALLEN]
+
+
+def main() -> int:
+    asked = argparse.ArgumentParser(prog="python -m evaluation", description=__doc__.split("\n")[0])
+    asked.add_argument("names", nargs="*", metavar="piece", help="the pieces to score, or all of them")
+    asked.add_argument("--keep", action="store_true", help="make these scores the baseline")
+    asked = asked.parse_args()
+    if unknown := set(asked.names) - {piece.name for piece in PIECES}:
+        print(f"no such piece: {', '.join(sorted(unknown))}", file=sys.stderr)
+        return 2
+
+    baseline = json.loads(BASELINE.read_text(encoding="utf-8")) if BASELINE.is_file() else {}
+    print(f"A note is right when its pitch begins within {TOLERANCE} s of when it was played.\n")
+    print(f"{'':48s}{'F1':>6s}{'change':>7s}{'precision':>11s}{'recall':>8s}{'sounding':>10s}"
+          + "".join(f"{section:>11s}" for section in SECTIONS))
+    scores = {}
+    for size in SIZES:
+        pieces = [piece for piece in PIECES if piece.size == size and piece.name in (asked.names or [piece.name])]
+        if pieces:
+            print(size)
+        for piece in pieces:
+            piece.fetch()
+            with tempfile.TemporaryDirectory() as folder:
+                found = read_midi(transcribe(piece, Path(folder)))
+            scores[piece.name] = evaluate(piece, found, baseline)
+
+    if asked.keep:
+        baseline |= scores
+        kept = {piece.name: baseline[piece.name] for piece in PIECES if piece.name in baseline}
+        BASELINE.write_text(json.dumps(kept, indent=2) + "\n", encoding="utf-8")
+        return 0
+    if under := fallen(scores, baseline):
+        print(f"\nUnder the baseline: {', '.join(under)}")
+        return 1
+    return 0
 
 
 if __name__ == "__main__":
-    print(f"A note is right when its pitch begins within {TOLERANCE} s of when it was played.\n")
-    print(f"{'':38s}{'F1':>6s}{'precision':>11s}{'recall':>8s}{'sounding':>10s}"
-          + "".join(f"{section:>11s}" for section in SECTIONS))
-    sys.exit(0 if all([evaluate(piece) for piece in PIECES]) else 1)
+    sys.exit(main())

@@ -42,25 +42,28 @@ class Score:
         return 2 * self.right / both if both else 0.0
 
 
-def score_notes(expected: list[Played], found: list[Played], tolerance: float = TOLERANCE) -> Score:
-    """A note is right when one of its pitch begins within `tolerance` of it,
-    and answers for one note only."""
-    right = 0
+def matches(expected: list[Played], found: list[Played], tolerance: float = TOLERANCE) -> list[tuple[int, int]]:
+    """The notes that were found, each as its place in `expected` and its
+    finding's in `found`. A note is found when one of its pitch begins within
+    `tolerance` of it, and a finding answers for one note only."""
+    pairs = []
     for pitch in {note.pitch for note in found}:
-        due = sorted(note.start for note in expected if note.pitch == pitch)
-        heard = sorted(note.start for note in found if note.pitch == pitch)
+        due = sorted((note.start, place) for place, note in enumerate(expected) if note.pitch == pitch)
+        heard = sorted((note.start, place) for place, note in enumerate(found) if note.pitch == pitch)
         while due and heard:
             # Rounded, so a note late by the whole tolerance is right however
             # its seconds are stored.
-            if round(abs(due[0] - heard[0]), 6) <= tolerance:
-                right += 1
-                due.pop(0)
-                heard.pop(0)
+            if round(abs(due[0][0] - heard[0][0]), 6) <= tolerance:
+                pairs.append((due.pop(0)[1], heard.pop(0)[1]))
             elif due[0] < heard[0]:
                 due.pop(0)
             else:
                 heard.pop(0)
-    return Score(len(expected), len(found), right)
+    return pairs
+
+
+def score_notes(expected: list[Played], found: list[Played], tolerance: float = TOLERANCE) -> Score:
+    return Score(len(expected), len(found), len(matches(expected, found, tolerance)))
 
 
 def score_sounding(expected: list[Played], found: list[Played]) -> Score:
