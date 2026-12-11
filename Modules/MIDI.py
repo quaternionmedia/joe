@@ -7,6 +7,9 @@ TICKS_PER_BEAT = 480
 TICKS_PER_SECOND = 2 * TICKS_PER_BEAT  # 120 beats a minute, a .mid file's tempo when it states none
 # General MIDI's string ensemble, clarinet and brass section, counted from nought.
 INSTRUMENTS = {STRINGS: 48, WOODWINDS: 71, BRASS: 61}
+# A section that goes no lower than a pitch, but for a few notes, is one of
+# these: a violin, or a flute.
+HIGH = {STRINGS: (55, 40), WOODWINDS: (60, 73)}
 
 
 class MIDI():
@@ -53,6 +56,14 @@ class MIDI():
             file.close()
 
 
+def instrument(section: str, notes: list[Heard]) -> int:
+    """ The General MIDI instrument for a section's notes, by how low they go. 
+ """
+    lowest, high = HIGH.get(section, (128, None))
+    pitches = sorted(one.pitch for one in notes)
+    return high if pitches[len(pitches) // 20] >= lowest else INSTRUMENTS[section]
+
+
 def _section_events(section: str, notes: list[Heard]) -> list[tuple]:
     """ A section's track: its name, its instrument and its notes, as (tick, kind, fields). \n """
     edges = []
@@ -61,7 +72,7 @@ def _section_events(section: str, notes: list[Heard]) -> list[tuple]:
         edges.append((begins, 1, one.pitch, one.velocity))
         edges.append((max(ends, begins + 1), 0, one.pitch, 0))
     events = [(0, midi.MetaEvents.SEQUENCE_TRACK_NAME, {'data': section.encode()}),
-              (0, midi.ChannelVoiceMessages.PROGRAM_CHANGE, {'data': INSTRUMENTS[section]})]
+              (0, midi.ChannelVoiceMessages.PROGRAM_CHANGE, {'data': instrument(section, notes)})]
     # sorted, so a pitch that ends as it begins again ends first
     for tick, sounds, number, velocity in sorted(edges):
         kind = midi.ChannelVoiceMessages.NOTE_ON if sounds else midi.ChannelVoiceMessages.NOTE_OFF
