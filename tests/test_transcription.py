@@ -13,7 +13,7 @@ from Modules.Audio import Audio
 from Modules.Family import synthesize
 from Modules.MIDI import MIDI
 from Modules.Spectrum import RATE, spectrum, tuning
-from Modules.Transcribe import Heard, transcribe
+from Modules.Transcribe import Heard, Music, transcribe
 
 
 def played(*pitches: int, seconds: float = 0.5) -> tuple[np.ndarray, int]:
@@ -114,7 +114,7 @@ def test_the_midi_file_says_what_was_heard(tmp_path):
     """In seconds, with its velocities; a pitch that ends as it begins again
     is two notes."""
     heard = [Heard(0.25, 1.0, 60, 90), Heard(1.0, 1.5, 60, 40), Heard(1.0, 2.0, 67, 100)]
-    MIDI(str(tmp_path / "three.mid"), heard).write()
+    MIDI(str(tmp_path / "three.mid"), Music(tuple(heard))).write()
 
     notes = read_midi(tmp_path / "three.mid")
     assert [note.pitch for note in notes] == [60, 60, 67]
@@ -131,6 +131,6 @@ def test_the_midi_file_says_what_was_heard(tmp_path):
 
 def test_the_notes_are_kept_by_pitch_in_seconds():
     heard = [Heard(0.25, 1.0, 60, 90), Heard(0.5, 2.0, 67, 100), Heard(1.0, 1.5, 60, 40)]
-    kept = MIDI("unwritten.mid", heard).notes
+    kept = MIDI("unwritten.mid", Music(tuple(heard))).notes
     assert [(note.pitch, note.note, note.start_dur) for note in kept] == [
         (60, "C4", [[0.25, 0.75], [1.0, 0.5]]), (67, "G4", [[0.5, 1.5]])]

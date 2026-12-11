@@ -175,8 +175,10 @@ It runs the pipeline on the first minute of each piece in `evaluation/pieces.py`
 one player to an orchestra, and scores the `.mid` against what was played: the notes
 found that were right, the notes played that were found, and the two as one number, F1.
 `sounding` is the same of every pitch sounding from moment to moment, which a listener
-hears and which does not mind where a held note is said to begin. The last three columns
-are the F1 of each section's track against what that section played.
+hears and which does not mind where a held note is said to begin. `beats` is the F1 of
+where joe hears beats, which may be twice or three times as fast as the score's or half as,
+and `bars` of where it begins each bar, which may not. The last three columns are the F1 of
+each section's track against what that section played.
 
 `change` is how far F1 is from the baseline, `evaluation/baseline.json`, and the command
 ends with status 1 when a piece has fallen from it. A change that is meant to move the
@@ -195,8 +197,9 @@ recordings may all be copied and shared, and each says under what licence. A new
 wants a score and a recording of it, and is lined up with
 `uv run python -m evaluation.align <name>`.
 
-No CI job runs it. What CI runs is `tests/test_transcription.py` and
-`tests/test_sections.py`, on notes they synthesize, and `tests/test_evaluation.py`.
+No CI job runs it. What CI runs is `tests/test_transcription.py`,
+`tests/test_sections.py` and `tests/test_beats.py`, on notes they synthesize, and
+`tests/test_evaluation.py`.
 
 To hear and see a change rather than count it, each recording is put beside joe's `.mid`
 of it, and each score beside joe's notes:

@@ -21,7 +21,8 @@ import soundfile
 
 from evaluation.piece import SIZES, Piece
 from evaluation.pieces import PIECES
-from evaluation.score import TOLERANCE, Played, read_midi, score_notes, score_sounding
+from evaluation.score import (BEAT_TOLERANCE, TOLERANCE, Played, Ruled, read_beats, read_midi, score_beats,
+                              score_notes, score_pulse, score_sounding)
 from Modules.Audio import Audio
 from Modules.Sections import SECTIONS
 
@@ -40,19 +41,26 @@ def transcribe(piece: Piece, folder: Path) -> Path:
     return Path(audio.chromas["Raw"].midi.file_path)
 
 
-def evaluate(piece: Piece, found: list[Played], baseline: dict) -> dict:
+def evaluate(piece: Piece, found: list[Played], heard: Ruled, baseline: dict) -> dict:
     """Say what a piece scores, and return it."""
     played = piece.played(SECONDS)
     notes, sounding = score_notes(played, found), score_sounding(played, found)
+    ruled = piece.ruled(SECONDS)
+    beats, bars = score_pulse(ruled.beats, _within(heard.beats)), score_beats(ruled.bars, _within(heard.bars))
     was = baseline.get(piece.name)
     row = f"  {piece.title:46s}{notes.f1:6.2f}" + (f"{notes.f1 - was['notes']:+7.2f}" if was else f"{'new':>7s}")
-    row += f"{notes.precision:11.2f}{notes.recall:8.2f}{sounding.f1:10.2f}"
+    row += f"{notes.precision:11.2f}{notes.recall:8.2f}{sounding.f1:10.2f}{beats:8.2f}{bars:7.2f}"
     for section in SECTIONS:
         due = piece.played(SECONDS, section)
         given = [note for note in found if note.section == section]
         row += f"{score_notes(due, given).f1:11.2f}" if due else f"{'':11s}"
     print(row.rstrip(), flush=True)
-    return {"notes": round(notes.f1, 3), "sounding": round(sounding.f1, 3)}
+    return {"notes": round(notes.f1, 3), "sounding": round(sounding.f1, 3),
+            "beats": round(beats, 3), "bars": round(bars, 3)}
+
+
+def _within(seconds: list[float]) -> list[float]:
+    return [second for second in seconds if second < SECONDS]
 
 
 def fallen(scores: dict, baseline: dict) -> list[str]:
@@ -71,8 +79,9 @@ def main() -> int:
         return 2
 
     baseline = json.loads(BASELINE.read_text(encoding="utf-8")) if BASELINE.is_file() else {}
-    print(f"A note is right when its pitch begins within {TOLERANCE} s of when it was played.\n")
-    print(f"{'':48s}{'F1':>6s}{'change':>7s}{'precision':>11s}{'recall':>8s}{'sounding':>10s}"
+    print(f"A note is right when its pitch begins within {TOLERANCE} s of when it was played, and a beat\n"
+          f"or a bar within {BEAT_TOLERANCE} s; a beat may be half of the score's, or two or three of them.\n")
+    print(f"{'':48s}{'F1':>6s}{'change':>7s}{'precision':>11s}{'recall':>8s}{'sounding':>10s}{'beats':>8s}{'bars':>7s}"
           + "".join(f"{section:>11s}" for section in SECTIONS))
     scores = {}
     for size in SIZES:
@@ -82,8 +91,9 @@ def main() -> int:
         for piece in pieces:
             piece.fetch()
             with tempfile.TemporaryDirectory() as folder:
-                found = read_midi(transcribe(piece, Path(folder)))
-            scores[piece.name] = evaluate(piece, found, baseline)
+                written = transcribe(piece, Path(folder))
+                found, heard = read_midi(written), read_beats(written)
+            scores[piece.name] = evaluate(piece, found, heard, baseline)
 
     if asked.keep:
         baseline |= scores

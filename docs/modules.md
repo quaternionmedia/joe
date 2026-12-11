@@ -8,7 +8,8 @@
   line, or every one with `--all` (`Modules.utilities.audio_files`) -- into a timestamped
   output folder.
 - `Audio` loads audio and orchestrates transform-specific chroma processing.
-- `Transcribe` finds the recording's notes, and `Sections` the section of the orchestra that plays each.
+- `Transcribe` finds the recording's notes, `Sections` the section of the orchestra that plays
+  each, `Beats` where the beats and bars fall, and `Key` the key.
 - `MIDI` keeps them by pitch and writes the `.mid` file, a track to each section.
 - `Chroma` draws each transform's spectrogram.
 - `save_json()` writes run metadata and note details to a process JSON file.
@@ -36,9 +37,9 @@ shows, so a long recording is drawn as fast as a short one. The image is written
 
 ## Transcribe
 
-`Transcribe.transcribe(audio, rate)` answers with the notes in a recording: for each, when
-it begins and ends in seconds, its MIDI pitch, a velocity, and its section. It is signal
-processing, with nothing trained:
+`Transcribe.listen(audio, rate)` answers with what is heard in a recording: its notes, and
+its beats and key. Of each note it says when it begins and ends in seconds, its MIDI pitch,
+a velocity, and its section. It is signal processing, with nothing trained:
 
 1. **The spectrum** has three bins to a semitone, at the pitch the players are tuned to,
    which is worked out first. The channels are summed in power, so what is out of phase
@@ -53,6 +54,7 @@ processing, with nothing trained:
    octave and twelfth are, how suddenly it comes, and how near it is to the middle of the
    keyboard. The note ends when its level has fallen well below that.
 4. **Each note's section** is what `Sections` makes of its tone.
+5. **The beats, bars and key** are what `Beats` and `Key` make of the notes.
 
 The weights of the evidence are constants, set on some of the pieces `python -m evaluation`
 scores, which is what says what a change to them does ([contributing.md](contributing.md#scoring-the-transcription)).
@@ -63,8 +65,7 @@ right. An organ is the exception, whose pipes sound octaves and twelfths that ar
 score. Of a full orchestra it finds under half of the notes, and over half of what it
 writes is a note that was played, begun when it was played; much of the rest is a right
 pitch begun at the wrong moment. It is at its worst in slow, quiet music, where held notes
-swell and it begins them again. It writes no beats or bars: the `.mid` is in seconds, at a
-nominal 120 beats a minute.
+swell and it begins them again.
 
 ## Sections
 
@@ -86,10 +87,39 @@ is readiest to hear the woodwinds, and misses most brass that is not loud. It do
 woodwind from another, a pitch two sections play together goes to one of them, and it has
 no section for a keyboard: a piano alone, or an organ, is the strings' or the woodwinds'.
 
+## Beats
+
+`Beats.find_beats(notes, spectrum)` answers with when each beat falls, its place in its bar,
+how many beats a bar has, and whether a beat divides in two or in three:
+
+1. **A beat is heard** where new sound begins, long notes begin, and the harmony changes.
+2. **The beats** are the run of them that hears the most of that, at a tempo that changes
+   little from each to the next: a quarter of a second to a second and a half, and half a
+   second sooner than either.
+3. **Bars begin**, of two, three or four beats, where the harmony changes most, and the bass
+   and the long notes begin.
+4. **A beat divides in three** where notes fall nearer thirds of beats than halves and
+   quarters.
+
+A dance, or anything with an accompaniment, it counts as a listener would, though it may
+hear two beats for each one written, or one for each two. Bars are harder: in most music
+some of them begin on the wrong beat. In a free tempo, as an organ's toccata has, or a slow
+orchestral movement, it cannot be relied on for either.
+
+## Key
+
+`Key.find_key(notes)` answers with the key signature, and whether the key is minor, by how
+long each pitch class sounds. It is one key for the whole recording.
+
 ## MIDI
 
 `MIDI` keeps the notes by pitch, as `Note` objects for `save_json()`, and writes them to:
 - `Data/Output/<timestamp>/MIDI/<recording>_r.mid`
+
+A note is at the moment it was heard, to the millisecond, and the ticks count the beats: the
+tempo changes at each, so the bars and beats of whatever opens the file are the music's. Its
+first track has the tempos, the time signature and the key. A beat is a quarter note, or a
+dotted one where beats divide in three; with no beats to be heard, it is half a second.
 
 The file holds a track for each section that plays, named for it (`strings`, `woodwinds`,
 `brass`), on a channel and with a General MIDI instrument of its own: strings that stay in

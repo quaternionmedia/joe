@@ -11,7 +11,7 @@ from music21 import bar, meter, midi, note, stream
 
 from evaluation.__main__ import BASELINE, fallen
 from evaluation.align import _rising, _settled, align
-from evaluation.piece import SIZES, begun_later, played_through
+from evaluation.piece import SIZES, beaten, begun_later, played_through
 from evaluation.pieces import PIECES
 from evaluation.score import Played, matches, read_midi, score_notes, score_sounding
 
@@ -82,12 +82,22 @@ def test_a_midi_file_is_read_in_seconds_by_its_tempo(tmp_path):
 
 def test_a_pitch_two_players_begin_together_is_one_note(monkeypatch):
     piece = PIECES[0]
-    monkeypatch.setattr(type(piece), "_notes", lambda self: [
+    monkeypatch.setattr(type(piece), "_read", lambda self: {"notes": [
         [1.00, 1.5, 60, "strings"], [1.01, 2.0, 60, "brass"],  # doubled, one of them longer
         [1.00, 1.5, 64, "strings"],
-        [61.0, 62.0, 60, "strings"], [-0.1, 0.2, 60, "strings"]])  # one past the excerpt, one before it
+        [61.0, 62.0, 60, "strings"], [-0.1, 0.2, 60, "strings"]]})  # one past the excerpt, one before it
     assert sorted((note.pitch, note.end) for note in piece.played(60)) == [(60, 2.0), (64, 1.5)]
     assert [(note.pitch, note.end) for note in piece.played(60, "brass")] == [(60, 2.0)]
+
+
+def test_a_score_s_beats_are_its_time_signature_s_and_a_pickup_is_the_end_of_a_bar():
+    part = stream.Part()
+    pickup = stream.Measure([meter.TimeSignature("6/8"), note.Note("C4", quarterLength=0.5)], number=0)
+    part.append([pickup, stream.Measure([note.Note("C4", quarterLength=3)], number=1),
+                 stream.Measure([meter.TimeSignature("2/4"), note.Note("C4", quarterLength=2)], number=2)])
+    beats, bars = beaten(part)
+    assert beats == [0.5, 2.0, 3.5, 4.5]
+    assert bars == [0.5, 3.5]
 
 
 def test_every_size_has_its_pieces_and_every_piece_its_timing_and_baseline():
