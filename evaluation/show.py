@@ -4,9 +4,10 @@ of it, and each score beside joe's notes.
     uv run python -m evaluation.show [a piece's name ...]
 
 Writes the pieces to `Data/Pieces/`, which git ignores, beside those added by
-hand. Leo's compare page shows them.
+hand. Leo's Scores page shows them.
 """
 
+import argparse
 import sys
 import tempfile
 from pathlib import Path
@@ -38,11 +39,19 @@ def show(piece: Piece, place: int) -> dict:
     return record
 
 
-def main(names: list[str]) -> None:
+def main(names: list[str] | None = None) -> int:
+    asked = argparse.ArgumentParser(prog="python -m evaluation.show", description=__doc__.split("\n\n")[0])
+    asked.add_argument("names", nargs="*", metavar="piece", help="the pieces to write, or all of them")
+    names = asked.parse_args(names).names
+    if unknown := set(names) - {piece.name for piece in PIECES}:
+        print(f"no such piece: {', '.join(sorted(unknown))}; there are {', '.join(piece.name for piece in PIECES)}",
+              file=sys.stderr)
+        return 2
     for place, piece in enumerate(PIECES):
         if not names or piece.name in names:
             print(f"{piece.title}: {show(piece, place)['notes']['f1']:.2f}", flush=True)
+    return 0
 
 
 if __name__ == "__main__":
-    main(sys.argv[1:])
+    sys.exit(main())
