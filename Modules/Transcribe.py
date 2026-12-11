@@ -7,25 +7,22 @@ nothing trained.
    says how much of each pitch sounds in each frame (`pitch_levels`).
 3. A note begins where a pitch's level rises and the evidence for it, counted
    in decibels, is enough (`evidence`, `find_notes`).
+4. Each note's tone says which section of an orchestra plays it
+   (`Modules.Sections`).
 
-`transcribe` does all three, and is all a caller needs.
+`transcribe` does all four, and is all a caller needs.
 """
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 import librosa
 import numpy as np
 from scipy.ndimage import gaussian_filter1d, maximum_filter1d, uniform_filter1d
 
-# The spectrum: 100 semitones from A0, three bins to each, 43 frames a second.
-RATE = 22050
-HOP = 512
-FRAMES_PER_SECOND = RATE / HOP
-BINS_PER_OCTAVE = 36
-LOWEST_BIN_HZ = librosa.midi_to_hz(21)
-BINS = 300
-# A bin's bandwidth as a share of its frequency, as librosa's constant-Q has it.
-BANDWIDTH = (2 ** (2 / BINS_PER_OCTAVE) - 1) / (2 ** (2 / BINS_PER_OCTAVE) + 1)
+from Modules.Sections import STRINGS, sections
+from Modules.Spectrum import (BINS, FRAMES_PER_SECOND, HOP, RATE, bin_hz, bin_of, decibels, spectrum,
+                              window_lengths)
+
 SILENCE = 1e-3  # the loudest bin's amplitude, -60 dB of full scale, below which nothing sounds
 
 # The pitches looked for, C1 to G7, as MIDI numbers.
@@ -54,12 +51,14 @@ ONSET = 6.0  # a note's start is where its pitch comes within this of its level
 
 @dataclass(frozen=True)
 class Heard:
-    """One note: seconds from the recording's start, a MIDI pitch, a MIDI velocity."""
+    """One note: seconds from the recording's start, a MIDI pitch, a MIDI velocity,
+    and the section of the orchestra playing it."""
 
     start: float
     end: float
     pitch: int
     velocity: int
+    section: str = STRINGS
 
 
 def transcribe(audio: np.ndarray, rate: float, shortest: float = 0.1) -> list[Heard]:
@@ -73,27 +72,8 @@ def transcribe(audio: np.ndarray, rate: float, shortest: float = 0.1) -> list[He
     shown = spectrum(channels)
     if shown.max() < SILENCE:
         return []
-    return find_notes(pitch_levels(shown), shown, shortest)
-
-
-def spectrum(channels: np.ndarray) -> np.ndarray:
-    """Amplitude by bin and frame. Channels add in power: what is out of phase
-    between them, as the sides of an orchestra are, is not lost."""
-    power = sum(np.abs(librosa.cqt(channel, sr=RATE, hop_length=HOP, fmin=LOWEST_BIN_HZ,
-                                   n_bins=BINS, bins_per_octave=BINS_PER_OCTAVE)) ** 2
-                for channel in channels)
-    # librosa scales each bin by the root of its window's length; undone, a
-    # partial measures the same whatever its pitch.
-    return (2 * np.sqrt(power / len(channels)) / np.sqrt(_window_lengths())[:, None]).astype(np.float32)
-
-
-def _bin_hz() -> np.ndarray:
-    return LOWEST_BIN_HZ * 2 ** (np.arange(BINS) / BINS_PER_OCTAVE)
-
-
-def _window_lengths() -> np.ndarray:
-    """In samples, by bin."""
-    return RATE / (_bin_hz() * BANDWIDTH)
+    notes = find_notes(pitch_levels(shown), shown, shortest)
+    return [replace(note, section=section) for note, section in zip(notes, sections(notes, shown))]
 
 
 def harmonic_series() -> np.ndarray:
@@ -103,7 +83,7 @@ def harmonic_series() -> np.ndarray:
     for pitch in PITCHES:
         partials = librosa.midi_to_hz(pitch) * np.arange(1, PARTIALS + 1)
         partials = partials[partials < 0.85 * RATE / 2]
-        off = (partials[:, None] - _bin_hz()) * _window_lengths() / RATE
+        off = (partials[:, None] - bin_hz()) * window_lengths() / RATE
         with np.errstate(divide="ignore", invalid="ignore"):
             seen = np.abs(np.where(np.isclose(np.abs(off), 1), 0.5, np.sinc(off) / (1 - off ** 2)))
         strengths = np.arange(1, len(partials) + 1) ** -ROLL_OFF
@@ -130,10 +110,6 @@ def pitch_levels(shown: np.ndarray) -> np.ndarray:
     return np.hstack(blocks)
 
 
-def _decibels(amplitude: np.ndarray) -> np.ndarray:
-    return 20 * np.log10(amplitude + 1e-5)
-
-
 def _attack(levels: np.ndarray) -> np.ndarray:
     """The loudest from each frame to `ATTACK_FRAMES` on."""
     return maximum_filter1d(levels, ATTACK_FRAMES, axis=1, origin=-(ATTACK_FRAMES // 2))
@@ -158,8 +134,8 @@ def _shifted(levels: np.ndarray, semitones: int) -> np.ndarray:
 def _partial_contrast(shown: np.ndarray, partial: int) -> np.ndarray:
     """How far each pitch's `partial` stands over the spectrum four bins
     either side of it, from -10 to 30 dB."""
-    spectrum_db = _decibels(shown / np.percentile(shown, 99))
-    bins = np.round(np.log2(librosa.midi_to_hz(PITCHES) * partial / LOWEST_BIN_HZ) * BINS_PER_OCTAVE).astype(int)
+    spectrum_db = decibels(shown / np.percentile(shown, 99))
+    bins = bin_of(librosa.midi_to_hz(PITCHES) * partial)
     held = (bins >= 4) & (bins < BINS - 5)
     at = bins[held]
     contrast = np.zeros((len(PITCHES), shown.shape[1]))
@@ -200,7 +176,7 @@ def find_notes(levels: np.ndarray, shown: np.ndarray, shortest: float) -> list[H
     # Decibels under the passage: the loudest within two seconds, and partly
     # the loudest of the recording.
     passage = maximum_filter1d(uniform_filter1d(loudest, 5), int(4 * FRAMES_PER_SECOND))
-    under = _decibels(levels / (loud ** 0.4 * np.maximum(passage, loud * 1e-3) ** 0.6))
+    under = decibels(levels / (loud ** 0.4 * np.maximum(passage, loud * 1e-3) ** 0.6))
     attack = _attack(under)
     rise = _rise(under, RISE_FRAMES)
     begins = ((rise == maximum_filter1d(rise, 5, axis=1)) & (rise > RISE_LEAST) & (attack > FLOOR)

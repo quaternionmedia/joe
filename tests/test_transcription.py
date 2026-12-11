@@ -95,7 +95,7 @@ def test_the_midi_file_says_what_was_heard(tmp_path):
     file.open(str(tmp_path / "three.mid"))
     file.read()
     file.close()
-    begun = [event for event in file.tracks[0].events if event.isNoteOn()]
+    begun = [event for track in file.tracks for event in track.events if event.isNoteOn()]
     assert [event.velocity for event in begun] == [90, 40, 100]
 
 

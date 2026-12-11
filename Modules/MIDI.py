@@ -1,9 +1,12 @@
 from music21 import midi, pitch
 from Modules.Note import Note
+from Modules.Sections import BRASS, SECTIONS, STRINGS, WOODWINDS
 from Modules.Transcribe import Heard
 
 TICKS_PER_BEAT = 480
 TICKS_PER_SECOND = 2 * TICKS_PER_BEAT  # 120 beats a minute, a .mid file's tempo when it states none
+# General MIDI's string ensemble, clarinet and brass section, counted from nought.
+INSTRUMENTS = {STRINGS: 48, WOODWINDS: 71, BRASS: 61}
 
 
 class MIDI():
@@ -30,36 +33,50 @@ class MIDI():
         return [notes[number] for number in sorted(notes)]
 
     def write(self):
-        """ Write the notes to the .mid file, each when it was heard. \n """
-        track = midi.MidiTrack(1)
-        now = 0
-
-        def add(tick: int, kind, **fields):
-            nonlocal now
-            track.events.append(midi.DeltaTime(track, time=tick - now))
-            event = midi.MidiEvent(track, type=kind, channel=1)
-            for name, value in fields.items():
-                setattr(event, name, value)
-            track.events.append(event)
-            now = tick
-
-        # A pitch that ends as it begins again ends first.
-        edges = []
-        for one in self.heard:
-            begins, ends = round(one.start * TICKS_PER_SECOND), round(one.end * TICKS_PER_SECOND)
-            edges.append((begins, 1, one.pitch, one.velocity))
-            edges.append((max(ends, begins + 1), 0, one.pitch, 0))
-        add(0, midi.MetaEvents.SET_TEMPO, data=midi.putNumber(500_000, 3))
-        for tick, sounds, number, velocity in sorted(edges):
-            kind = midi.ChannelVoiceMessages.NOTE_ON if sounds else midi.ChannelVoiceMessages.NOTE_OFF
-            add(tick, kind, pitch=number, velocity=velocity)
-        add(now, midi.MetaEvents.END_OF_TRACK, data=b'')
+        """ Write the notes to the .mid file, each when it was heard, a track to each section heard. \n """
+        tempo = midi.MidiTrack(0)
+        _fill(tempo, [(0, midi.MetaEvents.SET_TEMPO, {'data': midi.putNumber(500_000, 3)})])
+        tracks = [tempo]
+        for number, section in enumerate(SECTIONS, start=1):
+            notes = [one for one in self.heard if one.section == section]
+            if notes:
+                tracks.append(midi.MidiTrack(number))
+                _fill(tracks[-1], _section_events(section, notes), channel=number)
 
         file = midi.MidiFile()
         file.ticksPerQuarterNote = TICKS_PER_BEAT
-        file.tracks = [track]
+        file.tracks = tracks
         file.open(self.file_path, 'wb')
         try:
             file.write()
         finally:
             file.close()
+
+
+def _section_events(section: str, notes: list[Heard]) -> list[tuple]:
+    """ A section's track: its name, its instrument and its notes, as (tick, kind, fields). \n """
+    edges = []
+    for one in notes:
+        begins, ends = round(one.start * TICKS_PER_SECOND), round(one.end * TICKS_PER_SECOND)
+        edges.append((begins, 1, one.pitch, one.velocity))
+        edges.append((max(ends, begins + 1), 0, one.pitch, 0))
+    events = [(0, midi.MetaEvents.SEQUENCE_TRACK_NAME, {'data': section.encode()}),
+              (0, midi.ChannelVoiceMessages.PROGRAM_CHANGE, {'data': INSTRUMENTS[section]})]
+    # sorted, so a pitch that ends as it begins again ends first
+    for tick, sounds, number, velocity in sorted(edges):
+        kind = midi.ChannelVoiceMessages.NOTE_ON if sounds else midi.ChannelVoiceMessages.NOTE_OFF
+        events.append((tick, kind, {'pitch': number, 'velocity': velocity}))
+    return events
+
+
+def _fill(track: midi.MidiTrack, events: list[tuple], channel: int = 1):
+    """ Put (tick, kind, fields) events on a track, in the order they come, and end it. \n """
+    now = 0
+    for tick, kind, fields in events + [(None, midi.MetaEvents.END_OF_TRACK, {'data': b''})]:
+        tick = now if tick is None else tick
+        track.events.append(midi.DeltaTime(track, time=tick - now))
+        event = midi.MidiEvent(track, type=kind, channel=channel)
+        for name, value in fields.items():
+            setattr(event, name, value)
+        track.events.append(event)
+        now = tick

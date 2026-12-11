@@ -177,11 +177,13 @@ that were right, the notes played that were found, and the two as one number,
 F1. Two pieces have a bar; the command ends with status 1 when either is under
 it. `sounding` is the same of every pitch sounding from moment to moment,
 which a listener hears and which does not mind where a held note is said to
-begin.
+begin. The last three columns are the F1 of each section's track against what
+that section played.
 
 The first run fetches the recordings, from archive.org, and their scores, from
 GitHub, into `Data/Evaluation/`. No CI job runs it. What CI runs is
-`tests/test_transcription.py`, on notes it synthesizes.
+`tests/test_transcription.py` and `tests/test_sections.py`, on notes they
+synthesize.
 
 ## Pull Request Expectations
 

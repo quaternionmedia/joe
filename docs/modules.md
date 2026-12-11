@@ -8,8 +8,8 @@
   line, or every one with `--all` (`Modules.utilities.audio_files`) -- into a timestamped
   output folder.
 - `Audio` loads audio and orchestrates transform-specific chroma processing.
-- `Transcribe` finds the recording's notes.
-- `MIDI` keeps them by pitch and writes the `.mid` file.
+- `Transcribe` finds the recording's notes, and `Sections` the section of the orchestra that plays each.
+- `MIDI` keeps them by pitch and writes the `.mid` file, a track to each section.
 - `Chroma` draws each transform's spectrogram.
 - `save_json()` writes run metadata and note details to a process JSON file.
 
@@ -36,8 +36,8 @@ has them and the other two have none.
 ## Transcribe
 
 `Transcribe.transcribe(audio, rate)` answers with the notes in a recording: for each, when
-it begins and ends in seconds, its MIDI pitch, and a velocity. It is signal processing,
-with nothing trained:
+it begins and ends in seconds, its MIDI pitch, a velocity, and its section. It is signal
+processing, with nothing trained:
 
 1. **The spectrum** is constant-Q, three bins to a semitone. The channels are summed in
    power, so what is out of phase between them, as the two sides of an orchestra are, is
@@ -50,6 +50,7 @@ with nothing trained:
    comes, how far its partials and its octave stand out, and how far it belongs to the
    harmony around it and to the middle of the keyboard. The note ends when its level has
    fallen well below that.
+4. **Each note's section** is what `Sections` makes of its tone.
 
 The weights of the evidence are constants, set on two of the pieces `python -m evaluation`
 scores, which is what says what a change to them does ([contributing.md](contributing.md#scoring-the-transcription)).
@@ -57,14 +58,34 @@ scores, which is what says what a change to them does ([contributing.md](contrib
 On a full orchestra it finds under half of the notes, and about half of what it writes is
 a note that was played, begun when it was played; much of the rest is a right pitch begun
 at the wrong moment. It is at its best where attacks are clear, and at its worst in slow,
-quiet music, where held notes swell and it begins them again. It does not tell instruments
-apart, and writes no beats or bars: the `.mid` is in seconds, at a nominal 120 beats a
-minute.
+quiet music, where held notes swell and it begins them again. It writes no beats or bars:
+the `.mid` is in seconds, at a nominal 120 beats a minute.
+
+## Sections
+
+`Sections.sections(notes, spectrum)` answers with who plays each note: the strings, the
+woodwinds or the brass. It is a rule, not an ear for instruments:
+
+- **woodwinds** where a note's upper partials are weak, the more readily the higher it is,
+  or where a low note's fundamental is;
+- **brass** where the orchestra is near its loudest, several notes sound, and the note is
+  bright and in the middle of the keyboard;
+- **strings** otherwise, the timpani's notes among them.
+
+Notes near each other in time and pitch are judged together, so a line keeps to one track.
+
+About two thirds of the notes the pipeline gets right go to a section that plays them. It
+is readiest to hear the woodwinds, and misses most brass that is not loud. It does not know one
+woodwind from another, a pitch two sections play together goes to one of them, and any
+recording is split this way, an orchestra's or not.
 
 ## MIDI
 
 `MIDI` keeps the notes by pitch, as `Note` objects for `save_json()`, and writes them to:
 - `Data/Output/<timestamp>/MIDI/<recording>_r.mid`
+
+The file holds a track for each section that plays, named for it (`strings`, `woodwinds`,
+`brass`), on a channel and with a General MIDI instrument of its own.
 
 ## Note
 
