@@ -59,6 +59,17 @@ def test_low_notes_and_high_ones_are_heard(heard, pitch):
     assert [note.pitch for note in heard(*played(pitch, seconds=1.0))] == [pitch]
 
 
+@pytest.mark.parametrize("pitch", [100, 104, 108])
+def test_the_top_of_a_piano_is_heard_though_it_dies_away_at_once(pitch):
+    """Up to its last key, C8, each at its own pitch and not an octave under it."""
+    rate = 44100
+    at = np.arange(int(0.8 * rate)) / rate
+    hertz = 440 * 2 ** ((pitch - 69) / 12)
+    string = (np.sin(2 * np.pi * hertz * at) + np.sin(4 * np.pi * hertz * at) / 2) * 10 ** (-3 * at / 0.3)
+    samples = np.concatenate([np.zeros(rate // 2), 0.4 * string]).astype(np.float32)
+    assert [(note.pitch, round(note.start, 1)) for note in transcribe(samples, rate)] == [(pitch, 0.5)]
+
+
 def test_concert_a_is_concert_a(heard):
     assert [note.pitch for note in heard(*played(69, seconds=1.0))] == [69]
 

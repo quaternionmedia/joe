@@ -1,12 +1,12 @@
 {
   "bach-violin": {
-    "notes": 0.742,
-    "sounding": 0.679,
-    "beats": 0.757,
-    "bars": 0.325
+    "notes": 0.734,
+    "sounding": 0.673,
+    "beats": 0.77,
+    "bars": 0.7
   },
   "chopin-mazurka": {
-    "notes": 0.791,
+    "notes": 0.788,
     "sounding": 0.667,
     "beats": 0.691,
     "bars": 0.341
@@ -18,69 +18,69 @@
     "bars": 0.341
   },
   "bach-organ": {
-    "notes": 0.431,
-    "sounding": 0.437,
-    "beats": 0.365,
-    "bars": 0.205
+    "notes": 0.432,
+    "sounding": 0.44,
+    "beats": 0.352,
+    "bars": 0.211
   },
   "haydn-quartet": {
-    "notes": 0.726,
-    "sounding": 0.701,
+    "notes": 0.734,
+    "sounding": 0.698,
     "beats": 0.938,
     "bars": 0.883
   },
   "cambini-quintet": {
-    "notes": 0.745,
-    "sounding": 0.677,
+    "notes": 0.748,
+    "sounding": 0.68,
     "beats": 0.834,
     "bars": 0.481
   },
   "schubert-erlkonig": {
-    "notes": 0.368,
+    "notes": 0.361,
     "sounding": 0.524,
     "beats": 0.409,
     "bars": 0.344
   },
   "bach-brandenburg": {
-    "notes": 0.647,
-    "sounding": 0.558,
+    "notes": 0.637,
+    "sounding": 0.551,
     "beats": 0.988,
     "bars": 0.659
   },
   "beethoven-octet": {
-    "notes": 0.612,
-    "sounding": 0.618,
+    "notes": 0.614,
+    "sounding": 0.619,
     "beats": 0.895,
     "bars": 0.361
   },
   "vivaldi-spring": {
-    "notes": 0.735,
+    "notes": 0.733,
     "sounding": 0.677,
-    "beats": 0.832,
-    "bars": 0.361
+    "beats": 0.772,
+    "bars": 0.394
   },
   "brahms-4-i": {
-    "notes": 0.467,
-    "sounding": 0.631,
-    "beats": 0.493,
+    "notes": 0.465,
+    "sounding": 0.63,
+    "beats": 0.467,
     "bars": 0.421
   },
   "brahms-4-iii": {
-    "notes": 0.541,
-    "sounding": 0.601,
+    "notes": 0.533,
+    "sounding": 0.597,
     "beats": 0.795,
     "bars": 0.202
   },
   "brahms-2-iv": {
-    "notes": 0.498,
-    "sounding": 0.566,
+    "notes": 0.494,
+    "sounding": 0.564,
     "beats": 0.367,
     "bars": 0.278
   },
   "beethoven-3-ii": {
-    "notes": 0.286,
+    "notes": 0.285,
     "sounding": 0.675,
-    "beats": 0.429,
+    "beats": 0.397,
     "bars": 0.163
   }
 }
