@@ -105,7 +105,7 @@ ASKS = (
     ("POST", "/v1/instructions/voice"),
     ("GET", "/v1/voice/vocabulary"),
 )
-QMCP_SECONDS = 10.0
+ANSWER_SECONDS = 10.0
 
 
 def qmcp_url() -> str:
@@ -121,7 +121,7 @@ async def ask(request: Request) -> Response:
                             status_code=403)
     url = f"{qmcp_url()}{quote(request.url.path)}"
     try:
-        async with httpx.AsyncClient(timeout=QMCP_SECONDS, trust_env=False) as qmcp:
+        async with httpx.AsyncClient(timeout=ANSWER_SECONDS, trust_env=False) as qmcp:
             answer = await qmcp.request(request.method, url, params=request.url.query or None)
     except httpx.HTTPError as error:
         return JSONResponse({"detail": f"qmcp did not answer at {qmcp_url()} "
