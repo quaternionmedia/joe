@@ -2,7 +2,7 @@ import librosa
 import numpy as np
 import matplotlib
 import matplotlib.pyplot as plt 
-from Modules.Chroma import Chroma
+from Modules.Chroma import Chroma, draw_spectrogram
 from Modules.MIDI import MIDI
 from Modules.Transcribe import transcribe
 
@@ -58,7 +58,7 @@ class Audio():
             # create chroma class 
             first_letter = transform_type[0].lower()
             file_path = f'{chroma_file_name}_{first_letter}.png'
-            chroma:Chroma = Chroma(file_path, stft, transform_type)  
+            chroma:Chroma = Chroma(file_path, stft, transform_type, self.sr)  
             chroma.midi = heard if transform_type == 'Raw' else MIDI(midi_file_path, [])
             self.chromas[transform_type] = chroma 
         # create combined chroma
@@ -72,15 +72,7 @@ class Audio():
         fig, ax = plt.subplots(nrows=3, sharex=True, sharey=True) 
         fig.set_size_inches(8, 7)
         for i, (transform_type, chroma) in enumerate(chromas.items()):
-            img = librosa.display.specshow(
-                                    librosa.amplitude_to_db(
-                                            np.abs(chroma.unfiltered), 
-                                            ref=rp
-                                            ),
-                                    y_axis='log', 
-                                    x_axis='time', 
-                                    ax=ax[i]
-                                    )
+            draw_spectrogram(chroma.unfiltered, self.sr, rp, ax[i])
             ax[i].set(title=chroma.title)
             ax[i].label_outer()
         plt.tight_layout()
