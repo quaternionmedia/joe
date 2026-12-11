@@ -205,12 +205,14 @@ To hear and see a change rather than count it, each recording is put beside joe'
 of it, and each score beside joe's notes:
 
 ```powershell
-uv run --group listen python -m evaluation.show
+uv run python -m evaluation.show
 ```
 
-That writes `Data/Baseline/`, which [Leo](https://github.com/quaternionmedia/leo) shows
-when it is started with `LEO_COMPARE` naming that folder. On the sheets, a note the score
-has and joe missed is coloured, and so is one joe has that the score does not.
+That writes the pieces into `Data/Pieces/`, which [Leo](https://github.com/quaternionmedia/leo)'s
+compare page shows while joe runs with its library on
+([api.md](api.md#get-apipieces)). On the sheets, a note the score has and joe missed is
+coloured, and so is one joe has that the score does not. Any other recording is put beside
+joe's on that page, by hand.
 
 ## Pull Request Expectations
 

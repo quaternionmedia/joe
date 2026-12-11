@@ -29,7 +29,7 @@ turns it on, before judging anything it was asked:
 | `media` | `JOE_ALLOW_MEDIA` | on | `/api/media/*` ([media.md](media.md)) |
 | `microphone` | `JOE_ALLOW_MICROPHONE` | off | `/api/capture/*`, `/api/voice/devices`, `listen`, `watch`, `unwatch`, `level`, `answer`, `hold`, `strike`, `control`, and `POST /api/voice/conversation` |
 | `transcripts` | `JOE_ALLOW_TRANSCRIPTS` | off | `GET /api/voice/conversation`, `/conversation/state`, `/history`, `/transcript`, `/takes/{take}/audio` |
-| `library` | `JOE_ALLOW_LIBRARY` | off | `/api/audio/*`, `/api/voice/transcribe`, `/api/run`, `/api/run/{filename}`, `/api/results/latest` |
+| `library` | `JOE_ALLOW_LIBRARY` | off | `/api/audio/*`, `/api/voice/transcribe`, `/api/run`, `/api/run/{filename}`, `/api/results/latest`, `/api/pieces/*` |
 | `family` | `JOE_ALLOW_FAMILY` | off | `/family/*` ([the performing family](#the-performing-family)) |
 
 Set them in the API's environment, or start it with `uv run joe backend --allow
@@ -324,6 +324,87 @@ appropriate `Content-Type` for the browser's `<audio>` element.
 ```bash
 curl -o recording.wav http://localhost:8000/api/audio/capture_20240101_120000.wav
 ```
+
+---
+
+### `GET /api/pieces`
+
+**Capability:** `library`.
+
+Pieces: recordings beside what joe hears in them, and beside their scores
+([modules.md](modules.md#pieces)). Leo's compare page is made of these routes.
+
+**Response** -- `200 OK`
+
+```json
+{
+  "players": ["", "piano", "organ", "strings", "woodwinds", "brass"],
+  "lengths": [60, 180, 0],
+  "recordings": [".wav", ".mp3", ".ogg", ".oga", ".flac"],
+  "scores": [".mxl", ".musicxml", ".xml", ".mid", ".midi"],
+  "pieces": [
+    {
+      "name": "clair-de-lune-1", "title": "Clair de lune", "size": "added", "place": 14,
+      "players": "piano", "seconds": 60, "state": "", "lasts": 60.0,
+      "recording": "clair-de-lune-1/recording.mp3", "score": "clair-de-lune-1/score.musicxml",
+      "joe": { "audio": "clair-de-lune-1/joe.mp3", "midi": "clair-de-lune-1/joe.mid",
+               "score": "clair-de-lune-1/joe.musicxml", "bars": [{ "number": 1, "second": 0.41 }] },
+      "alike": true, "notes": { "f1": 0.79, "precision": 0.86, "recall": 0.73 }, "sounding": 0.81,
+      "bars": [{ "number": 1, "second": 0.41, "due": 9, "found": 10, "right": 8 }]
+    }
+  ]
+}
+```
+
+| Key | Meaning |
+| --- | --- |
+| `state` | `"waiting"` or `"running"`, or `""` for neither |
+| `problem` | Why the last run came to nothing; absent when it did not |
+| `joe`, `recording`, `lasts` | What came of a run, as paths under `/api/pieces/`, and the seconds listened to; absent until there is one |
+| `score`, `notes`, `sounding`, `bars` | Of a piece with a score alone: how many of its notes joe has, in all and bar by bar |
+| `alike` | `false` when the score does not look to be of the recording |
+| `size` | `"added"`, or the size of ensemble of one of the evaluation's, which these routes neither run nor remove |
+
+### `POST /api/pieces`
+
+**Capability:** `library`.
+
+Makes a piece of a recording, the request's raw body. `title` is what it is called, and
+`file` the recording's file name, whose suffix says its kind. `201` with the piece's
+`name`; `415` for a kind joe does not take, `413` over 100 MB, `422` with no title.
+
+```bash
+curl --data-binary @take.mp3 "http://localhost:8000/api/pieces?title=Clair%20de%20lune&file=take.mp3"
+```
+
+### `POST /api/pieces/{name}/score`
+
+**Capability:** `library`.
+
+Gives a piece its score, the raw body, in place of any it has; `file` is its file name.
+`409` while the piece is being run, or for one of the evaluation's.
+
+### `POST /api/pieces/{name}/run`
+
+**Capability:** `library`.
+
+Has joe listen to a piece, once those asked for before it are done: `202` with its
+`state`. `seconds` is how much of it (one of `lengths`; `0` is all, up to half an hour)
+and `players` who is said to play it (one of `players`; `""` leaves joe to judge each
+note's section). `GET /api/pieces` says when it is done.
+
+### `DELETE /api/pieces/{name}`
+
+**Capability:** `library`.
+
+Removes a piece that was added, with its recording and its score: `204`.
+
+### `GET /api/pieces/{name}/{file}`
+
+**Capability:** `library`.
+
+What came of a piece: `recording.mp3`, `joe.mp3`, `joe.mid`, `joe.musicxml` or
+`score.musicxml`.
 
 ---
 

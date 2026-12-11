@@ -5,12 +5,12 @@ from music21 import midi, pitch
 from Modules.Beats import Beats
 from Modules.Key import Key
 from Modules.Note import Note
-from Modules.Sections import BRASS, SECTIONS, STRINGS, WOODWINDS
+from Modules.Sections import BRASS, PLAYERS, STRINGS, WOODWINDS
 from Modules.Transcribe import Heard, Music
 
 TICKS_PER_QUARTER = 960  # fine enough that a note is within a millisecond of when it was heard
-# General MIDI's string ensemble, clarinet and brass section, counted from nought.
-INSTRUMENTS = {STRINGS: 48, WOODWINDS: 71, BRASS: 61}
+# General MIDI's string ensemble, clarinet, brass section, piano and church organ, counted from nought.
+INSTRUMENTS = {STRINGS: 48, WOODWINDS: 71, BRASS: 61, "piano": 0, "organ": 19}
 # A section that goes no lower than a pitch, but for a few notes, is one of
 # these: a violin, or a flute.
 HIGH = {STRINGS: (55, 40), WOODWINDS: (60, 73)}
@@ -40,7 +40,7 @@ class MIDI():
         return [notes[number] for number in sorted(notes)]
 
     def write(self):
-        """ Write the .mid file: each note when it was heard, on a track for the section heard to play it,
+        """ Write the .mid file: each note when it was heard, on a track for whoever plays it,
             and the tempo of each beat, so the ticks count beats and the bars fall where they were heard. \n """
         last = max((one.end for one in self.music.notes), default=0.0)
         beats = self.music.beats.through(last)
@@ -52,7 +52,7 @@ class MIDI():
 
         tracks = [midi.MidiTrack(0)]
         _fill(tracks[0], _beat_events(beats, ticks, self.music.key))
-        for number, section in enumerate(SECTIONS, start=1):
+        for number, section in enumerate(PLAYERS, start=1):
             notes = [one for one in self.music.notes if one.section == section]
             if notes:
                 tracks.append(midi.MidiTrack(number))

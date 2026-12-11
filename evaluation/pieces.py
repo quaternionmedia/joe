@@ -65,7 +65,7 @@ ALONE = [
           **_commons("7/71", "IMSLP365197-PMLP02286-Mazurka_cis-moll_Op_6_Nr_2.ogg",
                      "3350beed77b97768df30da12f14b43d74f8cee4d7bf4dd702cc0f1491517240a", "CC BY 4.0"),
           score="chopin/mazurka06-2", imslp="Mazurkas, Op.6 (Chopin, Frédéric)",
-          parts=(("Right hand", ""), ("Left hand", "")), order=((0, 47), (23, 95), (47, 216))),
+          parts=(("Right hand", ""), ("Left hand", "")), order=((0, 47), (23, 95), (47, 216)), players="piano"),
     Piece(name="bach-flute", title="Bach, Flute Partita, Bourrée", size=SOLO, by="Scott Goff, flute",
           **_commons("e/ec", "Bach_-_Partita_For_Solo_Flute_-_Modern_Flute_-_4._Bouree.ogg",
                      "a3ceead5dbda05683e112b472165d94ef6a3e20129665f038badd737e1cd3ea7", "CC BY-SA 2.0"),
@@ -79,7 +79,7 @@ ALONE = [
           score=Source(f"{MUTOPIA}BachJS/BWV565/ToccataFugue/ToccataFugue.mid",
                        "1aabd00967aded08d6633482c211af46f679d97f01cfeaca43c83a59dfeeeb6b"),
           imslp="Toccata and Fugue in D minor, BWV 565 (Bach, Johann Sebastian)",
-          parts=(("Right hand", ""), ("Left hand", ""), ("Pedals", ""))),
+          parts=(("Right hand", ""), ("Left hand", ""), ("Pedals", "")), players="organ"),
 ]
 
 UNDER_EIGHT = [

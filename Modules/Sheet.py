@@ -16,7 +16,7 @@ from music21 import bar, chord, clef, key, layout, metadata, meter, note, pitch,
 from music21.instrument import Instrument
 
 from Modules.Scoring import Played
-from Modules.Sections import SECTIONS
+from Modules.Sections import PLAYERS
 from Modules.Transcribe import Music
 from Modules.Written import SAME_MOMENT
 
@@ -67,7 +67,7 @@ def written(music: stream.Score, quarters: list, times: list, seconds: float, du
 
 def heard(music: Music, title: str = "", right: Container[int] | None = None) -> Sheet:
     """What joe hears, on the bars and in the key it hears: a stave above
-    middle C and one below for each section that plays there. When it is said
+    middle C and one below for each of the players there. When it is said
     which notes are right, by their places, the others are coloured."""
     beats = music.beats.through(max((one.end for one in music.notes), default=0.0))
     beat = Fraction(3, 2) if beats.thirds else Fraction(1)
@@ -80,7 +80,7 @@ def heard(music: Music, title: str = "", right: Container[int] | None = None) ->
     score = stream.Score()
     if title:
         score.insert(0, metadata.Metadata(title=title))
-    for section in SECTIONS:
+    for section in PLAYERS:
         staves = []
         for high in (True, False):
             notes = [(*np.interp([one.start, one.end], beats.seconds, quarters).tolist(), one.pitch,

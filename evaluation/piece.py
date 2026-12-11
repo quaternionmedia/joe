@@ -75,6 +75,7 @@ class Piece:
     parts: tuple[tuple[str, str], ...] = ()  # each part's name and section, where the score's names will not do
     order: tuple[tuple[float, float], ...] = ()  # the score's quarter notes in the order played, with any repeats
     rests: float = 0  # the quarter notes of rest its first bar begins with, which a score that is a `.mid` leaves out
+    players: str = ""  # who it is said to be played by, as whoever adds a piece may say
     transposed: str = ""  # how far from the score's key it is played, as an interval: "M-2" is a tone down
 
     @property
