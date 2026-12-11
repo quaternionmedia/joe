@@ -104,3 +104,13 @@ def test_each_note_found_is_matched_to_the_note_it_is():
     played = notes((0.0, 60), (1.0, 64), (2.0, 60))
     found = notes((2.0, 60), (1.0, 65), (0.0, 60))
     assert sorted(matches(played, found)) == [(0, 2), (2, 0)]
+
+
+def test_a_piece_the_baseline_does_not_have_is_named_and_nothing_is_written(capsys, monkeypatch, tmp_path):
+    from evaluation import show
+    from Modules import Pieces
+
+    monkeypatch.setattr(Pieces, "FOLDER", tmp_path)
+    assert show.main(["bach-flutee"]) == 2
+    assert "no such piece: bach-flutee; there are bach-violin" in capsys.readouterr().err
+    assert list(tmp_path.iterdir()) == []
