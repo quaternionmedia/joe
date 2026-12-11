@@ -198,7 +198,7 @@ class LiveApp:
         _LEAVING.insert(0, lambda: _tidy(self.uploaded, before))
 
         # As `joe serve` starts the API: every capability on, since the page's
-        # Library and Results need the library and its voice panel the
+        # Library needs the library and its voice panel the
         # transcripts; and told to take requests from the page on this port,
         # which is not `joe dev`'s 3000.
         from Modules import Access

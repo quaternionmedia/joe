@@ -13,15 +13,14 @@ it, so nothing is drawn over the piano roll's last lines.
 **The default arrangement** is the visualiser alone. The other windows open in
 one column to the right of it, as tabs of one stack.
 
-**Opening and closing.** The transport's window buttons -- ♫ **Library**, ▤
-**Results** and **Voice**, each named in its tooltip -- or `L`, `A` and `V`,
-each open their window, bring it to the front when another tab is over it, and
-close it when it is in front. `Esc` closes all three. The **Panels** menu (▦)
-lists every window, marks the closed ones, opens the one chosen, and resets the
-layout.
+**Opening and closing.** The transport's window buttons -- ♫ **Library** and
+**Voice**, each named in its tooltip -- or `L` and `V`, each open their window,
+bring it to the front when another tab is over it, and close it when it is in
+front. `Esc` closes both. The **Panels** menu (▦) lists every window, marks the
+closed ones, opens the one chosen, and resets the layout.
 
-**Windows that come forward.** Results opens when the pipeline finishes
-(**Library → Process**). Voice opens when a conversation starts, and when
+**Windows that come forward.** The Library comes forward when the pipeline
+finishes (**Process**), its results in it. Voice opens when a conversation starts, and when
 something new waits on a person in qmcp, unless it is open already: a tab put
 in front of it stays in front. A Voice window opened this way closes once the
 exchange is over and nothing in it is waiting; one opened by its button, its
@@ -29,8 +28,7 @@ key or the Panels menu stays.
 
 **Arranging.** A tab dragged to another stack joins it, and dragged to an edge
 splits it; a splitter between windows resizes them; **Maximise** gives a stack
-the dock. A tab's ✕, or `Delete` on a focused tab, closes its window; so does the
-Library's own × in its header. With a tab
+the dock. A tab's ✕, or `Delete` on a focused tab, closes its window. With a tab
 focused, `Enter` or `Space` shows it, and the arrow keys, `Home` and `End` move
 along its stack's tabs. The visualiser cannot be closed.
 
@@ -59,15 +57,15 @@ closed, and its canvases take the window's size.
 
 ### Library
 
-Id `library`. The recordings in `Data/Audio/`, each with **Play** and
-**Process**, **Refresh** to read them again, and why a file could not be
-processed. While joe's library is off it says so, with a link to
-[security.md](security.md).
+Id `library`. Two sections, the first scrolling so the second stays in view:
 
-### Results
-
-Id `results`. What the pipeline found: **Fetch Latest** and **Load JSON**, the
-track, its note count, and the legend of the piano roll's colours.
+- **Recordings**, the files in `Data/Audio/`, newest first, each with **Play**
+  and **Process**; the one loaded on the transport is highlighted. **Refresh**
+  reads them again, and a file that could not be processed says why. While
+  joe's library is off it says so, with a link to [security.md](security.md).
+- **Results**, what the pipeline found: the track, its note count, and the
+  legend of the piano roll's colours. **Fetch Latest** shows the newest there
+  is, and **Load JSON** one from a file.
 
 ### Voice
 
@@ -107,7 +105,7 @@ The bar along the bottom, left to right:
   and **×** to eject it. joe plays one recording at a time: Library → Play, a
   recording stopping, and the pipeline finishing each load theirs, and the
   Library highlights it.
-- ♫ **Library**, ▤ **Results**, ▦ **Panels** and **Voice**, the windows.
+- ♫ **Library**, ▦ **Panels** and **Voice**, the windows.
 
 ## What the window does not have
 

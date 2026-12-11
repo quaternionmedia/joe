@@ -38,7 +38,6 @@ npx playwright test --grep @music-page
    - spec: page loads and canvas is visible
    - spec: joe opens with the visualiser alone, the first-run hint and the transport below it
    - spec: Canvas mode badge is empty on initial load
-   - spec: the Results window is closed on load
    - spec: the dock follows the window's size
    - spec: dismissing the first-run hint gives the dock its room
    - spec: each CDN script is held to the bytes of the p5 the lockfile installs
@@ -64,7 +63,7 @@ npx playwright test --grep @music-page
    - spec: Fetch Latest is greyed while the library is off, and a refusal it meets anyway says so
    - spec: Live names only what its capture mode needs, and nothing once that is on
    - spec: the first-run hint keeps the steps that work and says what --allow turns on
-   - spec: on a joe serving everything the first-run hint keeps all four steps
+   - spec: on a joe serving everything the first-run hint keeps all three steps
    - spec: the hint numbers the steps it keeps again, and names each flag once
    - test: tests/test_cli_access.py::test_dev_allow_media_serves_the_media_api_alone
 
@@ -77,18 +76,24 @@ npx playwright test --grep @music-page
    - spec: A file name is shown as text, never as markup
 
 2. **Process** runs the pipeline on it. When the pipeline finishes, the
-   Results window opens with the track and its note count, the piano roll
-   draws its notes -- Raw white, Harmonic cyan, Percussive orange -- the canvas
-   reads RESULTS, and the transport loads the recording.
+   Library's **Results**, under the recordings, name the track and count its
+   notes, the piano roll draws them -- Raw white, Harmonic cyan, Percussive
+   orange -- the canvas reads RESULTS, and the transport loads the recording.
+   A Library closed meanwhile opens.
 
    - spec: Library Process triggers pipeline and loads correct results
+   - spec: a pipeline that finishes while the Library is closed opens it on what it found
+   - spec: the Library holds the pipeline's results, under the recordings
+   - spec: the results stay in view however many recordings there are, and the list scrolls
+   - spec: the Library's headings read on one line, clear of their buttons, at 1024 px
+   - spec: the Library's headings read on one line, clear of their buttons, at 800 px
    - test: tests/test_api.py::test_run_on_file_runs_pipeline_for_file_inside_audio_dir
 
 3. A file the pipeline cannot read says why in the Library. A pipeline that
-   fails leaves the Results closed and loads no recording.
+   fails shows no results and loads no recording.
 
    - test: tests/test_api.py::test_run_on_file_refuses_a_format_the_pipeline_cannot_read
-   - spec: a pipeline failure opens no Results window and loads no recording
+   - spec: a pipeline failure shows no results and loads no recording
 
 4. **Play** on a file loads it on the transport and plays it, its row
    highlighted, and the piano roll's playhead follows the scrubber. **×** beside
@@ -104,21 +109,17 @@ npx playwright test --grep @music-page
 
 5. Or from a terminal, `uv run joe run` analyses the newest recording in
    `Data/Audio/`, `uv run joe run NAME...` those named, and `uv run joe run --all`
-   every one; then **Results** (`A`) → **Fetch Latest** draws the newest result.
+   every one; then **Library** → **Fetch Latest** draws the newest result.
 
-   - spec: the Results button opens the Results window
    - spec: Fetch Latest button loads results and shows note count
-   - spec: the Results window closes on a second press of its button
-   - spec: the panel's heading reads on one line, clear of its buttons
    - test: tests/test_run_choice.py::test_joe_run_hands_the_pipeline_its_choice
    - test: tests/test_main.py::test_main_py_analyses_the_newest_those_named_or_all
 
-6. Or an earlier result, with no server needed: **Results** → **Load JSON** and
+6. Or an earlier result, with no server needed: **Library** → **Load JSON** and
    a `Process_Data_*.json` from `Data/Output/`. A file that is not one says so,
    and a track named with markup is shown as text. The specs load a fixture of
    one, of the shape the pipeline writes.
 
-   - spec: the file input is inside the open Results window
    - test: tests/test_process_data_contract.py::test_the_specs_fixture_has_the_shape_the_pipeline_writes
    - spec: results meta shows note count after load
    - spec: Canvas mode badge shows RESULTS after loading notes from file input
@@ -158,14 +159,14 @@ npx playwright test --grep @music-page
 
 ## 4. Arrange the windows
 
-1. ♫ **Library**, ▤ **Results** and **Voice**, or `L`, `A` and `V`, open a
-   window beside the visualiser, and the piano roll narrows to make room. A
-   second joins the first as a tab of its stack. A window's button or key brings
-   it to the front when another tab is over it, and closes it when it is in
-   front. `Esc` closes all three. Keys typed into a field open nothing.
+1. ♫ **Library** and **Voice**, or `L` and `V`, open a window beside the
+   visualiser, and the piano roll narrows to make room. The second joins the
+   first as a tab of its stack. A window's button or key brings it to the front
+   when another tab is over it, and closes it when it is in front. `Esc` closes
+   both. Keys typed into a field open nothing.
 
    - spec: each window has a button, named for its window and its key
-   - spec: L opens and closes the Library, A the analysis Results, and V the Voice window
+   - spec: L opens and closes the Library, and V the Voice window
    - spec: a panel opens as a window beside the visualiser, and the piano roll narrows to make room
    - spec: a second panel joins the first one as a tab of its stack, in front
    - spec: a button brings its window to the front when another tab is over it, rather than closing it

@@ -87,12 +87,8 @@ test('Library Process triggers pipeline and loads correct results', { tag: '@mus
   // Click Process on the library item
   await page.locator('[data-action="process"]').first().click();
 
-  // The pipeline call and fetchLatest open the Results window
-  await expect(page.getByTestId('results-panel')).toBeVisible();
-
   // Results meta should reflect fixture note count
-  const meta = await page.getByTestId('results-meta').textContent();
-  expect(meta).toMatch(/Notes:/);
+  await expect(page.getByTestId('results-meta')).toContainText('Notes:');
 
   // Transport should display the processed filename
   await expect(page.getByTestId('transport-name')).toHaveText('test.wav', { timeout: 2000 });
@@ -103,7 +99,29 @@ test('Library Process triggers pipeline and loads correct results', { tag: '@mus
   expect(errors).toHaveLength(0);
 });
 
-test('a pipeline failure opens no Results window and loads no recording', { tag: '@music-page' }, async ({ page }) => {
+test('a pipeline that finishes while the Library is closed opens it on what it found', { tag: '@music-page' }, async ({ page }) => {
+  await mockApi(page, { filename: 'test.wav' });
+  // The pipeline, held until the Library has been closed.
+  let release;
+  const held = new Promise(done => { release = done; });
+  await page.route('**/api/run/**', async route => {
+    await held;
+    await route.fulfill({ json: { returncode: 0, stdout: 'ok', stderr: '' } });
+  });
+  await page.goto('/');
+  await page.waitForSelector('canvas');
+  await page.getByTestId('capture-toggle').click();
+  await page.locator('[data-action="process"]').first().click();
+  await page.getByTestId('capture-toggle').click();
+  await expect(page.locator('#paneltab-library')).toHaveCount(0);
+
+  release();
+
+  await expect(page.getByTestId('results-meta')).toBeVisible();
+  await expect(page.getByTestId('results-meta')).toContainText('Notes:');
+});
+
+test('a pipeline failure shows no results and loads no recording', { tag: '@music-page' }, async ({ page }) => {
   const errors = [];
   page.on('pageerror', err => errors.push(err.message));
 
@@ -118,8 +136,9 @@ test('a pipeline failure opens no Results window and loads no recording', { tag:
   // Give enough time for any (incorrect) async effects to run
   await page.waitForTimeout(600);
 
-  // The Results window stays closed (no joe:resultsReady fired)
-  await expect(page.getByTestId('results-panel')).toBeHidden();
+  // Nothing is shown as found (no joe:resultsReady fired)
+  await expect(page.getByTestId('results-meta')).toHaveText('');
+  await expect(page.locator('#canvas-mode')).toHaveText('');
 
   // Transport name should be empty — stale audio must NOT be activated
   await expect(page.getByTestId('transport-name')).toHaveText('');
@@ -157,6 +176,12 @@ test('Library Play loads audio and highlights the active row', { tag: '@music-pa
 
   // Library row carries .lib-active
   const row = page.locator('[data-testid="capture-file-list"] li[data-name="test.wav"]');
+  await expect(row).toHaveClass(/lib-active/);
+
+  // The list read again still marks it.
+  await row.evaluate(el => { el.dataset.old = 'yes'; });
+  await page.getByTestId('capture-refresh').click();
+  await expect(page.locator('[data-testid="capture-file-list"] li[data-old]')).toHaveCount(0);
   await expect(row).toHaveClass(/lib-active/);
 
   expect(errors).toHaveLength(0);

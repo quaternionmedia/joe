@@ -108,7 +108,7 @@ test('Fetch Latest is greyed while the library is off, and a refusal it meets an
   await page.unrouteAll();
   await serve(page, null);
   await page.goto('/');
-  await page.getByTestId('results-toggle').click();
+  await page.getByTestId('capture-toggle').click();
   await page.getByTestId('fetch-latest').click();
   await expect(page.getByTestId('load-error')).toBeVisible();
   await expect(page.getByTestId('load-error').getByTestId('off-library')).toContainText('The library is off.');
@@ -123,17 +123,17 @@ test('the first-run hint keeps the steps that work and says what --allow turns o
   await expect(steps).toHaveCount(1);
   await expect(steps).toHaveText('1. Joe, go! — start audio');
   const said = page.getByTestId('hint-off');
-  await expect(said).toHaveText('--allow library turns on recording, the pipeline and results (docs/security.md)');
+  await expect(said).toHaveText('--allow library turns on recording and the pipeline (docs/security.md)');
   await expect(said.getByRole('link')).toHaveAttribute('href', SECURITY_URL);
 });
 
-test('on a joe serving everything the first-run hint keeps all four steps', { tag: '@music-page' }, async ({ page }) => {
+test('on a joe serving everything the first-run hint keeps all three steps', { tag: '@music-page' }, async ({ page }) => {
   await serve(page, ALL);
   await page.goto('/');
   await pageHasRead(page);
   await expect.poll(() => page.evaluate(() => document.querySelectorAll('[data-off]').length)).toBe(0);
 
-  await expect(page.locator('#first-run-hint .hint-step')).toHaveCount(4);
+  await expect(page.locator('#first-run-hint .hint-step')).toHaveCount(3);
   await expect(page.getByTestId('hint-off')).toBeHidden();
 });
 

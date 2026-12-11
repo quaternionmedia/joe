@@ -7,40 +7,56 @@ const fixtureJson = JSON.parse(
 );
 const fixtureBuffer = Buffer.from(JSON.stringify(fixtureJson));
 
-// Helper: open the results panel via the toggle button
+// The results are in the Library window, under the recordings.
 async function openResultsPanel(page) {
-  await page.getByTestId('results-toggle').click();
+  await page.getByTestId('capture-toggle').click();
   await expect(page.getByTestId('results-panel')).toBeVisible();
 }
 
-// ─── Results panel visibility ─────────────────────────────────────────────────
+const overlap = (a, b) => a.x < b.x + b.width && b.x < a.x + a.width
+  && a.y < b.y + b.height && b.y < a.y + a.height;
 
-test('the Results window is closed on load', { tag: '@music-page' }, async ({ page }) => {
-  await page.goto('/');
-  await page.waitForSelector('canvas');
+// ─── Where they are ───────────────────────────────────────────────────────────
 
-  await expect(page.getByTestId('results-panel')).toBeHidden();
-  await expect(page.locator('#paneltab-results')).toHaveCount(0);
-});
-
-test('the Results button opens the Results window', { tag: '@music-page' }, async ({ page }) => {
+test("the Library holds the pipeline's results, under the recordings", { tag: '@music-page' }, async ({ page }) => {
   const errors = [];
   page.on('pageerror', (err) => errors.push(err.message));
 
   await page.goto('/');
   await page.waitForSelector('canvas');
+  await expect(page.getByTestId('results-panel')).toBeHidden();
   await openResultsPanel(page);
 
-  await expect(page.locator('#paneltab-results')).toBeVisible();
+  const library = page.locator('#panelbody-library');
+  await expect(library.getByRole('heading')).toHaveText(['Recordings', 'Results']);
+  await expect(library.getByTestId('file-input')).toBeAttached();
+  const recordings = await library.locator('.capture-library').boundingBox();
+  const results = await library.getByTestId('results-panel').boundingBox();
+  expect(results.y).toBeGreaterThanOrEqual(recordings.y + recordings.height);
+  // No notes, nothing to say what their colours are.
+  await expect(page.getByTestId('results-legend')).toBeHidden();
   expect(errors).toHaveLength(0);
 });
 
-test('the file input is inside the open Results window', { tag: '@music-page' }, async ({ page }) => {
+test('the results stay in view however many recordings there are, and the list scrolls', { tag: '@music-page' }, async ({ page }) => {
+  await page.route('**/api/audio/files', route => route.fulfill({
+    json: Array.from({ length: 60 }, (_, i) => ({ name: `take-${i}.wav`, size: 1000, mtime: 1700000000 - i })),
+  }));
+  await page.route('**/api/results/latest', route => route.fulfill({ json: fixtureJson }));
+  await page.setViewportSize({ width: 1024, height: 600 });
   await page.goto('/');
   await page.waitForSelector('canvas');
   await openResultsPanel(page);
+  await expect(page.locator('[data-testid="capture-file-list"] li')).toHaveCount(60);
+  await page.getByTestId('fetch-latest').click();
 
-  await expect(page.locator('#panelbody-results [data-testid="file-input"]')).toBeAttached();
+  const window = await page.locator('#panelbody-library').boundingBox();
+  const legend = await page.getByTestId('results-legend').boundingBox();
+  expect(legend.y + legend.height).toBeLessThanOrEqual(window.y + window.height);
+  expect(await page.getByTestId('capture-file-list').evaluate(el => el.scrollHeight > el.clientHeight)).toBe(true);
+  await page.locator('li[data-name="take-59.wav"]').scrollIntoViewIfNeeded();
+  await expect(page.locator('li[data-name="take-59.wav"] [data-action="play"]')).toBeInViewport();
+  await expect(page.getByTestId('results-legend')).toBeInViewport();
 });
 
 // ─── JSON loading + piano roll ────────────────────────────────────────────────
@@ -59,6 +75,7 @@ test('results meta shows note count after load', { tag: '@music-page' }, async (
   const meta = page.getByTestId('results-meta');
   await expect(meta).toContainText('Notes:');
   await expect(meta).toContainText('Iteration:');
+  await expect(page.getByTestId('results-legend')).toBeVisible();
 });
 
 // ─── Error handling ───────────────────────────────────────────────────────────
@@ -78,6 +95,7 @@ test('malformed JSON shows load-error element and does not crash', { tag: '@musi
   });
 
   await expect(page.getByTestId('load-error')).toBeVisible({ timeout: 2000 });
+  await expect(page.getByTestId('results-legend')).toBeHidden();
   expect(errors).toHaveLength(0);
 });
 
@@ -120,21 +138,6 @@ test('era panel clamps at index 0 on repeated ArrowLeft', { tag: '@music-page' }
 
   // At index 0 (placeholder), genre is empty string
   await expect(page.getByTestId('era-genre')).toHaveText('');
-});
-
-// ─── Panel close ─────────────────────────────────────────────────────────────
-
-test('the Results window closes on a second press of its button', { tag: '@music-page' }, async ({ page }) => {
-  await page.goto('/');
-  await page.waitForSelector('canvas');
-
-  await openResultsPanel(page);
-
-  // Click again to close
-  await page.getByTestId('results-toggle').click();
-
-  await expect(page.getByTestId('results-panel')).toBeHidden();
-  await expect(page.locator('#paneltab-results')).toHaveCount(0);
 });
 
 // ─── Fetch Latest ─────────────────────────────────────────────────────────────
@@ -217,19 +220,27 @@ test('A track named with markup is shown as text', { tag: '@music-page' }, async
   expect(errors).toHaveLength(0);
 });
 
-test("the panel's heading reads on one line, clear of its buttons", { tag: '@music-page' }, async ({ page }) => {
-  await page.setViewportSize({ width: 1024, height: 768 });
-  await page.goto('/');
-  await page.getByTestId('results-toggle').click();
-  const heading = page.locator('#results-panel h2');
-  await expect(heading).toBeVisible();
+for (const width of [1024, 800]) {
+  test(`the Library's headings read on one line, clear of their buttons, at ${width} px`, { tag: '@music-page' }, async ({ page }) => {
+    await page.setViewportSize({ width, height: 768 });
+    await page.goto('/');
+    await page.keyboard.press('l');
+    await expect(page.getByTestId('capture-panel')).toBeVisible();
 
-  const box = await heading.boundingBox();
-  const line = await heading.evaluate(el => parseFloat(getComputedStyle(el).lineHeight)
-    || parseFloat(getComputedStyle(el).fontSize) * 1.4);
-  expect(box.height).toBeLessThan(line * 1.5);
-  const actions = await page.locator('.results-actions').boundingBox();
-  const overlap = box.x < actions.x + actions.width && actions.x < box.x + box.width
-    && box.y < actions.y + actions.height && actions.y < box.y + box.height;
-  expect(overlap).toBe(false);
-});
+    for (const header of await page.locator('.library-header').all()) {
+      const heading = header.locator('h2');
+      const box = await heading.boundingBox();
+      const line = await heading.evaluate(el => parseFloat(getComputedStyle(el).lineHeight)
+        || parseFloat(getComputedStyle(el).fontSize) * 1.4);
+      expect(box.height).toBeLessThan(line * 1.5);
+      const inside = await header.boundingBox();
+      const buttons = await header.locator('button, .file-label').all();
+      expect(buttons.length).toBeGreaterThan(0);
+      for (const button of buttons) {
+        const b = await button.boundingBox();
+        expect(overlap(box, b)).toBe(false);
+        expect(b.x + b.width).toBeLessThanOrEqual(inside.x + inside.width + 0.5);
+      }
+    }
+  });
+}

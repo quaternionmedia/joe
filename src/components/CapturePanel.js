@@ -1,5 +1,6 @@
 /**
- * CapturePanel — Library panel for audio file management and capture settings.
+ * CapturePanel — the Library window's recordings, and recording new ones. Its
+ * Results are ResultsPanel's.
  *
  * Recording is started/stopped externally via toggleRecord() (called from
  * the bottom bar live toggle).  State changes are broadcast via the
@@ -44,7 +45,7 @@ export class CapturePanel {
     this._analysis   = new LiveAnalysis();
     this.isRecording = false;
     this._mode       = 'browser';
-    this._lastFile   = null;
+    this._active     = null;   // the recording loaded, highlighted in the list
     this._mediaRecorder = null;
     this._chunks        = [];
     this._stream        = null;
@@ -56,12 +57,8 @@ export class CapturePanel {
   mount() {
     const q = s => this._el.querySelector(s);
 
-    q('[data-testid="capture-process"]')
-      .addEventListener('click', () => this._processFile(this._lastFile));
     q('[data-testid="capture-refresh"]')
       .addEventListener('click', () => this._loadLibrary());
-    q('[data-testid="capture-close"]')
-      .addEventListener('click', () => this.close());
 
     this._loadLibrary();
   }
@@ -89,16 +86,12 @@ export class CapturePanel {
 
   async _startRecord() {
     this.isRecording = true;
-    this._lastFile   = null;
     this._analysis.reset();
     this._mainCanvas.startLive();
     this._notify();
-    this._showFile(null);
 
     if (this._mode === 'backend') {
-      const res  = await fetch('/api/capture/start', { method: 'POST' });
-      const data = await res.json();
-      this._lastFile = data.filename;
+      await fetch('/api/capture/start', { method: 'POST' });
     } else {
       await this._startBrowserRecord();
     }
@@ -112,8 +105,6 @@ export class CapturePanel {
     if (this._mode === 'backend') {
       const res  = await fetch('/api/capture/stop', { method: 'POST' });
       const data = await res.json();
-      this._lastFile = data.filename;
-      this._showFile(data.filename);
       this._dispatchAudioReady(data.filename);
       await this._loadLibrary();
     } else {
@@ -169,8 +160,6 @@ export class CapturePanel {
           headers: { 'Content-Type': 'audio/webm' },
         });
         const data = await res.json();
-        this._lastFile = data.filename;
-        this._showFile(data.filename);
         this._dispatchAudioReady(data.filename);   // ← auto-load into Transport
       } catch (err) {
         console.error('[CapturePanel] Upload failed:', err);
@@ -221,6 +210,7 @@ export class CapturePanel {
         <button data-action="process" data-name="${name}" type="button">Process</button>
       </li>`;
     }).join('');
+    this.setActiveFile(this._active);
 
     list.onclick = e => {
       const btn = e.target.closest('button[data-action]');
@@ -232,10 +222,12 @@ export class CapturePanel {
 
   /**
    * Mark a library file as the active (loaded) source.
-   * Called by index.js after _activateAudio(); pass null to clear.
+   * Called by index.js after _activateAudio(); pass null to clear. Kept, so a
+   * list read again still marks it.
    * @param {string|null} name
    */
   setActiveFile(name) {
+    this._active = name;
     const list = this._el.querySelector('[data-testid="capture-file-list"]');
     list.querySelectorAll('li[data-name]').forEach(li => {
       li.classList.toggle('lib-active', li.dataset.name === name);
@@ -276,13 +268,5 @@ export class CapturePanel {
     if (!el) return;
     el.textContent = msg;
     el.hidden = !msg;
-  }
-
-  // ─── UI helpers ──────────────────────────────────────────────────────────
-
-  _showFile(name) {
-    const fileEl = this._el.querySelector('[data-testid="capture-file"]');
-    fileEl.textContent = name ? `Saved: ${name}` : '';
-    this._el.querySelector('[data-testid="capture-process"]').hidden = !name;
   }
 }
