@@ -69,7 +69,7 @@ def heard(music: Music, title: str = "", right: Container[int] | None = None) ->
     """What joe hears, on the bars and in the key it hears: a stave above
     middle C and one below for each of the players there. When it is said
     which notes are right, by their places, the others are coloured."""
-    beats = music.beats.through(max((one.end for one in music.notes), default=0.0))
+    beats = _throughout(music)
     beat = Fraction(3, 2) if beats.thirds else Fraction(1)
     quarters = [float(beat * place) for place in range(len(beats.seconds))]
     edges = beats.bars()
@@ -99,7 +99,19 @@ def heard(music: Music, title: str = "", right: Container[int] | None = None) ->
     if not score.parts:
         score.insert(0, _stave(ruled, first, pickup, beats.thirds, music.key.sharps, [], True))
         _name(score.parts[0], "silence")
-    return Sheet(score, [Bar(first + place, round(beats.seconds[edge], 3)) for place, edge in enumerate(edges[:-1])])
+    return Sheet(score, bars_heard(music))
+
+
+def bars_heard(music: Music) -> list[Bar]:
+    """The bars joe hears, which `heard` writes its notes on, and when each begins."""
+    beats = _throughout(music)
+    first = 0 if beats.places[0] else 1  # a first bar that is not whole has no number
+    return [Bar(first + place, round(beats.seconds[edge], 3)) for place, edge in enumerate(beats.bars()[:-1])]
+
+
+def _throughout(music: Music):
+    """Its beats, from the recording's start to the end of the bar its last note ends in."""
+    return music.beats.through(max((one.end for one in music.notes), default=0.0))
 
 
 def _opening(music: stream.Score, until: float) -> stream.Score:

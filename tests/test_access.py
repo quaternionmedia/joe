@@ -54,6 +54,7 @@ ROUTES = {
     ("GET", "/api/pieces"): "library",
     ("POST", "/api/pieces"): "library",
     ("GET", "/api/pieces/{name}"): "library",
+    ("GET", "/api/pieces/{name}/so-far"): "library",
     ("POST", "/api/pieces/{name}/score"): "library",
     ("POST", "/api/pieces/{name}/run"): "library",
     ("DELETE", "/api/pieces/{name}"): "library",

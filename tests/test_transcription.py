@@ -13,7 +13,7 @@ from Modules.Audio import Audio
 from Modules.Family import synthesize
 from Modules.MIDI import MIDI
 from Modules.Spectrum import RATE, spectrum, tuning
-from Modules.Transcribe import Heard, Music, transcribe
+from Modules.Transcribe import Heard, Music, listen, transcribe
 
 
 def played(*pitches: int, seconds: float = 0.5) -> tuple[np.ndarray, int]:
@@ -120,6 +120,36 @@ def test_a_note_the_recording_begins_on_is_heard():
     notes = transcribe(np.concatenate(struck), RATE)
     assert [note.pitch for note in notes if note.start < 0.5 + 0.1][:2] == pitches[:2]
     assert notes[0].start == 0
+
+
+def test_what_is_heard_so_far_is_told_and_changes_nothing(monkeypatch):
+    """A block of the recording at a time, its notes as far as it is heard,
+    then all of them; and the music is what it is when no one is told."""
+    monkeypatch.setattr("Modules.Transcribe.BLOCK", 400)  # frames: some nine seconds
+    samples, rate = played(*[60, 64, 67, 72] * 12, seconds=0.5)
+    told = []
+    music = listen(samples, rate, tell=lambda step, through=None, notes=(): told.append((step, through, list(notes))))
+    assert music == listen(samples, rate) and len(music.notes) == 48
+
+    steps = [step for step, _, _ in told]
+    assert sorted(set(steps), key=steps.index) == ["spectrum", "pitches", "sections", "beats"]
+    heard = [(through, notes) for step, through, notes in told if step == "pitches" and through is not None]
+    assert len(heard) == 3 and [through for through, _ in heard] == sorted(through for through, _ in heard)
+    assert heard[-1][0] == pytest.approx(24)
+    for (through, notes), (_, more) in zip(heard, heard[1:]):
+        assert notes and more[:len(notes)] == notes and max(note.start for note in notes) < through
+    assert [(note.pitch, round(note.start, 1)) for note in heard[-1][1]] == [
+        (note.pitch, round(note.start, 1)) for note in music.notes]
+    assert told[-1] == ("beats", pytest.approx(24), list(music.notes))
+
+
+def test_a_recording_that_falls_silent_is_heard_so_far_all_the_same(monkeypatch):
+    monkeypatch.setattr("Modules.Transcribe.BLOCK", 400)
+    samples, rate = played(60, 64, 67, 72, seconds=0.5)
+    samples = np.concatenate([samples, np.zeros(20 * rate), samples])
+    told = []
+    music = listen(samples, rate, tell=lambda step, through=None, notes=(): told.append(len(notes)))
+    assert [note.pitch for note in music.notes] == [60, 64, 67, 72] * 2 and told[-1] == 8 and 4 in told
 
 
 def test_a_recording_is_heard_the_same_each_time():

@@ -16,6 +16,7 @@ nothing trained.
 `listen` does all five, and is all a caller needs.
 """
 
+from collections.abc import Callable
 from dataclasses import dataclass, replace
 
 import librosa
@@ -56,6 +57,10 @@ BEFORE = 16  # frames of silence a recording is given, for a note it begins on t
 ONSET = 6.0  # a note's start is where its pitch comes within this of its level
 BRIEF_FROM = 96  # C7, above which a string dies away the sooner the higher it is: in half the time an octave up
 
+# What is said of a recording while it is listened to (`listen`'s `tell`).
+SO_FAR_BEFORE = 8.0  # seconds before what is new, that its notes are found with
+SO_FAR_HELD = 4.0  # seconds at the end of what is heard so far, whose notes are not said yet
+
 # The evidence for a note: how much it has of each of these (`cues`), beside
 # how loud it is. The weights are constants, set on the pieces `evaluation`
 # calls SET_ON; `ENOUGH` is the evidence a note needs.
@@ -89,26 +94,74 @@ class Music:
         return replace(self, notes=tuple(replace(note, section=players) for note in self.notes))
 
 
-def listen(audio: np.ndarray, rate: float, shortest: float = 0.1) -> Music:
+def listen(audio: np.ndarray, rate: float, shortest: float = 0.1,
+           tell: Callable[..., None] | None = None) -> Music:
     """What is heard in `audio`, samples or channels of them, its notes lasting
     at least `shortest` seconds, or less at the top of the keyboard, where
-    none lasts."""
+    none lasts.
+
+    `tell` is told how far it has got, as `tell(step, through=, notes=)`: the
+    step it begins, of "spectrum", "pitches", "sections" and "beats"; the
+    seconds of the recording whose notes it has; and those notes. While it
+    hears the pitches they are the notes as far as it has heard, which the
+    whole recording may yet change; after, they are the notes."""
+    tell = tell or (lambda step, **what: None)
     channels = np.atleast_2d(audio).astype(np.float32)
     if rate != RATE:
         channels = librosa.resample(channels, orig_sr=rate, target_sr=RATE)
     if channels.shape[1] < HOP:
         return Music()
+    lasts = channels.shape[1] / RATE
     channels = np.pad(channels, ((0, 0), (BEFORE * HOP, 0)))
+    tell("spectrum")
     shown = spectrum(channels)
     if shown.max() < SILENCE:
         return Music()
     shown = spectrum(channels, tuning(shown))
-    notes = [replace(note, start=max(0.0, float(note.start - BEFORE / FRAMES_PER_SECOND)),
-                     end=float(note.end - BEFORE / FRAMES_PER_SECOND))
-             for note in find_notes(*pitch_levels(shown), shown, shortest)]
+    tell("pitches")
+    levels, series = pitch_levels(shown, _SoFar(shown, shortest, lambda through, notes: tell(
+        "pitches", through=min(through, lasts), notes=notes)))
+    notes = _from_the_start(find_notes(levels, series, shown, shortest))
+    tell("sections", through=lasts, notes=notes)
     shown = shown[:, BEFORE:]
     notes = tuple(replace(note, section=section) for note, section in zip(notes, sections(notes, shown)))
+    tell("beats", through=lasts, notes=notes)
     return Music(notes, find_beats(notes, shown), find_key(notes))
+
+
+def _from_the_start(notes: list[Heard], frames: int = 0) -> list[Heard]:
+    """Notes found so many frames into a spectrum, by the recording's own
+    clock: the spectrum has silence before the recording begins."""
+    by = (frames - BEFORE) / FRAMES_PER_SECOND
+    return [replace(note, start=max(0.0, float(note.start + by)), end=float(note.end + by)) for note in notes]
+
+
+class _SoFar:
+    """The notes of a recording as far as its pitches are heard: found a block
+    at a time from what is heard up to there, and so not quite the notes the
+    whole recording comes to, which are found once all of it is heard."""
+
+    def __init__(self, shown: np.ndarray, shortest: float, tell: Callable[[float, list[Heard]], None]):
+        self.shown, self.shortest, self.tell = shown, shortest, tell
+        self.notes: list[Heard] = []
+        self.said = 0  # frames of the spectrum whose notes are said
+
+    def __call__(self, levels: np.ndarray, series: np.ndarray) -> None:
+        """Say the notes of what is newly heard: `levels` are of the frames so far."""
+        frames = levels.shape[1]
+        until = frames if frames >= self.shown.shape[1] else frames - int(SO_FAR_HELD * FRAMES_PER_SECOND)
+        if until <= self.said:
+            return
+        first = max(0, self.said - int(SO_FAR_BEFORE * FRAMES_PER_SECOND))
+        heard = self.shown[:, first:frames]
+        if heard.max() >= SILENCE:
+            with np.errstate(all="ignore"):  # most of it may be silence
+                found = find_notes(levels[:, first:], series, heard, self.shortest)
+            since, before = (self.said - BEFORE) / FRAMES_PER_SECOND, (until - BEFORE) / FRAMES_PER_SECOND
+            self.notes += [note for note in _from_the_start(found, first)
+                           if since <= note.start < before or (not self.said and note.start < before)]
+        self.said = until
+        self.tell(max(0.0, (until - BEFORE) / FRAMES_PER_SECOND), list(self.notes))
 
 
 def transcribe(audio: np.ndarray, rate: float, shortest: float = 0.1) -> list[Heard]:
@@ -130,10 +183,12 @@ def partial_shapes() -> np.ndarray:
     return shapes
 
 
-def pitch_levels(shown: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+def pitch_levels(shown: np.ndarray,
+                 each: Callable[[np.ndarray, np.ndarray], None] | None = None) -> tuple[np.ndarray, np.ndarray]:
     """How much of each pitch sounds in each frame, and the spectrum of each
     pitch alone: the non-negative mixture of harmonic series nearest the
-    spectrum, by multiplicative updates."""
+    spectrum, by multiplicative updates. `each` is given the levels of the
+    frames so far, and the spectra, as each block of them is done."""
     shapes = partial_shapes()
     usual = np.arange(1, PARTIALS + 1, dtype=np.float32) ** -np.float32(ROLL_OFF)
     strengths = np.tile(usual, (len(PITCHES), 1))
@@ -153,8 +208,13 @@ def pitch_levels(shown: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
         series = _series(strengths, shapes)
         levels = _fitted(levels, series, heard, floor, iterations=8)
 
-    blocks = [target[:, first:first + BLOCK] for first in range(0, target.shape[1], BLOCK)]
-    return np.hstack([_fitted(series.T @ block, series, block, floor) for block in blocks]), series
+    levels = np.empty((len(PITCHES), target.shape[1]), dtype=np.float32)
+    for first in range(0, target.shape[1], BLOCK):
+        block = target[:, first:first + BLOCK]
+        levels[:, first:first + BLOCK] = _fitted(series.T @ block, series, block, floor)
+        if each:
+            each(levels[:, :first + block.shape[1]], series)
+    return levels, series
 
 
 def _series(strengths: np.ndarray, shapes: np.ndarray) -> np.ndarray:
