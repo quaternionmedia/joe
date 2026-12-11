@@ -60,26 +60,26 @@ ALONE = [
           score=Source(f"{BACH_VIOLIN}scores/bwv1002/bwv1002_mov7.mxl",
                        "a187c6c981fcd18718f3d2c871493ab766d62841d72eb2fc5606a7b8ff845bbe"),
           imslp="Violin Partita No.1 in B minor, BWV 1002 (Bach, Johann Sebastian)",
-          order=((0, 80), (0, 80), (80, 272)), pace=0.38),
+          order=((0, 80), (0, 80), (80, 272))),
     Piece(name="chopin-mazurka", title="Chopin, Mazurka Op. 6 No. 2", size=SOLO, by="Christoph Zbinden, piano",
           **_commons("7/71", "IMSLP365197-PMLP02286-Mazurka_cis-moll_Op_6_Nr_2.ogg",
                      "3350beed77b97768df30da12f14b43d74f8cee4d7bf4dd702cc0f1491517240a", "CC BY 4.0"),
           score="chopin/mazurka06-2", imslp="Mazurkas, Op.6 (Chopin, Frédéric)",
-          parts=(("Right hand", ""), ("Left hand", "")), order=((0, 47), (23, 95), (47, 216)), pace=0.5),
+          parts=(("Right hand", ""), ("Left hand", "")), order=((0, 47), (23, 95), (47, 216))),
     Piece(name="bach-flute", title="Bach, Flute Partita, Bourrée", size=SOLO, by="Scott Goff, flute",
           **_commons("e/ec", "Bach_-_Partita_For_Solo_Flute_-_Modern_Flute_-_4._Bouree.ogg",
                      "a3ceead5dbda05683e112b472165d94ef6a3e20129665f038badd737e1cd3ea7", "CC BY-SA 2.0"),
           score=Source(f"{MUTOPIA}BachJS/BWV1013/bwv1013/bwv1013-mids.zip",
                        "87923df54ebb8fad2782fba4146ee3c731f9cfe2a522af26e1ed07ab074f022e", "bwv1013-3.mid"),
           imslp="Partita in A minor, BWV 1013 (Bach, Johann Sebastian)",
-          parts=(("Flute", WOODWINDS),), rests=1.5, pace=0.6),
+          parts=(("Flute", WOODWINDS),), rests=1.5),
     Piece(name="bach-organ", title="Bach, Toccata and Fugue in D minor", size=SOLO, by="Norbert Schenk, organ",
           **_commons("4/4d", "Bach,_Toccata_und_Fuge_d-moll_BWV_565,_Norbert_Schenk.mp3",
                      "6f1072a28933fb0cc2efe50cb20606c4c1dd9dde4fe4d69f1a09bc5a4c49f972", "CC BY 4.0"),
           score=Source(f"{MUTOPIA}BachJS/BWV565/ToccataFugue/ToccataFugue.mid",
                        "1aabd00967aded08d6633482c211af46f679d97f01cfeaca43c83a59dfeeeb6b"),
           imslp="Toccata and Fugue in D minor, BWV 565 (Bach, Johann Sebastian)",
-          parts=(("Right hand", ""), ("Left hand", ""), ("Pedals", "")), pace=1.0),
+          parts=(("Right hand", ""), ("Left hand", ""), ("Pedals", ""))),
 ]
 
 UNDER_EIGHT = [
@@ -90,13 +90,13 @@ UNDER_EIGHT = [
                      "e960fa03bd16501f9d04050b5d864a6fb2ec7d1d4f375e3b206db74d112e9f75"),
           score=Source(QUARTETS + "Haydn,_Joseph/String_Quartet_in_D_major,_Hob.III63,_Op.64_No.5/sq7284122.mxl",
                        "a4196f61627eef924ab6d591eedd787e5fde409e3a5bd6328a34012c6859f33a"),
-          imslp="String Quartet in D major, Hob.III:63 (Haydn, Joseph)", pace=0.38),
+          imslp="String Quartet in D major, Hob.III:63 (Haydn, Joseph)"),
     Piece(name="cambini-quintet", title="Cambini, Wind Quintet 3, finale", size=SMALL,
           by="Soni Ventorum: flute, oboe, clarinet, horn and bassoon",
           **_commons("c/cd", "Cambini_-_Quintet3-mov3.ogg",
                      "0ed52cb5a911e315b534c618c703c87f88535dd6103b046b5f5740e48ffc92ca", "CC BY-SA 2.0"),
           score=_musicnet("Cambini/2083_quint3f3.mid"),
-          imslp="3 Wind Quintets (Cambini, Giuseppe Maria)", rests=3, pace=0.6),
+          imslp="3 Wind Quintets (Cambini, Giuseppe Maria)", rests=3),
     Piece(name="schubert-erlkonig", title="Schubert, Erlkönig", size=SMALL,
           by="Eula Beal, contralto, and Marguerite Campbell, piano",
           **_commons("2/22", "Schubert_-_Erlkönig_(Beal,_Campbell).flac",
@@ -104,7 +104,7 @@ UNDER_EIGHT = [
           score=Source(LIEDER + quote("Schubert,_Franz/_/Der_Erlkönig,_D.328/lc29062370.mxl"),
                        "717c79503465a4babc61bc85907e9c78e86df7ed981972980dd3eaf0989ad190"),
           imslp="Erlkönig, D.328 (Schubert, Franz)",
-          parts=(("Voice", ""), ("Right hand", ""), ("Left hand", "")), transposed="M-2", pace=0.36),
+          parts=(("Voice", ""), ("Right hand", ""), ("Left hand", "")), transposed="M-2"),
 ]
 
 EIGHT_TO_THIRTY_TWO = [
@@ -121,7 +121,7 @@ EIGHT_TO_THIRTY_TWO = [
           **_commons("6/6a", "Ludwig_van_Beethoven_-_Octet_-_3._Menuetto.ogg",
                      "62b285de4c0140e970a9aa21260a363cda19b477b033fe9ca431ab722ad0d0b2", "CC BY-SA 2.0"),
           score=_musicnet("Beethoven/2506_op103-3.mid"),
-          imslp="Wind Octet in E-flat major, Op.103 (Beethoven, Ludwig van)", pace=0.17),
+          imslp="Wind Octet in E-flat major, Op.103 (Beethoven, Ludwig van)"),
     Piece(name="vivaldi-spring", title="Vivaldi, Spring, first movement", size=MEDIUM,
           by="John Harrison, violin, and the Wichita State University Chamber Players",
           **_commons("f/ff", "Vivaldi_-_Four_Seasons_1_Spring_mvt_1_Allegro_-_John_Harrison_violin.oga",
@@ -130,7 +130,7 @@ EIGHT_TO_THIRTY_TWO = [
                        "1e3d57ffee2dc77a4d06d777f01633d3726c57221b35661d6093095ca8cef3fd", "spring-score.mid"),
           imslp="Violin Concerto in E major, RV 269 (Vivaldi, Antonio)",
           parts=(("Solo violin", STRINGS), ("Violins 1", STRINGS), ("Violins 2", STRINGS),
-                 ("Violas", STRINGS), ("Cellos", STRINGS)), rests=3.5, pace=0.6),
+                 ("Violas", STRINGS), ("Cellos", STRINGS)), rests=3.5),
 ]
 
 ORCHESTRAS = [
