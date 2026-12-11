@@ -218,6 +218,15 @@ def test_a_piece_that_was_added_can_be_removed_and_no_other(client, folder):
     assert [one["name"] for one in client.get("/api/pieces").json()["pieces"]] == ["bach-flute"]
 
 
+def test_a_piece_removed_is_gone_from_a_list_already_said(client):
+    kept, name = added(client, "One"), added(client, "Another")
+    before = client.get("/api/pieces")
+    assert [one["name"] for one in before.json()["pieces"]] == [kept, name]
+    assert client.delete(f"/api/pieces/{name}").status_code == 204
+    after = client.get("/api/pieces", headers={"If-None-Match": before.headers["etag"]})
+    assert after.status_code == 200 and [one["name"] for one in after.json()["pieces"]] == [kept]
+
+
 def test_so_many_run_at_once_as_is_said(client, runner):
     runner._at_once = 2
     names = [added(client, title) for title in ("one", "two", "three")]
