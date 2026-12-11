@@ -59,6 +59,11 @@ a velocity, and its section. It is signal processing, with nothing trained:
 4. **Each note's section** is what `Sections` makes of its tone.
 5. **The beats, bars and key** are what `Beats` and `Key` make of the notes.
 
+`listen` takes a `tell` to call at each of these steps with how far through the recording
+it is and the notes it has. While the pitches are heard, a stretch of the recording at a
+time, those are the notes of what is heard so far, which the rest may change a little;
+from the sections on they are the notes. What is told changes nothing of what is heard.
+
 The weights of the evidence are constants, set on some of the pieces `python -m evaluation`
 scores, which is what says what a change to them does ([contributing.md](contributing.md#scoring-the-transcription)).
 The same recording gives the same notes each time.
@@ -184,6 +189,11 @@ names. `Pieces.run` writes, into it:
 | `joe.mid`, `joe.musicxml` | What joe hears, and its sheet music, as any run of the pipeline writes them |
 | `score.musicxml` | The score, as far as what was listened to goes, as the recording plays it |
 | `piece.json` | What the piece is, when each bar begins, and how many of its notes joe has |
+
+While it runs it keeps `so-far.json` there too: the step it is at and the notes it has,
+which [the API](api.md#get-apipiecesnameso-far) says to a page that shows them as they
+come. joe listens before it reads the score, which is the slower of the two, so the
+notes are there to see within seconds; the file is gone when the run is over.
 
 Pieces are added, run and removed [by the API](api.md#get-apipieces), which Leo's
 Scores page (`/scores/`) does by hand, reaching it at `/compared`; `uv run python -m Modules.Pieces Data/Pieces/<piece>` runs one

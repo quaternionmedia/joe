@@ -388,6 +388,29 @@ how many of those joe has. `404` for a piece there is not.
 }
 ```
 
+### `GET /api/pieces/{name}/so-far`
+
+**Capability:** `library`.
+
+What joe has of a piece while it listens to it, for a page that shows the notes as they
+are found. It is said again only when it has changed, as the list is. `204` while joe
+listens and has nothing to say yet, and `404` for a piece it is not listening to.
+
+```json
+{
+  "step": "pitches", "through": 95.1, "of": 180.0, "settled": false,
+  "notes": [[0.41, 0.93, 60, 84, ""]], "bars": []
+}
+```
+
+| Field | Meaning |
+| --- | --- |
+| `step` | What joe is doing: `recording`, `spectrum`, `pitches`, `sections`, `beats`, `score`, `sound` or `sheet`, in that order; `score` only of a piece with one |
+| `through`, `of` | The seconds of the recording whose notes it has, and how many it listens to |
+| `notes` | Each as `[start, end, pitch, velocity, section]`, in seconds and as a MIDI pitch; the section is `""` until joe has told who plays |
+| `settled` | `false` while the pitches are heard: the notes are those of what is heard so far, and the rest of the recording may change a few. `true` once they are the notes its `.mid` has |
+| `bars` | The seconds joe's bars begin at, once it has counted them |
+
 ### `POST /api/pieces`
 
 **Capability:** `library`.
@@ -415,7 +438,8 @@ Gives a piece its score, the raw body, in place of any it has; `file` is its fil
 Has joe listen to a piece, once those asked for before it are done: `202` with its
 `state`. `seconds` is how much of it (one of `lengths`; `0` is all, up to half an hour)
 and `players` who is said to play it (one of `players`; `""` leaves joe to judge each
-note's section). `GET /api/pieces` says when it is done. As many run at once as
+note's section). `GET /api/pieces` says when it is done, and
+[`so-far`](#get-apipiecesnameso-far) what joe has meanwhile. As many run at once as
 `JOE_PIECES_AT_ONCE` says, one by default, and those asked for and not run when joe
 stops are run when it starts again.
 

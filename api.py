@@ -969,6 +969,28 @@ def piece_told(name: str):
     return record | {"state": state}
 
 
+@app.get("/api/pieces/{name}/so-far", dependencies=LIBRARY)
+def piece_so_far(name: str, request: Request):
+    """What joe has of a piece it is listening to: the step it is at, how far
+    through the recording its notes go, and those notes. It is said again
+    only when it has changed, as the list is. 204 while there is nothing
+    to say yet, and 404 for a piece that is not being listened to."""
+    piece = _piece(name)
+    if pieces_runner.state(piece) != "running":
+        raise HTTPException(status_code=404, detail="It is not being listened to")
+    said = Pieces.so_far(piece)
+    if said is None:
+        return Response(status_code=204, headers={"Cache-Control": "no-cache"})
+    headers = {"ETag": f'"{hashlib.sha256(said).hexdigest()[:20]}"', "Cache-Control": "no-cache",
+               "Vary": "Accept-Encoding"}
+    if headers["ETag"] in request.headers.get("if-none-match", ""):
+        return Response(status_code=304, headers=headers)
+    if "gzip" in request.headers.get("accept-encoding", ""):
+        return Response(gzip.compress(said, 6), media_type="application/json",
+                        headers=headers | {"Content-Encoding": "gzip"})
+    return Response(said, media_type="application/json", headers=headers)
+
+
 @app.post("/api/pieces", status_code=201, dependencies=LIBRARY)
 async def piece_add(request: Request, title: str = Query(max_length=200), file: str = Query(max_length=300)):
     """Makes a piece of a recording, the raw body, whose name ends as its kind

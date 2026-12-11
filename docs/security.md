@@ -205,6 +205,7 @@ apart: the binding and the capabilities are its whole access control.
 | `POST /api/run`, `/api/run/{filename}` | `library` | Runs the pipeline (`main.py`, up to 120 s) on the newest recording, those named, every one, or the one in the path; answers its output |
 | `GET /api/results/latest` | `library` | The latest pipeline output: every note found |
 | `GET /api/pieces`, `/api/pieces/{name}` | `library` | What is in `Data/Pieces/`: each piece's title, its credits, how right joe is, when its bars begin, and whether it is being run |
+| `GET /api/pieces/{name}/so-far` | `library` | The notes joe has of a piece it is listening to, and the step it is at |
 | `GET /api/pieces/{name}/{file}` | `library` | A piece's sound, `.mid` and sheet music, of the five files a run leaves, and no other |
 | `POST /api/pieces`, `/api/pieces/{name}/score` | `library` | Writes up to 1 GiB, a recording or a score, into `Data/Pieces/`, while more than 2 GiB of the disk is free |
 | `POST /api/pieces/{name}/run` | `library` | Runs a piece that was added (`Modules/Pieces.py`, up to 30 minutes), after those asked for before it, `JOE_PIECES_AT_ONCE` at a time |

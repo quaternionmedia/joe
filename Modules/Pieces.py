@@ -36,6 +36,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 FOLDER = Path(os.environ.get("JOE_PIECES_DIR") or ROOT / "Data" / "Pieces")
 RECORD = "piece.json"
+SO_FAR = "so-far.json"  # what a run has of a piece, while it runs
 ADDED = "added"  # the size of a piece that was: the others are the evaluation's
 
 RECORDINGS = (".wav", ".mp3", ".ogg", ".oga", ".flac")
@@ -173,6 +174,48 @@ def write(piece: Path, record: dict) -> None:
     _shelf.forget(piece.name)
 
 
+class SoFar:
+    """What a run has of a piece so far, kept in its folder while it runs, for
+    whoever watches: the step it is at, the seconds of the recording whose
+    notes it has, of how many it listens to, and those notes, each `[start,
+    end, pitch, velocity, section]`. `settled` says they are the notes, and
+    not only those of what is heard so far; a note's section is "" until it
+    is judged. `bars` are the seconds its bars begin at, once they are
+    counted."""
+
+    def __init__(self, piece: Path):
+        self.path = piece / SO_FAR
+        self.said = {"step": "", "through": 0.0, "of": 0.0, "settled": False, "notes": [], "bars": []}
+
+    def __call__(self, step: str, through: float | None = None, notes=None, **also) -> None:
+        """Say the step begun, and what there is by then. It is what
+        `Transcribe.listen` tells, and `run` after it."""
+        self.said |= {"step": step} | also
+        if through is not None:
+            self.said["through"] = round(through, 3)
+        if notes is not None:
+            # While the pitches are heard the notes may change, and until the sections are told no note has one.
+            self.said["settled"] = step != "pitches"
+            judged = step not in ("pitches", "sections")
+            self.said["notes"] = [[round(one.start, 3), round(one.end, 3), one.pitch, one.velocity,
+                                   one.section if judged else ""] for one in notes]
+        partial = self.path.with_name(f".{SO_FAR}")
+        partial.write_text(json.dumps(self.said, separators=(",", ":")), encoding="utf-8")
+        _patiently(lambda: os.replace(partial, self.path))
+
+    def over(self) -> None:
+        """The run is, whatever came of it."""
+        _patiently(lambda: self.path.unlink(missing_ok=True))
+
+
+def so_far(piece: Path) -> bytes | None:
+    """What a run has of a piece so far, as JSON, or None when none has said."""
+    try:
+        return _patiently((piece / SO_FAR).read_bytes)
+    except FileNotFoundError:
+        return None
+
+
 def _patiently(does: Callable):
     """Windows lets no one replace a file while another reads it, for that moment."""
     for _ in range(20):
@@ -240,34 +283,44 @@ def run(piece: Path) -> None:
     """Have joe listen to a piece, and keep what comes of it."""
     import librosa
 
-    from Modules import Lineup, Sound, Written
+    from Modules import Lineup, Sheet, Sound, Written
     from Modules.Transcribe import listen
 
     record = read(piece)
-    recording, = _given(piece, RECORDINGS)
-    seconds = record["seconds"] or LONGEST
-    channels, rate = _sound(recording, seconds + Lineup.OVER)
-    over, channels = channels, channels[:, :round(seconds * rate)]
-    seconds = min(seconds, channels.shape[1] / rate)
-    if seconds < 1:
-        raise Unfit("The recording is less than a second long.")
+    tell = SoFar(piece)
+    try:
+        tell("recording")
+        recording, = _given(piece, RECORDINGS)
+        seconds = record["seconds"] or LONGEST
+        channels, rate = _sound(recording, seconds + Lineup.OVER)
+        over, channels = channels, channels[:, :round(seconds * rate)]
+        seconds = min(seconds, channels.shape[1] / rate)
+        if seconds < 1:
+            raise Unfit("The recording is less than a second long.")
 
-    score = None
-    if given := _given(piece, SCORES):
-        try:
-            written = Written.read(given[0])
-        except Exception as problem:
-            raise Unfit("The score could not be read.") from problem
-        lined = Lineup.line_up(written, librosa.resample(over, orig_sr=rate, target_sr=Lineup.RATE))
-        due = Written.played(Written.by_clock(lined.music, lined.quarters, lined.seconds), seconds)
-        score = Score(lined.music, lined.quarters, lined.seconds, due, lined.alike)
+        # The notes first, for whoever watches: a score is slow to read, and joe does not hear by it.
+        tell("recording", of=round(seconds, 3))
+        music = listen(channels, rate, tell=tell)
+        if record["players"]:
+            music = music.played_by(record["players"])
+        given = _given(piece, SCORES)
+        tell("score" if given else "sound", seconds, music.notes,
+             bars=[one.second for one in Sheet.bars_heard(music)])
 
-    music = listen(channels, rate)
-    if record["players"]:
-        music = music.played_by(record["players"])
-    recorded = librosa.resample(channels, orig_sr=rate, target_sr=Sound.RATE)
-    found = present(piece, recorded.T, seconds, music, score)
-    write(piece, {key: record[key] for key in SAID} | found)
+        score = None
+        if given:
+            try:
+                written = Written.read(given[0])
+            except Exception as problem:
+                raise Unfit("The score could not be read.") from problem
+            lined = Lineup.line_up(written, librosa.resample(over, orig_sr=rate, target_sr=Lineup.RATE))
+            due = Written.played(Written.by_clock(lined.music, lined.quarters, lined.seconds), seconds)
+            score = Score(lined.music, lined.quarters, lined.seconds, due, lined.alike)
+        recorded = librosa.resample(channels, orig_sr=rate, target_sr=Sound.RATE)
+        found = present(piece, recorded.T, seconds, music, score, tell)
+        write(piece, {key: record[key] for key in SAID} | found)
+    finally:
+        tell.over()
 
 
 def _sound(recording: Path, seconds: float) -> tuple:
@@ -283,17 +336,21 @@ def _sound(recording: Path, seconds: float) -> tuple:
         raise Unfit("The recording could not be read.") from problem
 
 
-def present(piece: Path, recorded, seconds: float, music, score: Score | None = None) -> dict:
+def present(piece: Path, recorded, seconds: float, music, score: Score | None = None,
+            tell: Callable[[str], None] = lambda step: None) -> dict:
     """Write a piece's sound and sheet music, the recording's and joe's, and
-    say what they are and, when there is a score, how right joe is."""
+    say what they are and, when there is a score, how right joe is. `tell` is
+    told each step as it begins: "sound", then "sheet"."""
     from Modules import Sheet, Sound
     from Modules.MIDI import MIDI
     from Modules.Scoring import Played, matches, score_notes, score_sounding
 
     piece.mkdir(parents=True, exist_ok=True)
+    tell("sound")
     MIDI(str(piece / "joe.mid"), music).write()
     Sound.keep(recorded, piece / "recording.mp3")
     Sound.keep(Sound.performed(piece / "joe.mid", seconds), piece / "joe.mp3")
+    tell("sheet")
     found = [Played(one.start, one.end, one.pitch, one.section) for one in music.notes]
     right, said = None, {}
     if score:
@@ -411,7 +468,9 @@ class Runner:
                     return
                 piece = self._waiting.popleft()
                 self._running[piece] = None
+            SoFar(piece).over()  # what a run that was stopped had
             problem = self._run_one(piece)
+            SoFar(piece).over()
             with self._lock:
                 _shelf.forget(piece.name)
                 if not self._stopped and (record := read(piece)) is not None and ("asked" in record or problem):

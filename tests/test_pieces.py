@@ -6,6 +6,7 @@ import os
 import subprocess
 import sys
 import threading
+import time
 
 import numpy as np
 import pretty_midi
@@ -361,6 +362,73 @@ def test_a_piece_comes_to_its_sound_and_its_sheet_music_and_how_right_joe_is(a_p
     assert [one["second"] for one in record["bars"]] == pytest.approx([0, 2, 4], abs=0.1)
     sound, rate = soundfile.read(a_piece / "joe.mp3")
     assert len(sound) / rate == pytest.approx(6 + Sound.TAIL, abs=0.2) and np.abs(sound).max() > 0.1
+
+
+def test_a_run_says_what_it_has_as_it_goes(a_piece, monkeypatch):
+    """Step by step, in the piece's folder: the notes as soon as they are
+    found, and that the `.mid` is written, before its sound and its sheet
+    music are made; and nothing once it is over."""
+    said, say = [], Pieces.SoFar.__call__
+
+    def noted(self, *step, **also):
+        say(self, *step, **also)
+        said.append(json.loads(Pieces.so_far(a_piece)) | {"mid": (a_piece / "joe.mid").is_file()})
+
+    monkeypatch.setattr(Pieces.SoFar, "__call__", noted)
+    Pieces.run(a_piece)
+
+    steps = [one["step"] for one in said]
+    assert sorted(set(steps), key=steps.index) == ["recording", "spectrum", "pitches", "sections", "beats", "score",
+                                                   "sound", "sheet"]
+    heard = next(one for one in said if one["notes"])
+    assert heard["step"] == "pitches" and not heard["settled"] and not heard["bars"]
+    assert heard["through"] == heard["of"] == 6 and {section for *_, section in heard["notes"]} == {""}
+    written = pretty_midi.PrettyMIDI(str(a_piece / "joe.mid")).instruments
+    notes = sorted((one.start, one.pitch) for track in written for one in track.notes)
+    for one in said[steps.index("score"):]:
+        assert one["settled"] and one["through"] == 6
+        assert [pitch for _, _, pitch, _, _ in one["notes"]] == [pitch for _, pitch in notes]
+        assert [start for start, *_ in one["notes"]] == pytest.approx([start for start, _ in notes], abs=0.01)
+        assert len({section for *_, section in one["notes"]}) == 1 and one["notes"][0][4] in Sections.SECTIONS
+        assert one["bars"] == [bar["second"] for bar in Pieces.read(a_piece)["joe"]["bars"]]
+    assert not said[steps.index("score")]["mid"]  # nothing is written of it until all of it is found
+    assert Pieces.so_far(a_piece) is None and not list(a_piece.glob("*so-far*"))
+
+
+def test_a_run_that_fails_leaves_nothing_said_of_how_far_it_got(folder, tmp_path):
+    (tmp_path / "tune.wav").write_bytes(b"not a recording")
+    piece = folder / Pieces.add("A tune", tmp_path / "tune.wav")
+    with pytest.raises(Pieces.Unfit):
+        Pieces.run(piece)
+    assert Pieces.so_far(piece) is None
+
+
+def test_what_joe_has_so_far_is_said_only_while_it_listens(client, runner, folder):
+    name = added(client)
+    assert client.get(f"/api/pieces/{name}/so-far").status_code == 404
+    (folder / name / Pieces.SO_FAR).write_text('{"step": "sheet"}')  # as a run that was stopped leaves it
+    client.post(f"/api/pieces/{name}/run")
+    while name not in runner.ran:
+        time.sleep(0.01)
+    nothing = client.get(f"/api/pieces/{name}/so-far")  # it runs, and has said nothing yet
+    assert nothing.status_code == 204 and not nothing.content
+
+    Pieces.SoFar(folder / name)("pitches", 2.5, [Heard(0.5, 1.0, 60, 80)], of=6.0)
+    answer = client.get(f"/api/pieces/{name}/so-far")
+    assert answer.json() == {"step": "pitches", "through": 2.5, "of": 6.0, "settled": False,
+                             "notes": [[0.5, 1.0, 60, 80, ""]], "bars": []}
+    assert answer.headers["cache-control"] == "no-cache"
+    same = client.get(f"/api/pieces/{name}/so-far", headers={"If-None-Match": answer.headers["etag"]})
+    assert same.status_code == 304 and not same.content
+
+    Pieces.SoFar(folder / name)("sound", 6, [Heard(0.5, 1.0, 60, 80, "woodwinds")], bars=[0.0, 2.0])
+    answer = client.get(f"/api/pieces/{name}/so-far", headers={"If-None-Match": answer.headers["etag"]})
+    assert answer.status_code == 200 and answer.json()["notes"] == [[0.5, 1.0, 60, 80, "woodwinds"]]
+    assert answer.json()["settled"] and answer.json()["bars"] == [0.0, 2.0]
+
+    finished(runner)
+    assert client.get(f"/api/pieces/{name}/so-far").status_code == 404 and not (folder / name / Pieces.SO_FAR).exists()
+    assert client.get("/api/pieces/no-such-piece/so-far").status_code == 404
 
 
 def test_a_piece_comes_to_the_same_each_time(a_piece):

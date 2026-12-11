@@ -214,7 +214,16 @@ route.
    - test: tests/test_pieces.py::test_a_piece_is_given_a_score_in_place_of_any_it_has
    - test: tests/test_pieces.py::test_pieces_run_one_at_a_time_in_the_order_asked
 
-2. When joe has listened, some twenty seconds for each minute of music, the
+2. While joe listens, the page says what it is doing and draws the notes it
+   has so far, as a piano roll that fills in: first those of what it has
+   heard, then all of them, coloured by who plays, on the bars it counts.
+
+   - test: tests/test_transcription.py::test_what_is_heard_so_far_is_told_and_changes_nothing
+   - test: tests/test_pieces.py::test_a_run_says_what_it_has_as_it_goes
+   - test: tests/test_pieces.py::test_what_joe_has_so_far_is_said_only_while_it_listens
+   - test: tests/test_pieces.py::test_a_run_that_fails_leaves_nothing_said_of_how_far_it_got
+
+3. When joe has listened, some twenty seconds for each minute of music, the
    recording and joe's `.mid` of it are there to hear, and the sheet music of
    both to read; with a score, joe's notes are marked against it. joe works
    out by itself how fast it is played, in what key, and whether with its
@@ -226,7 +235,7 @@ route.
    - test: tests/test_lineup.py::test_a_score_is_lined_up_however_fast_it_is_played
    - test: tests/test_pieces.py::test_what_went_wrong_is_said_until_it_is_run_again
 
-3. Say who plays it, or how much of it to listen to, and **Listen again**; or
+4. Say who plays it, or how much of it to listen to, and **Listen again**; or
    give it another score, or **Remove** it.
 
    - test: tests/test_pieces.py::test_a_run_is_as_it_was_asked
@@ -234,7 +243,7 @@ route.
    - test: tests/test_pieces.py::test_a_piece_is_let_alone_while_it_runs
    - test: tests/test_pieces.py::test_a_piece_that_was_added_can_be_removed_and_no_other
 
-4. However many pieces there are, and however many people look at them, the
+5. However many pieces there are, and however many people look at them, the
    list stays quick: it is said again only when it has changed, and leaves
    out each piece's bars, which the piece's own route has. Several pieces may
    run at once, and those asked for are run though joe stops and starts
