@@ -105,6 +105,19 @@ npx playwright test --grep @music-page
    - spec: the scrubber's knob clears the time readout at 1024 px
    - spec: the scrubber's knob clears the time readout at 1280 px
 
+   Under the recordings are joe's **Pieces**, the ones Leo's Scores page has
+   joe listen to and marks against their scores, those added there first and
+   the newest at the top. Each one joe has listened to plays the same way,
+   shown by its title; one not listened to yet, or being
+   listened to now, says so. They are read again whenever the Library opens,
+   so a piece added on Leo's page meanwhile is there. Leo's **Add** page makes
+   a piece of a recording here (**From joe's Library**): the two are kept
+   apart, `Data/Audio/` and `Data/Pieces/`, and each is reached from the other.
+
+   - spec: the Library lists joe's pieces, and Play puts one on the transport
+   - spec: a piece added while the Library was closed is listed when it opens
+   - spec: a joe serving no library lists no pieces, and says why once
+
 5. Or from a terminal, `uv run joe run` analyses the newest recording in
    `Data/Audio/`, `uv run joe run NAME...` those named, and `uv run joe run --all`
    every one; then **Library** → **Fetch Latest** draws the newest result.

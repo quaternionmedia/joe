@@ -187,6 +187,81 @@ test('Library Play loads audio and highlights the active row', { tag: '@music-pa
   expect(errors).toHaveLength(0);
 });
 
+// ─── joe's pieces, in the Library ─────────────────────────────────────────────
+
+const PIECES = [
+  { name: 'bach-flute', title: 'Bach, Flute Partita <b>Bourrée</b>', recording: 'bach-flute/recording.mp3', lasts: 125, state: '' },
+  { name: 'new-one-1', title: 'New one', size: 'added', place: 16, state: '' },
+  { name: 'heard-again-1', title: 'Heard again', recording: 'heard-again-1/recording.mp3', lasts: 60, size: 'added', place: 17, state: 'running' },
+];
+
+/** joe's pieces, as `listed()` says they are when asked; what is asked of them. */
+async function mockPieces(page, listed) {
+  const asked = [];
+  await page.route('**/api/pieces', route => route.fulfill({ json: { pieces: listed() } }));
+  await page.route('**/api/pieces/*/*', route => {
+    asked.push(new URL(route.request().url()).pathname);
+    route.fulfill({ status: 200, contentType: 'audio/wav', body: SILENT_WAV });
+  });
+  return asked;
+}
+
+test("the Library lists joe's pieces, and Play puts one on the transport", { tag: '@music-page' }, async ({ page }) => {
+  const errors = [];
+  page.on('pageerror', err => errors.push(err.message));
+  await mockApi(page);
+  const asked = await mockPieces(page, () => PIECES);
+  await page.goto('/');
+  await page.waitForSelector('canvas');
+  await page.getByTestId('capture-toggle').click();
+
+  const pieces = page.getByTestId('pieces-list');
+  // Those added on Leo's page first, the newest at the top; a title is shown
+  // as text, whatever was typed there.
+  await expect(pieces.locator('.lib-name')).toHaveText(['Heard again', 'New one', 'Bach, Flute Partita <b>Bourrée</b>']);
+  await expect(pieces.locator('b')).toHaveCount(0);
+  // Only a piece joe has listened to, and is not listening to now, plays.
+  await expect(pieces.locator('.lib-size')).toHaveText(['joe is listening', 'not listened to yet', '2:05']);
+  await expect(pieces.locator('[data-action="play-piece"]')).toHaveCount(1);
+
+  await pieces.locator('[data-action="play-piece"]').click();
+  await expect(page.getByTestId('transport-name')).toHaveText('Bach, Flute Partita <b>Bourrée</b>');
+  await expect(pieces.locator('li[data-name="piece:bach-flute"]')).toHaveClass(/lib-active/);
+  await expect.poll(() => asked).toContain('/api/pieces/bach-flute/recording.mp3');
+  // One recording at a time: a recording played after it takes the mark.
+  await page.locator('[data-testid="capture-file-list"] [data-action="play"]').click();
+  await expect(page.getByTestId('transport-name')).toHaveText('test.wav');
+  await expect(pieces.locator('li.lib-active')).toHaveCount(0);
+  expect(errors).toHaveLength(0);
+});
+
+test('a piece added while the Library was closed is listed when it opens', { tag: '@music-page' }, async ({ page }) => {
+  await mockApi(page);
+  let listed = [];
+  await mockPieces(page, () => listed);
+  await page.goto('/');
+  await page.waitForSelector('canvas');
+  await page.getByTestId('capture-toggle').click();
+  await expect(page.getByTestId('pieces-list')).toHaveText(/No pieces yet: Leo’s Scores page makes them/);
+
+  await page.getByTestId('capture-toggle').click();
+  await expect(page.getByTestId('capture-panel')).toBeHidden();
+  listed = PIECES.slice(0, 1);  // Leo's Scores page adds one meanwhile
+  await page.getByTestId('capture-toggle').click();
+  await expect(page.getByTestId('pieces-list').locator('.lib-name')).toHaveText(['Bach, Flute Partita <b>Bourrée</b>']);
+});
+
+test('a joe serving no library lists no pieces, and says why once', { tag: '@music-page' }, async ({ page }) => {
+  await page.route('**/api/audio/files', route => route.fulfill({ status: 403, json: { detail: 'off' } }));
+  await page.route('**/api/pieces', route => route.fulfill({ status: 403, json: { detail: 'off' } }));
+  await page.goto('/');
+  await page.waitForSelector('canvas');
+  await page.getByTestId('capture-toggle').click();
+
+  await expect(page.getByTestId('capture-file-list')).toContainText('The library is off.');
+  await expect(page.getByTestId('pieces-section')).toBeHidden();
+});
+
 // ─── Eject ────────────────────────────────────────────────────────────────────
 
 test('Eject clears transport name, hides button, and removes library highlight', { tag: '@music-page' }, async ({ page }) => {

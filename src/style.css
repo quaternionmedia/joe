@@ -334,6 +334,7 @@ button:hover { border-color: rgba(255, 255, 255, 0.7); }
 
 /* The list scrolls, so the results below it stay in view however long it is. */
 .capture-library { display: flex; flex-direction: column; gap: 8px; flex: 1 1 0; min-height: 9em; }
+.capture-library[hidden] { display: none; }
 
 #results-panel {
   flex: none;

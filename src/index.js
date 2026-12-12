@@ -152,10 +152,11 @@ function _exitLiveScrubMode() {
  * @param {string} url  - audio source URL
  * @param {object} [opts] - passed to Transport.setFile
  */
-function _activateAudio(name, url, opts) {
+function _activateAudio(name, url, opts = {}) {
   _activeAudioName = name;
   _exitLiveScrubMode();
-  transport.setFile(name, url, opts);
+  // A piece is shown by its title, and known by its row's name.
+  transport.setFile(opts.label || name, url, opts);
   // Connect audio element to p5 FFT (no-op if audio context not yet started;
   // the startBtn handler reconnects when the context resumes).
   if (_audioActive) sketchInstance.connectAudioSource(transport.audioElement);
@@ -293,8 +294,8 @@ sketchInstance.onFrame = (energies) => {
 //                   library "Play".  Routes through _activateAudio so the
 //                   library highlight and FFT routing are always consistent.
 document.addEventListener('joe:audioReady', (e) => {
-  const { name, url, autoPlay } = e.detail;
-  _activateAudio(name, url);
+  const { name, url, autoPlay, label } = e.detail;
+  _activateAudio(name, url, { label });
   if (autoPlay) transport.play();
 });
 

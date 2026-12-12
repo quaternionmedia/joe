@@ -18,9 +18,12 @@ needs it there shows that place rather than building its own:
 | Cutting video with what joe hears | alfred, through joe's media API | -- |
 
 joe's Library and Leo's Scores page are two ways in to one transcriber with
-two stores: the Library's recordings are the files in `Data/Audio/`, and the
-Scores page's pieces are joe's `Data/Pieces/`. A recording in one is not in the
-other.
+two stores, kept apart and each reached from the other: the Library's
+recordings are the files in `Data/Audio/`, and the Scores page's pieces are
+joe's `Data/Pieces/`. The Library lists the pieces too, and plays any joe has
+listened to on the visualiser. Leo's **Add** page makes a piece of a Library
+recording (**From joe's Library**), with its title, its score and who plays it,
+as it makes one of a file.
 
 ## The window
 
@@ -74,12 +77,18 @@ closed, and its canvases take the window's size.
 
 ### Library
 
-Id `library`. Two sections, the first scrolling so the second stays in view:
+Id `library`. Three sections, the first two scrolling so the last stays in view:
 
 - **Recordings**, the files in `Data/Audio/`, newest first, each with **Play**
   and **Process**; the one loaded on the transport is highlighted. **Refresh**
   reads them again, and a file that could not be processed says why. While
   joe's library is off it says so, with a link to [security.md](security.md).
+- **Pieces**, joe's pieces in `Data/Pieces/`, the ones Leo's Scores page has
+  joe listen to: those added there first, the newest at the top, then the
+  evaluation's. Each one joe has listened to has **Play**, which loads its
+  recording on the transport as Recordings' does, shown by its title; one not
+  listened to yet, or being listened to, says so. They are read again whenever
+  the window is shown, and by **Refresh**.
 - **Results**, what the pipeline found: the track, its note count, and the
   legend of the piano roll's colours. **Fetch Latest** shows the newest there
   is, and **Load JSON** one from a file.

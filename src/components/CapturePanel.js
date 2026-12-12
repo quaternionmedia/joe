@@ -13,6 +13,12 @@
  *
  * Library "Play" also dispatches 'joe:audioReady' (with autoPlay: true) so
  * ALL audio loading routes through the central _activateAudio() in index.js.
+ *
+ * Under the recordings are joe's pieces, the ones Leo's Scores page has joe
+ * listen to and marks against their scores: a piece joe has listened to plays
+ * here as a recording does, on the transport and the visualiser. The two are
+ * kept apart, Data/Audio/ and Data/Pieces/; Leo's Scores page makes a piece of
+ * a recording here.
  * CapturePanel never calls Transport directly.
  *
  * setActiveFile(name) is called by index.js to highlight the currently
@@ -31,6 +37,20 @@ const MARKUP = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#
 /** `text` as it may stand in markup, in an element or an attribute's quotes. */
 function escapeHtml(text) {
   return String(text).replace(/[&<>"']/g, ch => MARKUP[ch]);
+}
+
+/** What a piece that cannot be played yet is doing, by its state. */
+const PIECE_STATES = {
+  running: 'joe is listening',
+  waiting: 'waiting its turn',
+  '':      'not listened to yet',
+};
+
+/** Seconds as minutes and seconds, 2:05. */
+function minutes(seconds) {
+  if (!Number.isFinite(seconds)) return '';
+  const whole = Math.round(seconds);
+  return `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, '0')}`;
 }
 
 export class CapturePanel {
@@ -59,8 +79,14 @@ export class CapturePanel {
 
     q('[data-testid="capture-refresh"]')
       .addEventListener('click', () => this._loadLibrary());
+    q('[data-testid="pieces-refresh"]')
+      .addEventListener('click', () => this._loadPieces());
+    // Read again whenever the window is shown: Leo's Scores page adds pieces
+    // while it is away.
+    this._el.addEventListener('joe:window', e => { if (e.detail.shown) this._loadPieces(); });
 
     this._loadLibrary();
+    this._loadPieces();
   }
 
   toggle() { this._window.toggle(); }
@@ -220,6 +246,64 @@ export class CapturePanel {
     };
   }
 
+  /** joe's pieces, each played here once joe has listened to it. */
+  async _loadPieces() {
+    const section = this._el.querySelector('[data-testid="pieces-section"]');
+    const list    = this._el.querySelector('[data-testid="pieces-list"]');
+    let res, body;
+    try {
+      res  = await fetch('/api/pieces');
+      body = res.ok ? await res.json() : null;
+    } catch {
+      return;
+    }
+    // A joe serving no library says so once, in the recordings above.
+    section.hidden = res.status === 403;
+    if (!res.ok) {
+      list.innerHTML = `<li class="lib-empty">The pieces could not be read (HTTP ${res.status}).</li>`;
+      return;
+    }
+    // The pieces added on Leo's page first, the newest at the top, as Leo
+    // lists them; then the evaluation's, in their order.
+    const added  = p => p.size === 'added';
+    const pieces = [...(body.pieces || [])].sort((a, b) =>
+      added(b) - added(a) || (added(a) ? (b.place || 0) - (a.place || 0) : 0));
+    if (!pieces.length) {
+      list.innerHTML = '<li class="lib-empty">No pieces yet: Leo’s Scores page makes them, '
+        + 'of the recordings above too.</li>';
+      return;
+    }
+
+    // A title is whatever was typed on Leo's page: text, never markup.
+    list.innerHTML = pieces.map(p => {
+      const key   = escapeHtml(`piece:${p.name}`);
+      const title = escapeHtml(p.title || p.name);
+      const heard = typeof p.recording === 'string' ? p.recording.split('/').pop() : '';
+      const play  = heard && p.state !== 'running'
+        ? `<span class="lib-size">${minutes(p.lasts)}</span>
+        <button data-action="play-piece" data-name="${key}" data-piece="${escapeHtml(p.name)}"
+                data-file="${escapeHtml(heard)}" data-title="${title}" type="button">Play</button>`
+        : `<span class="lib-size">${PIECE_STATES[p.state] || PIECE_STATES['']}</span>`;
+      return `<li data-name="${key}">
+        <span class="lib-name" title="${title}">${title}</span>
+        ${play}
+      </li>`;
+    }).join('');
+    this.setActiveFile(this._active);
+
+    list.onclick = e => {
+      const btn = e.target.closest('button[data-action="play-piece"]');
+      if (!btn) return;
+      const { name, piece, file, title } = btn.dataset;
+      document.dispatchEvent(new CustomEvent('joe:audioReady', {
+        detail: {
+          name, label: title, autoPlay: true,
+          url: `/api/pieces/${encodeURIComponent(piece)}/${encodeURIComponent(file)}`,
+        },
+      }));
+    };
+  }
+
   /**
    * Mark a library file as the active (loaded) source.
    * Called by index.js after _activateAudio(); pass null to clear. Kept, so a
@@ -228,8 +312,8 @@ export class CapturePanel {
    */
   setActiveFile(name) {
     this._active = name;
-    const list = this._el.querySelector('[data-testid="capture-file-list"]');
-    list.querySelectorAll('li[data-name]').forEach(li => {
+    const rows = '[data-testid="capture-file-list"] li[data-name], [data-testid="pieces-list"] li[data-name]';
+    this._el.querySelectorAll(rows).forEach(li => {
       li.classList.toggle('lib-active', li.dataset.name === name);
     });
   }

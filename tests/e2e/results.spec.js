@@ -28,11 +28,13 @@ test("the Library holds the pipeline's results, under the recordings", { tag: '@
   await openResultsPanel(page);
 
   const library = page.locator('#panelbody-library');
-  await expect(library.getByRole('heading')).toHaveText(['Recordings', 'Results']);
+  await expect(library.getByRole('heading')).toHaveText(['Recordings', 'Pieces', 'Results']);
   await expect(library.getByTestId('file-input')).toBeAttached();
-  const recordings = await library.locator('.capture-library').boundingBox();
+  const recordings = await library.locator('.capture-library').first().boundingBox();
+  const pieces = await library.getByTestId('pieces-section').boundingBox();
   const results = await library.getByTestId('results-panel').boundingBox();
-  expect(results.y).toBeGreaterThanOrEqual(recordings.y + recordings.height);
+  expect(pieces.y).toBeGreaterThanOrEqual(recordings.y + recordings.height);
+  expect(results.y).toBeGreaterThanOrEqual(pieces.y + pieces.height);
   // No notes, nothing to say what their colours are.
   await expect(page.getByTestId('results-legend')).toBeHidden();
   expect(errors).toHaveLength(0);
