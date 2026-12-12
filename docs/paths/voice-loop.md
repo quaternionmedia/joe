@@ -95,7 +95,7 @@ npx playwright test --grep @voice-loop
 
    - spec: a question offers its options as numbered buttons, and a click answers
    - spec: the number keys answer by position, R repeats and Shift+Esc stops
-   - spec: R still asks the voice loop to say it again, and opens neither the Library nor the Results
+   - spec: R still asks the voice loop to say it again, and does not open the Library
    - spec: holding the tilde key holds the turn open until it is released
    - spec: keys typed into a field are not answers
    - spec: the options go once the exchange has an outcome, and an answer by key is marked

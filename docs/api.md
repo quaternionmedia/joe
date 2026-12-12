@@ -934,8 +934,8 @@ curl -X POST http://localhost:8000/api/capture/stop
 # 3. Process a specific recording
 curl -X POST http://localhost:8000/api/run/capture_20240101_120000.wav
 
-# 4. View results — "Results" -> "Fetch Latest"
-#    (auto-opens after clicking "Process" in the Library panel)
+# 4. View results — "Library" -> "Fetch Latest"
+#    (shown there by themselves after clicking "Process")
 
 # 5. Drop audio into Data/Audio/ and run the pipeline on every recording there
 curl -X POST "http://localhost:8000/api/run?all=true"

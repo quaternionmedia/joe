@@ -67,11 +67,11 @@ test('a panel opens as a window beside the visualiser, and the piano roll narrow
 test('a second panel joins the first one as a tab of its stack, in front', { tag: '@music-page' }, async ({ page }) => {
   await open(page);
   await page.getByTestId('capture-toggle').click();
-  await page.getByTestId('results-toggle').click();
+  await page.getByTestId('voice-toggle').click();
 
-  expect(await stackOf(page, 'results')).toBe(await stackOf(page, 'library'));
-  await expect(tab(page, 'results')).toHaveAttribute('aria-selected', 'true');
-  await expect(page.getByTestId('results-panel')).toBeVisible();
+  expect(await stackOf(page, 'voice')).toBe(await stackOf(page, 'library'));
+  await expect(tab(page, 'voice')).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByTestId('voice-panel')).toBeVisible();
   await expect(page.getByTestId('capture-panel')).toBeHidden();
 });
 
@@ -94,7 +94,7 @@ test("a window's button or key closes it when it is in front, and the visualiser
 test('a button brings its window to the front when another tab is over it, rather than closing it', { tag: '@music-page' }, async ({ page }) => {
   await open(page);
   await page.getByTestId('capture-toggle').click();
-  await page.getByTestId('results-toggle').click();
+  await page.getByTestId('voice-toggle').click();
 
   await page.getByTestId('capture-toggle').click();
 
@@ -104,23 +104,23 @@ test('a button brings its window to the front when another tab is over it, rathe
 
 test("a tab's ✕ closes its window, and what the window held is there when it opens again", { tag: '@music-page' }, async ({ page }) => {
   await open(page);
-  await page.getByTestId('results-toggle').click();
-  await page.getByTestId('results-panel').evaluate(el => { el.dataset.kept = 'yes'; });
+  await page.getByTestId('capture-toggle').click();
+  await page.getByTestId('capture-panel').evaluate(el => { el.dataset.kept = 'yes'; });
 
-  await tab(page, 'results').locator('.lm_close_tab').click();
-  await expect(tab(page, 'results')).toHaveCount(0);
-  await expect(page.getByTestId('results-panel')).toBeHidden();
+  await tab(page, 'library').locator('.lm_close_tab').click();
+  await expect(tab(page, 'library')).toHaveCount(0);
+  await expect(page.getByTestId('capture-panel')).toBeHidden();
 
-  await page.getByTestId('results-toggle').click();
-  await expect(page.getByTestId('results-panel')).toBeVisible();
-  await expect(page.getByTestId('results-panel')).toHaveAttribute('data-kept', 'yes');
+  await page.getByTestId('capture-toggle').click();
+  await expect(page.getByTestId('capture-panel')).toBeVisible();
+  await expect(page.getByTestId('capture-panel')).toHaveAttribute('data-kept', 'yes');
 });
 
 test("a closed window's panel waits in the page, hidden, so what reaches for it still finds it", { tag: '@music-page' }, async ({ page }) => {
   await open(page);
-  await page.getByTestId('results-toggle').click();
-  await tab(page, 'results').locator('.lm_close_tab').click();
-  await expect(tab(page, 'results')).toHaveCount(0);
+  await page.getByTestId('capture-toggle').click();
+  await tab(page, 'library').locator('.lm_close_tab').click();
+  await expect(tab(page, 'library')).toHaveCount(0);
 
   expect(await page.evaluate(() => {
     const fetch = document.querySelector('[data-testid="fetch-latest"]');
@@ -134,8 +134,8 @@ test('each window has a button, named for its window and its key', { tag: '@musi
     { media: true, library: true, microphone: true, transcripts: true } } }));
   await open(page);
 
-  for (const [name, key, testid] of [['Library', 'L', 'capture-toggle'], ['Results', 'A', 'results-toggle'],
-                                     ['Panels', '', 'panels-button'], ['Voice', 'V', 'voice-toggle']]) {
+  for (const [name, key, testid] of [['Library', 'L', 'capture-toggle'], ['Panels', '', 'panels-button'],
+                                     ['Voice', 'V', 'voice-toggle']]) {
     const button = page.locator('#transport').getByRole('button', { name, exact: true });
     await expect(button).toHaveAttribute('data-testid', testid);
     await expect(button).toHaveAttribute('title', new RegExp(`^${name}: .+${key ? ` \\(${key}\\)` : ''}$`));
@@ -165,12 +165,11 @@ test('a window that can be closed closes by Delete on its tab', { tag: '@music-p
 
 test('every window carries its id, its tab names it, and none of them pops out', { tag: '@music-page' }, async ({ page }) => {
   await open(page);
-  for (const button of ['capture-toggle', 'results-toggle', 'voice-toggle']) {
+  for (const button of ['capture-toggle', 'voice-toggle']) {
     await page.getByTestId(button).click();
   }
 
-  for (const [id, title] of [['visualiser', 'Visualiser'], ['library', 'Library'],
-                             ['results', 'Results'], ['voice', 'Voice']]) {
+  for (const [id, title] of [['visualiser', 'Visualiser'], ['library', 'Library'], ['voice', 'Voice']]) {
     await expect(tab(page, id)).toHaveAttribute('role', 'tab');
     await expect(tab(page, id)).toHaveAttribute('aria-label', title);
     await expect(tab(page, id)).toHaveAttribute('aria-controls', `panelbody-${id}`);
@@ -236,12 +235,12 @@ for (const [what, raw, why] of UNUSABLE) {
 
 test('a window this version lacks is left out of a saved arrangement, and the rest of it is kept', { tag: '@music-page' }, async ({ page }) => {
   const panel = id => ({ type: 'component', componentType: id, id, title: id });
-  // As a joe with a Transcript window saved it.
+  // As a joe with a Transcript window and a Results window saved it.
   await seed(page, JSON.stringify({ root: { type: 'row', content: [
     { type: 'stack', size: '60%', content: [panel('visualiser')] },
     { type: 'column', size: '40%', content: [
       { type: 'stack', size: '40%', content: [panel('transcript')] },
-      { type: 'stack', size: '60%', activeItemIndex: 1, content: [panel('transcript'), panel('library')] },
+      { type: 'stack', size: '60%', activeItemIndex: 1, content: [panel('results'), panel('library')] },
     ] },
   ] } }));
 
@@ -263,8 +262,8 @@ test('the Panels menu lists every window, says which are closed, and opens one',
   await page.getByTestId('panels-button').click();
 
   const items = page.locator('#panels-menu [data-panel]');
-  await expect(items.locator('.pm-name')).toHaveText(['Visualiser', 'Library', 'Results', 'Voice']);
-  await expect(page.locator('#panels-menu [data-panel].closed')).toHaveCount(2);
+  await expect(items.locator('.pm-name')).toHaveText(['Visualiser', 'Library', 'Voice']);
+  await expect(page.locator('#panels-menu [data-panel].closed')).toHaveCount(1);
   await expect(page.locator('#panels-menu [data-panel="library"]')).not.toHaveClass(/closed/);
   await page.locator('#panels-menu [data-panel="voice"]').click();
   await expect(page.locator('#panels-menu')).toBeHidden();
@@ -331,7 +330,7 @@ test('readSavedLayout: nothing saved, a layout to load, or why it cannot be', { 
     const why = raw => readSavedLayout(raw).why;
     const usable = readSavedLayout(layout({ type: 'row', content: [
       { type: 'stack', content: [panel('visualiser', { title: 'Old', isClosable: true })] },
-      stack('library', 'results'),
+      stack('library', 'voice'),
     ] }));
     return {
       none: [readSavedLayout(null).kind, readSavedLayout(undefined).kind, readSavedLayout('').kind],

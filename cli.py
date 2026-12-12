@@ -156,7 +156,7 @@ def dev(allow: Allow = None):
     """Start both frontend and backend dev servers. Ctrl+C stops both.
 
     With no `--allow`, the API serves every capability -- the page's Library
-    and Results need `library`, its joe's mic capture and voice keys
+    needs `library`, its joe's mic capture and voice keys
     `microphone`, and its voice panel and transcript `transcripts` -- on
     loopback alone. A setting already in the environment is kept. With
     `--allow`, it serves what `backend` would: `--allow media` for the media

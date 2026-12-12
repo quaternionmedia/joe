@@ -43,12 +43,10 @@ const mainCanvas = new MainCanvas(document.getElementById('piano-roll-canvas'));
 const transport  = new Transport(document.getElementById('transport'), mainCanvas);
 transport.mount();
 
-// ─── Results panel ───────────────────────────────────────────────────────────
-const resultsPanel = new ResultsPanel(document.getElementById('results-panel'), mainCanvas,
-                                      workspace.window('results'));
+// ─── The Library: the recordings, and the pipeline's results ─────────────────
+const resultsPanel = new ResultsPanel(document.getElementById('results-panel'), mainCanvas);
 resultsPanel.mount();
 
-// ─── Capture / library panel ─────────────────────────────────────────────────
 const capturePanel = new CapturePanel(
   document.getElementById('capture-panel'),
   mainCanvas,
@@ -259,10 +257,8 @@ document.addEventListener('joe:notesCleared', () => {
 // Group 4 — panel toggles
 document.getElementById('capture-toggle')
   .addEventListener('click', () => capturePanel.toggle());
-document.getElementById('results-toggle')
-  .addEventListener('click', () => resultsPanel.toggle());
-// L the Library, A the Results, V the Voice window; Esc closes them.
-new PanelKeys({ library: capturePanel, results: resultsPanel, voice: voiceWindow }).mount();
+// L the Library, V the Voice window; Esc closes them.
+new PanelKeys({ library: capturePanel, voice: voiceWindow }).mount();
 
 // ─── What this joe serves ─────────────────────────────────────────────────────
 // Read once from /api/health. A control whose capability is off is greyed, its
@@ -329,5 +325,5 @@ document.addEventListener('joe:resultsReady', async (e) => {
   await resultsPanel.fetchLatest();
   const name = e.detail?.filename;
   if (name) _activateAudio(name, `/api/audio/${encodeURIComponent(name)}`);
-  resultsPanel.open();
+  capturePanel.open();
 });
