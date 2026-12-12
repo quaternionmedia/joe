@@ -476,6 +476,18 @@ def test_a_file_that_cannot_be_read_is_said_to_be(folder, tmp_path, file, why, c
     assert capsys.readouterr().err.strip() == f"The {why} could not be read."
 
 
+def test_a_run_that_cannot_be_played_back_fails_before_joe_listens(a_piece, tmp_path, monkeypatch):
+    monkeypatch.delenv("JOE_INSTRUMENTS")
+    monkeypatch.setattr(Sound, "KEPT", tmp_path / "Instruments" / "FluidR3_GM.sf2")
+    monkeypatch.setattr(Sound, "FONT_URL", (tmp_path / "gone.tar.gz").as_uri())
+    steps = []
+    monkeypatch.setattr(Pieces.SoFar, "__call__", lambda self, step, *_, **__: steps.append(step))
+    with pytest.raises(Pieces.Unfit, match="^joe could not fetch the instruments it plays its notes on"):
+        Pieces.run(a_piece)
+    assert steps == ["instruments"]
+    assert not {*Pieces.SERVED} & {one.name for one in a_piece.iterdir()}
+
+
 def test_a_run_is_a_process_that_says_what_went_wrong(folder, tmp_path):
     (tmp_path / "tune.wav").write_text("not sound")
     piece = folder / Pieces.add("A tune", tmp_path / "tune.wav")

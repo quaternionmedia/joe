@@ -248,6 +248,14 @@ the sections plays them all. The same recording and score come to the same each 
 
 A run takes some 20 seconds and a gigabyte of memory for a minute of music, and four
 minutes and two and a half gigabytes for half an hour.
+
+`joe.mp3` is played on FluidR3_GM, Frank Wen's General MIDI soundfont, under MIT, which
+lets anyone copy and share it. joe does not ship it. `Sound.instruments` fetches it the
+first time a run wants it: 135 MB, once, from the archive Debian has kept unchanged since
+2008, checked against its SHA-256 and kept as `Data/Instruments/FluidR3_GM.sf2`, which git
+ignores. Meanwhile the run's step is `instruments`. A run that cannot fetch it fails
+before it listens, saying why, and leaves nothing behind; asked again, it fetches again.
+`JOE_INSTRUMENTS` names a soundfont to play on instead, which the tests use.
 `JOE_PIECES_AT_ONCE` says how many run at once: one by default. A piece asked for is
 marked `asked` in its `piece.json` until its run is over, so what joe was stopped before
 running is run when it starts again. However many pieces there are, `Pieces.looked`

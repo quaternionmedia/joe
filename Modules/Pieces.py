@@ -297,6 +297,10 @@ def run(piece: Path) -> None:
     record = read(piece)
     tell = SoFar(piece)
     try:
+        try:  # before anything is listened to, so a run that cannot be played back fails at once
+            Sound.instruments(tell)
+        except Sound.Unfetched as problem:
+            raise Unfit(str(problem)) from problem
         tell("recording")
         recording, = _given(piece, RECORDINGS)
         seconds = record["seconds"] or LONGEST

@@ -51,6 +51,17 @@ def _the_test_client_s_host(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def _instruments_at_hand(monkeypatch):
+    """No test fetches the 135 MB soundfont joe plays its notes on
+    (`Modules.Sound`): every run plays on the small one pretty_midi installs,
+    which joe neither ships nor keeps, and which serves only here. The tests
+    of the fetch take the setting away."""
+    import pretty_midi
+
+    monkeypatch.setenv("JOE_INSTRUMENTS", os.path.join(os.path.dirname(pretty_midi.__file__), "TimGM6mb.sf2"))
+
+
+@pytest.fixture(autouse=True)
 def _no_cues(monkeypatch):
     """No test plays a tone through the machine's speakers. A test of the cues
     themselves turns them back on and stands in for the output device."""
