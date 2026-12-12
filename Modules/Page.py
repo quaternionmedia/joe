@@ -20,7 +20,9 @@ from urllib.parse import quote
 
 import httpx
 from fastapi import Request
+from starlette.exceptions import HTTPException
 from starlette.responses import HTMLResponse, JSONResponse, Response
+from starlette.routing import get_route_path
 from starlette.staticfiles import StaticFiles
 
 from Modules import Access
@@ -59,6 +61,17 @@ class Files(StaticFiles):
 
     async def check_config(self) -> None:
         """A missing folder is a page not built (`get_response`), no error."""
+
+    def get_path(self, scope) -> str:
+        r"""No file of the page's name has a backslash, a colon or a NUL in it.
+        On Windows the first two make a path of its own -- `\\host\share` a
+        share on another machine, `Z:` a drive -- which the folder's lookup
+        would open, over the network for a share, before it checks the file
+        is in the folder: any site's page could have joe open one."""
+        asked = get_route_path(scope)
+        if any(mark in asked for mark in ("\\", ":", "\x00")):
+            raise HTTPException(status_code=404)
+        return super().get_path(scope)
 
     async def get_response(self, path: str, scope) -> Response:
         if not (Path(self.directory) / "index.html").is_file():
@@ -119,10 +132,20 @@ async def ask(request: Request) -> Response:
     if request.client and Access.beyond_loopback(request.client.host):
         return JSONResponse({"detail": "joe passes a request on to qmcp for this machine alone"},
                             status_code=403)
-    url = f"{qmcp_url()}{quote(request.url.path)}"
+    # The path is built again from the route's own, each part of it quoted
+    # whole: one taken from the request as it arrives has its `%3F` already a
+    # `?`, and its `..` a step up, by the time it would be passed on.
+    said = {name: str(value) for name, value in request.path_params.items()}
+    if any(value in ("", ".", "..") for value in said.values()):
+        return JSONResponse({"detail": "no such request"}, status_code=404)
+    path = request.scope["route"].path.format(**{name: quote(value, safe="") for name, value in said.items()})
+    # The query too, as it arrived: the request's own URL is rebuilt from the
+    # path once unquoted, where an id's `?` would begin it.
+    query = request.scope.get("query_string", b"").decode("latin-1")
+    url = f"{qmcp_url()}{path}" + (f"?{query}" if query else "")
     try:
         async with httpx.AsyncClient(timeout=ANSWER_SECONDS, trust_env=False) as qmcp:
-            answer = await qmcp.request(request.method, url, params=request.url.query or None)
+            answer = await qmcp.request(request.method, url)
     except httpx.HTTPError as error:
         return JSONResponse({"detail": f"qmcp did not answer at {qmcp_url()} "
                                        f"({type(error).__name__}): start `qmcp serve`; QMCP_URL "
