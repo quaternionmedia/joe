@@ -80,14 +80,12 @@ button {
   flex-shrink: 0;
 }
 button:hover { border-color: rgba(255, 255, 255, 0.7); }
-/* A window's button in the transport: its glyph, its name in its tooltip and accessible name. */
-button.tb-icon { font-size: 0.9rem; letter-spacing: 0; padding: 2px 8px; line-height: 1.2; }
 
 /* ─── Single bottom control bar ──────────────────────────────────────────── */
 #transport {
   position: relative;
   flex: none;
-  height: 48px;
+  min-height: 48px;
   z-index: 25;
   background: rgba(8, 8, 12, 0.94);
   border-top: 1px solid rgba(255, 255, 255, 0.1);
@@ -117,6 +115,19 @@ button.tb-icon { font-size: 0.9rem; letter-spacing: 0; padding: 2px 8px; line-he
   background: rgba(255, 255, 255, 0.12);
   margin: 0 10px;
   flex-shrink: 0;
+}
+
+/* In a narrow window playback has a row of its own, under the rest: on one row
+   its scrubber has no length left, and narrower it runs under the window
+   buttons. Narrower yet, the rows wrap too. */
+@media (max-width: 1023px) {
+  #transport { flex-wrap: wrap; gap: 8px 12px; padding: 8px 14px; }
+  .td { display: none; }
+  .tg-windows { margin-left: auto; }
+  .tg-transport { order: 1; flex-basis: 100%; }
+}
+@media (max-width: 480px) {
+  .tg-transport { flex-wrap: wrap; }
 }
 
 /* Scrub range */
@@ -690,42 +701,6 @@ button.tp-word:hover { color: var(--voice); }
 .is-off { opacity: 0.4; border-style: dashed; }
 .off-note { color: rgba(255, 255, 255, 0.7); line-height: 1.45; }
 .off-note a, .hint-off a { color: rgba(0, 229, 255, 0.8); }
-
-/* ─── The Panels menu: every window, and Reset layout ────────────────────── */
-.panels-menu { position: relative; display: inline-flex; }
-#panels-menu {
-  position: absolute;
-  bottom: calc(100% + 6px);
-  right: 0;
-  z-index: 40;
-  min-width: 180px;
-  margin: 0;
-  padding: 4px 0;
-  list-style: none;
-  background: rgba(8, 8, 12, 0.97);
-  border: 1px solid rgba(255, 255, 255, 0.15);
-  border-radius: 4px;
-}
-#panels-menu[hidden] { display: none; }
-#panels-menu [role="menuitem"] {
-  display: flex;
-  justify-content: space-between;
-  gap: 12px;
-  width: 100%;
-  padding: 5px 12px;
-  border: 0;
-  background: none;
-  color: #e6e6e6;
-  font: inherit;
-  font-size: 0.7rem;
-  text-align: left;
-  cursor: pointer;
-}
-#panels-menu [role="menuitem"]:hover,
-#panels-menu [role="menuitem"]:focus { background: rgba(0, 229, 255, 0.12); outline: none; }
-#panels-menu .closed .pm-name { color: rgba(230, 230, 230, 0.55); }
-.pm-state { color: rgba(230, 230, 230, 0.4); font-style: italic; }
-.pm-divider { height: 1px; margin: 4px 0; background: rgba(255, 255, 255, 0.12); }
 
 /* ─── Why a saved arrangement was dropped ────────────────────────────────── */
 .layout-note {

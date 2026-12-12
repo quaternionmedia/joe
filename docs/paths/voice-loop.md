@@ -39,11 +39,11 @@ npx playwright test --grep @voice-loop
    exchange is over and nothing in it waits, and a reload does not bring it back.
 
    - spec: the Voice window stays closed until a conversation starts
-   - spec: a Voice window opened from the Panels menu stays open while no conversation runs
+   - spec: a Voice window opened by its button stays open while no conversation runs
    - spec: a conversation opens the Voice window in front of the window that was open
    - spec: a conversation leaves a tab the person put in front of the Voice window where it is
    - spec: the Voice window opens from the transport, and is remembered across a reload
-   - spec: a Voice window opened from the Panels menu is brought back by a reload
+   - spec: a Voice window opened by its button is brought back by a reload
    - spec: a Voice window the conversation opened is not brought back by a reload, and opens again in its own colour
    - spec: a Voice window the conversation opened is the person's once they open it themselves
 

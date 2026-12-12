@@ -134,13 +134,11 @@ test('each window has a button, named for its window and its key', { tag: '@musi
     { media: true, library: true, microphone: true, transcripts: true } } }));
   await open(page);
 
-  for (const [name, key, testid] of [['Library', 'L', 'capture-toggle'], ['Panels', '', 'panels-button'],
-                                     ['Voice', 'V', 'voice-toggle']]) {
+  for (const [name, key, testid] of [['Library', 'L', 'capture-toggle'], ['Voice', 'V', 'voice-toggle']]) {
     const button = page.locator('#transport').getByRole('button', { name, exact: true });
     await expect(button).toHaveAttribute('data-testid', testid);
-    await expect(button).toHaveAttribute('title', new RegExp(`^${name}: .+${key ? ` \\(${key}\\)` : ''}$`));
-    // A glyph each, but for Voice, whose button is a word.
-    expect([...(await button.textContent()).trim()]).toHaveLength(name === 'Voice' ? 5 : 1);
+    await expect(button).toHaveAttribute('title', new RegExp(`^${name}: .+ \\(${key}\\)$`));
+    await expect(button).toHaveText(name);
   }
 });
 
@@ -178,7 +176,7 @@ test('every window carries its id, its tab names it, and none of them pops out',
   await expect(page.locator('.lm_popout:visible')).toHaveCount(0);
 });
 
-test('the arrangement is kept across a reload, and Reset layout puts back the visualiser alone', { tag: '@music-page' }, async ({ page }) => {
+test('the arrangement is kept across a reload', { tag: '@music-page' }, async ({ page }) => {
   await open(page);
   await page.getByTestId('voice-toggle').click();
   await page.getByTestId('capture-toggle').click();
@@ -187,12 +185,31 @@ test('the arrangement is kept across a reload, and Reset layout puts back the vi
   await page.reload();
   await expect(tab(page, 'voice')).toBeVisible();
   await expect(tab(page, 'library')).toHaveAttribute('aria-selected', 'true');
+});
 
-  await page.getByTestId('panels-button').click();
-  await page.getByRole('menuitem', { name: 'Reset layout' }).click();
-  await expect(page.locator('.lm_tab')).toHaveCount(1);
+test('Esc puts back the visualiser alone, however the windows were arranged', { tag: '@music-page' }, async ({ page }) => {
+  const panel = id => ({ type: 'component', componentType: id, id, title: id });
+  const stack = (size, id) => ({ type: 'stack', size, content: [panel(id)] });
+  await seed(page, JSON.stringify({ root: { type: 'row', content: [
+    stack('40%', 'library'),
+    { type: 'column', size: '60%', content: [stack('30%', 'visualiser'), stack('70%', 'voice')] },
+  ] } }));
+  await open(page);
+  await expect(page.locator('.lm_tab')).toHaveCount(3);
+  // One of them over all the rest.
+  await page.locator('.lm_stack', { has: tab(page, 'library') }).locator('.lm_maximise').click();
+
+  await page.keyboard.press('Escape');
+
+  await expect(page.locator('.lm_tab')).toHaveText(['Visualiser']);
+  const dock = await page.getByTestId('dock').boundingBox();
+  const fills = async () => {
+    const box = await body(page, 'visualiser').boundingBox();
+    return Math.round(dock.width - box.width) <= 0.5 && Math.round(dock.y + dock.height - box.y - box.height) <= 0.5;
+  };
+  await expect.poll(fills).toBe(true);
   await page.reload();
-  await expect(page.locator('.lm_tab')).toHaveCount(1);
+  await expect(page.locator('.lm_tab')).toHaveText(['Visualiser']);
 });
 
 const UNUSABLE = [
@@ -253,49 +270,6 @@ test('a window this version lacks is left out of a saved arrangement, and the re
   const library = await body(page, 'library').boundingBox();
   expect(library.width / dock.width).toBeCloseTo(0.4, 1);
   expect(library.height / dock.height).toBeGreaterThan(0.9);
-});
-
-test('the Panels menu lists every window, says which are closed, and opens one', { tag: '@music-page' }, async ({ page }) => {
-  await open(page);
-  await page.getByTestId('capture-toggle').click();
-
-  await page.getByTestId('panels-button').click();
-
-  const items = page.locator('#panels-menu [data-panel]');
-  await expect(items.locator('.pm-name')).toHaveText(['Visualiser', 'Library', 'Voice']);
-  await expect(page.locator('#panels-menu [data-panel].closed')).toHaveCount(1);
-  await expect(page.locator('#panels-menu [data-panel="library"]')).not.toHaveClass(/closed/);
-  await page.locator('#panels-menu [data-panel="voice"]').click();
-  await expect(page.locator('#panels-menu')).toBeHidden();
-  await expect(tab(page, 'voice')).toHaveAttribute('aria-selected', 'true');
-});
-
-test('the Panels menu by keyboard: arrows move, and Escape closes the menu and leaves the windows', { tag: '@music-page' }, async ({ page }) => {
-  await open(page);
-  await page.getByTestId('capture-toggle').click();
-  const items = page.locator('#panels-menu [role="menuitem"]');
-
-  await page.getByTestId('panels-button').focus();
-  await page.keyboard.press('Enter');
-  await expect(items.first()).toBeFocused();
-  await page.keyboard.press('ArrowDown');
-  await expect(items.nth(1)).toBeFocused();
-  await page.keyboard.press('End');
-  await expect(page.getByRole('menuitem', { name: 'Reset layout' })).toBeFocused();
-
-  await page.keyboard.press('Escape');
-  await expect(page.locator('#panels-menu')).toBeHidden();
-  await expect(page.getByTestId('panels-button')).toBeFocused();
-  await expect(tab(page, 'library')).toBeVisible();
-});
-
-test('a click outside the Panels menu closes it', { tag: '@music-page' }, async ({ page }) => {
-  await open(page);
-
-  await page.getByTestId('panels-button').click();
-  await expect(page.locator('#panels-menu')).toBeVisible();
-  await page.mouse.click(200, 200);
-  await expect(page.locator('#panels-menu')).toBeHidden();
 });
 
 test('dismissing the first-run hint gives the dock its room', { tag: '@music-page' }, async ({ page }) => {
