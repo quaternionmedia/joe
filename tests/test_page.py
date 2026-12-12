@@ -97,6 +97,23 @@ def test_nothing_outside_the_folder_is_served(dist):
         assert joe.get(path).status_code == 404, path
 
 
+def test_a_windows_path_of_its_own_is_never_looked_up(dist, monkeypatch):
+    """A share on another machine or a drive, named in the address, would be
+    opened by the lookup -- over the network for a share -- before it is found
+    to be outside the folder.
+
+    Mutation: Files.get_path's check removed -- the share is looked up, red."""
+    looked = []
+    real = os.path.realpath
+    monkeypatch.setattr(os.path, "realpath", lambda path, *a, **k: looked.append(path) or real(path, *a, **k))
+    joe = served(dist)
+
+    for path in ("/joe/%5C%5Chost.example%5Cshare%5Cx", "/joe/Z:%5Cx", "/joe/Z:x", "/joe/a%00b"):
+        assert joe.get(path).status_code == 404, path
+    assert not [path for path in looked if "host.example" in path or "Z:" in path]
+    assert joe.get("/joe/assets/index-abc.js").status_code == 200
+
+
 def test_a_page_not_built_says_how_to_build_it_and_is_served_once_it_is(tmp_path):
     joe = served(tmp_path / "dist")
 
@@ -179,6 +196,21 @@ def test_what_the_page_asks_is_passed_on_and_qmcp_s_answer_passed_back(method, p
     wanted = path.replace(" ", "%20") + "?status=pending&limit=20"
     assert answer.json() == {"asked": wanted}
     assert [(m, p) for m, p, _, _ in qmcp] == [(method, wanted)]
+
+
+def test_a_request_s_id_is_passed_on_whole(client, qmcp):
+    """An id's `?` or `#`, arriving quoted, stays part of the id.
+
+    Mutation: the path taken from the request as it arrives -- `?b` becomes
+    a query, red."""
+    assert client.post("/v1/human/requests/a%3Fb%23c/voice").status_code == 202
+    assert [path for _, path, _, _ in qmcp] == ["/v1/human/requests/a%3Fb%23c/voice"]
+
+
+def test_an_id_that_is_a_step_up_is_no_request(client, qmcp):
+    for request_id in ("%2E%2E", "%2E"):
+        assert client.post(f"/v1/human/requests/{request_id}/voice").status_code == 404, request_id
+    assert qmcp == []
 
 
 def test_nothing_of_the_browser_s_goes_with_it(client, qmcp):
