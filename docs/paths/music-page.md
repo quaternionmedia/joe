@@ -191,6 +191,7 @@ npx playwright test --grep @music-page
    - spec: the Panels menu lists every window, says which are closed, and opens one
    - spec: the Panels menu by keyboard: arrows move, and Escape closes the menu and leaves the windows
    - spec: a click outside the Panels menu closes it
+   - spec: a press outside the Panels menu as soon as it opens closes it
 
 4. The arrangement is kept across a reload. **Panels → Reset layout** puts back
    the visualiser alone. A kept arrangement this page cannot use is dropped for

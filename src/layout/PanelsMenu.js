@@ -49,16 +49,15 @@ export class PanelsMenu {
     this._button.setAttribute('aria-expanded', 'true');
     const items = this._items();
     (focus === 'last' ? items[items.length - 1] : items[0])?.focus();
-    // Armed after the click that opened it has finished, or that same click
-    // would close it again.
+    // Listened for at once: the press of the click that opened it is over by
+    // the time it opens, and a press on the button is the button's. On a timer,
+    // a click soon after could come first -- the browser takes input before
+    // timers -- and leave the menu open.
     const outside = e => {
       if (!this._list.contains(e.target) && !this._button.contains(e.target)) this.close();
     };
-    const timer = setTimeout(() => document.addEventListener('pointerdown', outside, true));
-    this._teardown = () => {
-      clearTimeout(timer);
-      document.removeEventListener('pointerdown', outside, true);
-    };
+    document.addEventListener('pointerdown', outside, true);
+    this._teardown = () => document.removeEventListener('pointerdown', outside, true);
   }
 
   close({ refocus = false } = {}) {

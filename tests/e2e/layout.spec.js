@@ -280,6 +280,18 @@ test('a click outside the Panels menu closes it', { tag: '@music-page' }, async 
   await expect(page.locator('#panels-menu')).toBeHidden();
 });
 
+test('a press outside the Panels menu as soon as it opens closes it', { tag: '@music-page' }, async ({ page }) => {
+  await open(page);
+
+  // Opened and pressed outside in one go, as a busy page would take them.
+  const hidden = await page.evaluate(() => {
+    document.querySelector('[data-testid="panels-button"]').click();
+    document.elementFromPoint(200, 200).dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+    return document.getElementById('panels-menu').hidden;
+  });
+  expect(hidden).toBe(true);
+});
+
 test('dismissing the first-run hint gives the dock its room', { tag: '@music-page' }, async ({ page }) => {
   await open(page);
   const before = await body(page, 'visualiser').evaluate(el => el.clientHeight);
