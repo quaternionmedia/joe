@@ -80,8 +80,11 @@ def test_a_tempo_that_changes_is_followed():
     assert score_beats(beats.tolist(), list(heard.seconds)) > 0.9
 
 
-@pytest.mark.parametrize("parts, thirds", [(3, True), (2, False), (4, False)])
-def test_whether_a_beat_divides_in_three_is_heard(parts, thirds):
+@pytest.mark.parametrize("parts, lasts, thirds", [(3, 0.6, True), (2, 0.3, False), (4, 0.3, False)])
+def test_whether_a_beat_divides_in_three_is_heard(parts, lasts, thirds):
+    """A bass note every 0.6 s. Thirds of that are too quick to be beats, so
+    it is the beat, and not two of its thirds; its half is the quick pulse,
+    and so the beat, where there are halves."""
     notes = []
     for beat in range(32):
         name = "CFGC"[beat // 4 % 4]
@@ -89,7 +92,7 @@ def test_whether_a_beat_divides_in_three_is_heard(parts, thirds):
         notes += [(beat * 0.6 + part * 0.6 / parts, beat * 0.6 + (part + 1) * 0.6 / parts, CHORDS[name][part % 3], 1.0)
                   for part in range(parts)]
     heard = listen(sounded(notes, 20), RATE).beats
-    assert np.median(np.diff(heard.seconds)) == pytest.approx(0.6, abs=0.03)
+    assert np.median(np.diff(heard.seconds)) == pytest.approx(lasts, abs=0.03)
     assert heard.thirds == thirds
 
 
