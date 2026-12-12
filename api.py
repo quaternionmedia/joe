@@ -57,6 +57,7 @@ import gzip
 import hashlib
 import json
 import os
+import shutil
 import subprocess
 import sys
 import threading
@@ -100,6 +101,9 @@ async def _lifespan(_app):
         raise RuntimeError("joe will not start on a setting it cannot read (above)")
     for line in [*Access.banner(), Page.says(Page.standing())]:
         print(line, file=sys.stderr, flush=True)
+    for folder in (AUDIO_DIR, Pieces.FOLDER):
+        # What was arriving when joe last stopped never will now.
+        shutil.rmtree(folder / ".incoming", ignore_errors=True)
     if Access.allowed("library") and (asked := pieces_runner.resume()):
         print(f"joe: {asked} piece(s) asked for before joe stopped will be run", file=sys.stderr, flush=True)
     stop = threading.Event()
@@ -1010,10 +1014,14 @@ async def piece_add(request: Request, title: str = Query(max_length=200), file: 
 @app.post("/api/pieces/{name}/score", dependencies=LIBRARY)
 async def piece_score(request: Request, name: str, file: str = Query(max_length=300)):
     """Gives a piece its score, the raw body, in place of any it has."""
-    piece = _own_piece(name)
+    _own_piece(name)
     suffix = _suffix(file, Pieces.SCORES)
+    if not Pieces.room():
+        raise HTTPException(status_code=507, detail="joe's disk is nearly full: no score can be added")
     async with _incoming(request, Pieces.FOLDER, f"{uuid.uuid4().hex}{suffix}", Pieces.LARGEST) as whole:
-        Pieces.give_score(piece, whole)
+        # Asked again: while the score came, the piece may have been removed,
+        # or set running, which a score changed under it would spoil.
+        Pieces.give_score(_own_piece(name), whole)
     return {"name": name}
 
 

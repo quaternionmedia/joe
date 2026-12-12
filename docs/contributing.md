@@ -193,8 +193,8 @@ uv run python -m evaluation --keep
 ```
 
 A piece's name scores that piece alone. The weights in `Modules/Transcribe.py` are set on
-the pieces `evaluation/pieces.py` calls `SET_ON`, so the others say how it does on music it
-was not set on.
+the pieces `evaluation/pieces.py` calls `SET_ON`; how far that holds the others out is
+below.
 
 The first run fetches the recordings and their scores, some 80 MB, into
 `Data/Evaluation/`, which git ignores; the recordings may all be copied and shared, and
@@ -202,7 +202,31 @@ each says under what licence. A run of all of them takes several minutes.
 
 When each note of a score falls in its recording is published for the four orchestral
 movements and the Brandenburg, and for the others is joe's own line-up of the two, kept in
-`evaluation/timings/`. A new piece wants a recording that may be shared and a score of it:
+`evaluation/timings/`.
+
+### How far the scores can be trusted
+
+- **Most pieces are measured against joe's own line-up, which leans towards joe.** Where
+  no timing is published, `evaluation/align.py` lines the score up with the recording, and
+  `Modules/Lineup.py` then moves each moment towards where the spectrum rises at its
+  pitches: the same evidence the transcriber begins a note by. When the line-up began to
+  do this, those pieces' note scores rose and the published ones did not move. The four
+  orchestral movements and the Brandenburg are the ones measured against a timing joe had
+  no hand in.
+- **`beats` has a floor of about a half.** It is the best of several readings of joe's
+  beats against the score's -- every beat, every second or third, at each phase, twice or
+  three times as fast -- so a steady pulse at a tempo and phase chosen at random scores
+  about a half against a score of steady beats. A piece near that floor says nothing of
+  whether joe hears its beat.
+- **Only the weights are held out.** `WEIGHTS` and `ENOUGH` in `Modules/Transcribe.py` are
+  set on `SET_ON`. The rest of the transcriber's settings, and those of `Sections` and of
+  the phrases, were each chosen with every piece scored, so no piece is music joe was
+  wholly not set on.
+- **`phrases` counts how many of joe's phrases begin near a theme,** so fewer phrases
+  score no worse; it is read beside how many of joe's bars do, which the command prints
+  with it.
+
+A new piece wants a recording that may be shared and a score of it:
 
 1. Add a `Piece` to `evaluation/pieces.py`: where its recording and score are fetched
    from, with their sha256 sums, its size of ensemble, who plays it, and its licence.

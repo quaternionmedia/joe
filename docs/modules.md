@@ -95,9 +95,11 @@ begins again is right about as often as not, however far its level rose. It is a
 worst in slow, quiet music. It finds no pitch under C1: a piano's lowest keys, or a
 contrabassoon's, it hears an octave up, or not at all.
 
-How it scores on each piece of the evaluation is in `evaluation/baseline.json`. The
-weights are set on the pieces `evaluation/pieces.py` names in `SET_ON`, so the others say
-how it does on music it was not set on.
+How it scores on each piece of the evaluation is in `evaluation/baseline.json`. Those
+scores flatter it: most pieces are measured against joe's own line-up of score and
+recording, which leans towards what joe hears, and only some of its settings were held out
+of the pieces it is scored on. [docs/contributing.md](contributing.md#how-far-the-scores-can-be-trusted)
+says how far to trust each.
 
 ## Sections
 
