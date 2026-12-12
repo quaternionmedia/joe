@@ -72,6 +72,17 @@ test('Backspace typed into a field strikes nothing', { tag: '@voice-loop' }, asy
   expect(strikes).toEqual([]);
 });
 
+test("Backspace on another window's control strikes nothing", { tag: '@voice-loop' }, async ({ page }) => {
+  const strikes = await script(page, WRITING);
+  await page.goto('/');
+  await expect(page.locator('button.tp-word')).toHaveCount(4);
+
+  await page.getByTestId('capture-toggle').focus();
+  await page.keyboard.press('Backspace');
+  await page.waitForTimeout(300);
+  expect(strikes).toEqual([]);
+});
+
 test('a take that is over has no word to strike, and says what was heard at once', { tag: '@voice-loop' }, async ({ page }) => {
   // A joe that keeps no transcript: what streams in is all there is.
   await page.route(url => url.pathname === '/api/voice/history', route =>

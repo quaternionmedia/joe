@@ -142,7 +142,11 @@ export class Transcript {
 
   render() {
     const all = [...this._entries, ...this._notes].sort((a, b) => (a.at || 0) - (b.at || 0));
+    // The list is drawn again at each event: a word struck by the keyboard
+    // keeps the focus, so the next is a Tab away and not the whole page.
+    const focused = this._list.contains(this._doc.activeElement) ? this._doc.activeElement.dataset.word : undefined;
     this._list.replaceChildren(...this._lines(all));
+    if (focused) this._list.querySelector(`[data-word="${focused}"]`)?.focus();
     if (this._empty) {
       this._empty.hidden = all.length > 0;
       if (this._off) this._empty.replaceChildren(offNote('transcripts'));
@@ -378,6 +382,7 @@ export class Transcript {
     button.type = 'button';
     button.className = 'tp-word';
     button.textContent = word;
+    button.dataset.word = `${entry.at}-${segment.index}-${i}`;
     button.title = 'Click a word to strike it; Backspace strikes the last';
     button.addEventListener('click', () => this._strike(entry, { segment: segment.index, word: i }));
     return button;
@@ -478,6 +483,8 @@ export class Transcript {
     const t = e.target;
     if (t && (t.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(t.tagName))) return;
     if (e.code !== 'Backspace' || e.repeat || e.ctrlKey || e.altKey || e.metaKey) return;
+    // Only while the words are there to see, and not from another window's control.
+    if (!this._el.offsetParent || (t && t !== this._doc.body && !this._el.contains(t))) return;
     const live = this._live();
     if (!live) return;
     e.preventDefault();
