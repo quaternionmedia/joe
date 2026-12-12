@@ -54,8 +54,11 @@ a velocity, and its section. It is signal processing, with nothing trained:
    evidence is a sum in decibels: how loud the pitch is in its passage, how far its
    partials stand out, how much of the sound where they are is its own, how strong its
    octave and twelfth are, how suddenly it comes, and how near it is to the middle of the
-   keyboard. The note ends when its level has fallen well below that. A note shorter than
-   the shortest asked for is left out, but for those above C7, which die away at once.
+   keyboard. The note's start is where its pitch comes near its level, drawn a little
+   towards where its own first partials do in the spectrum itself; a pitch struck again
+   while it sounds begins no sooner than the note before it ends. The note ends when its
+   level has fallen well below that. A note shorter than the shortest asked for is left
+   out, but for those above C7, which die away at once.
    No note begins in the hush left when the music has stopped, far under the recording's
    loud: a quiet moment speaks for a note, and what is left of a recording would speak
    loudest of all.
@@ -83,10 +86,13 @@ joe writes is right, and once the voice comes in most is not, much of it the sem
 beside a note that is sounding, or one of its partials.
 
 Of a full orchestra it finds under half of the notes, and over half of what it writes is a
-note that was played, begun when it was played; much of the rest is a right pitch begun at
-the wrong moment. It is at its worst in slow, quiet music, where held notes swell and it
-begins them again. It finds no pitch under C1: a piano's lowest keys, or a contrabassoon's,
-it hears an octave up, or not at all.
+note that was played, begun when it was played. Most of the rest is a right pitch begun at
+the wrong moment. Which pitches sound, and about when, it hears nearly as well as in an
+octet; but an orchestra's notes swell in, and a third of those it finds it begins over a
+tenth of a second from where the score has them, as often before as after. A held note it
+begins again is right about as often as not, however far its level rose. It is at its
+worst in slow, quiet music. It finds no pitch under C1: a piano's lowest keys, or a
+contrabassoon's, it hears an octave up, or not at all.
 
 How it scores on each piece of the evaluation is in `evaluation/baseline.json`. The
 weights are set on the pieces `evaluation/pieces.py` names in `SET_ON`, so the others say

@@ -163,6 +163,19 @@ def test_the_hiss_left_when_the_music_has_stopped_is_not_notes():
     assert all(3.9 < note.start < 6 for note in between)
 
 
+def test_a_pitch_struck_again_begins_where_it_is_struck():
+    """And no sooner: the note before it, of that pitch, sounds until then."""
+    at = np.arange(int(1.5 * RATE)) / RATE
+    struck = 0.1 * np.minimum(1.0, np.minimum(at / 0.01, (1.5 - at) / 0.05)) * np.exp(-0.5 * at) * sum(
+        np.sin(2 * np.pi * 440 * 2 ** ((60 - 69) / 12) * n * at) / n for n in (1, 2, 3, 4))
+    samples = np.zeros(int(2.5 * RATE))
+    for second in (0.3, 0.9):
+        samples[int(second * RATE):int(second * RATE) + len(struck)] += struck
+    first, again = transcribe(samples, RATE)
+    assert first.pitch == again.pitch == 60
+    assert first.end <= again.start == pytest.approx(0.9, abs=0.025)
+
+
 def test_a_recording_is_heard_the_same_each_time():
     samples = sum(tones(*line) for line in ([60, 62, 64, 65], [67, 67, 69, 69]))
     assert transcribe(samples, RATE) == transcribe(samples, RATE)

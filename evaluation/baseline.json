@@ -1,86 +1,86 @@
 {
   "bach-violin": {
-    "notes": 0.734,
-    "sounding": 0.673,
-    "beats": 0.77,
+    "notes": 0.74,
+    "sounding": 0.674,
+    "beats": 0.757,
     "bars": 0.725
   },
   "chopin-mazurka": {
-    "notes": 0.788,
-    "sounding": 0.667,
-    "beats": 0.691,
+    "notes": 0.792,
+    "sounding": 0.668,
+    "beats": 0.698,
     "bars": 0.341
   },
   "bach-flute": {
-    "notes": 0.87,
-    "sounding": 0.685,
-    "beats": 0.611,
+    "notes": 0.874,
+    "sounding": 0.69,
+    "beats": 0.602,
     "bars": 0.341
   },
   "bach-organ": {
-    "notes": 0.432,
-    "sounding": 0.44,
-    "beats": 0.352,
+    "notes": 0.433,
+    "sounding": 0.441,
+    "beats": 0.336,
     "bars": 0.211
   },
   "haydn-quartet": {
-    "notes": 0.734,
-    "sounding": 0.698,
+    "notes": 0.739,
+    "sounding": 0.7,
     "beats": 0.938,
     "bars": 0.795
   },
   "cambini-quintet": {
-    "notes": 0.748,
+    "notes": 0.754,
     "sounding": 0.68,
     "beats": 0.834,
     "bars": 0.727
   },
   "schubert-erlkonig": {
-    "notes": 0.297,
+    "notes": 0.295,
     "sounding": 0.518,
     "beats": 0.299,
     "bars": 0.281
   },
   "bach-brandenburg": {
-    "notes": 0.637,
-    "sounding": 0.551,
+    "notes": 0.653,
+    "sounding": 0.553,
     "beats": 0.988,
-    "bars": 0.53
+    "bars": 0.585
   },
   "beethoven-octet": {
-    "notes": 0.614,
-    "sounding": 0.619,
+    "notes": 0.627,
+    "sounding": 0.621,
     "beats": 0.895,
     "bars": 0.361
   },
   "vivaldi-spring": {
-    "notes": 0.733,
-    "sounding": 0.677,
-    "beats": 0.772,
-    "bars": 0.394
+    "notes": 0.74,
+    "sounding": 0.676,
+    "beats": 0.853,
+    "bars": 0.361
   },
   "brahms-4-i": {
-    "notes": 0.465,
-    "sounding": 0.63,
-    "beats": 0.467,
-    "bars": 0.474
+    "notes": 0.472,
+    "sounding": 0.632,
+    "beats": 0.459,
+    "bars": 0.486
   },
   "brahms-4-iii": {
-    "notes": 0.533,
-    "sounding": 0.597,
-    "beats": 0.795,
-    "bars": 0.4
+    "notes": 0.547,
+    "sounding": 0.602,
+    "beats": 0.826,
+    "bars": 0.396
   },
   "brahms-2-iv": {
-    "notes": 0.494,
-    "sounding": 0.564,
-    "beats": 0.367,
-    "bars": 0.375
+    "notes": 0.503,
+    "sounding": 0.567,
+    "beats": 0.361,
+    "bars": 0.361
   },
   "beethoven-3-ii": {
-    "notes": 0.285,
-    "sounding": 0.675,
-    "beats": 0.397,
-    "bars": 0.163
+    "notes": 0.294,
+    "sounding": 0.676,
+    "beats": 0.362,
+    "bars": 0.16
   }
 }
