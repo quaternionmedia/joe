@@ -56,6 +56,9 @@ HUSH = -60.0  # a moment this far under the recording's loud is what is left whe
 FALL = 14.0  # a note ends this far under its level
 BEFORE = 16  # frames of silence a recording is given, for a note it begins on to rise from
 ONSET = 6.0  # a note's start is where its pitch comes within this of its level
+ONSET_BEFORE = 3  # frames before its rise, at the soonest
+OWN_PARTIALS = 6  # of a pitch, that say when its note begins by where each comes so near its own level
+BY_PARTIALS = 0.3  # of the way from where the pitch's level says it begins to where they do
 BRIEF_FROM = 96  # C7, above which a string dies away the sooner the higher it is: in half the time an octave up
 
 # What is said of a recording while it is listened to (`listen`'s `tell`).
@@ -314,13 +317,22 @@ def find_notes(levels: np.ndarray, series: np.ndarray, shown: np.ndarray, shorte
 
     smooth = gaussian_filter1d(levels, 1, axis=1)
     loud = np.percentile(smooth.max(axis=0), 95)
+    spectrum_db = decibels(gaussian_filter1d(shown, 1, axis=1) / np.percentile(shown, 99))
     notes = []
     frames = levels.shape[1]
     for row, pitch in enumerate(PITCHES):
-        for first, last in _spans(under[row], attack[row], rise[row], np.flatnonzero(begins[row])):
+        spans = list(_spans(under[row], attack[row], rise[row], np.flatnonzero(begins[row])))
+        if not spans:
+            continue
+        partials = _partials(spectrum_db, pitch)
+        ended = 0  # where the note before, of this pitch, did: one begun again begins no sooner
+        for first, last in spans:
             start = _onset(under[row], first, attack[row, first] - ONSET)
+            theirs = _partials_onset(partials, first)
+            start = max(start if theirs is None else start + BY_PARTIALS * (theirs - start), ended)
             if (last - start) / FRAMES_PER_SECOND < shortest * 2.0 ** (min(0, BRIEF_FROM - pitch) / 12):
                 continue
+            ended = last
             peak = smooth[row, first:min(first + ATTACK_FRAMES, frames)].max()
             # A third of the decibels a synthesizer gives a velocity, so a
             # quiet line under a loud one is still heard.
@@ -345,9 +357,29 @@ def _spans(under: np.ndarray, attack: np.ndarray, rise: np.ndarray, begins: np.n
         yield sounding
 
 
+def _partials(spectrum_db: np.ndarray, pitch: int) -> np.ndarray:
+    """A pitch's first partials in the spectrum itself, a row to each."""
+    bins = bin_of(librosa.midi_to_hz(pitch) * np.arange(1, OWN_PARTIALS + 1))
+    bins = bins[(bins >= 1) & (bins < BINS - 1)]
+    return np.maximum(np.maximum(spectrum_db[bins - 1], spectrum_db[bins]), spectrum_db[bins + 1])
+
+
+def _partials_onset(partials: np.ndarray, frame: int) -> float | None:
+    """Where a pitch's partials say the note beginning about `frame` does: the
+    middle one of where each comes within `ONSET` of its own level. A partial
+    that loud already is another note's, and says nothing; so there may be
+    too few to say."""
+    onsets = []
+    for partial in partials:
+        level = partial[frame:frame + ATTACK_FRAMES].max() - ONSET
+        if partial[max(0, frame - ONSET_BEFORE)] < level:
+            onsets.append(_onset(partial, frame, level))
+    return float(np.median(onsets)) if len(onsets) > 1 else None
+
+
 def _onset(under: np.ndarray, frame: int, level: float) -> float:
     """Where a pitch beginning about `frame` reaches `level`, between frames."""
-    at = max(0, frame - 3)
+    at = max(0, frame - ONSET_BEFORE)
     while at < min(frame + ATTACK_FRAMES, len(under) - 1) and under[at] < level:
         at += 1
     if at > 0 and under[at - 1] < level <= under[at]:
