@@ -23,6 +23,9 @@ dependencies = [
     "uvicorn[standard]",
     "typer",
     "httpx",
+    # Pieces, played back as joe hears them.
+    "pretty-midi>=0.2.11",
+    "tinysoundfont>=0.3.7",
 ]
 requires-python = "==3.11.*"
 readme = "README.md"
@@ -53,6 +56,11 @@ distribution = true
 dev = [
     "playwright>=1.62.0",
 ]
+
+[tool.uv]
+# tinysoundfont asks for it to play through a sound card, which joe has no need
+# of; where there is no wheel, it wants PortAudio's headers.
+override-dependencies = ["pyaudio ; sys_platform == 'never'"]
 
 [tool.uv.sources]
 # vox has no tag yet; its first moves this to a version.

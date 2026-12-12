@@ -30,7 +30,7 @@ turns it on, before judging anything it was asked:
 | `media` | `JOE_ALLOW_MEDIA` | on | `/api/media/*` ([media.md](media.md)) |
 | `microphone` | `JOE_ALLOW_MICROPHONE` | off | `/api/capture/*`, `/api/voice/devices`, `listen`, `watch`, `unwatch`, `level`, `answer`, `hold`, `strike`, `control`, and `POST /api/voice/conversation`; `/v1/*` ([the page](#the-page)) |
 | `transcripts` | `JOE_ALLOW_TRANSCRIPTS` | off | `GET /api/voice/conversation`, `/conversation/state`, `/history`, `/transcript`, `/takes/{take}/audio` |
-| `library` | `JOE_ALLOW_LIBRARY` | off | `/api/audio/*`, `/api/voice/transcribe`, `/api/run`, `/api/run/{filename}`, `/api/results/latest` |
+| `library` | `JOE_ALLOW_LIBRARY` | off | `/api/audio/*`, `/api/voice/transcribe`, `/api/run`, `/api/run/{filename}`, `/api/results/latest`, `/api/pieces/*` |
 | `family` | `JOE_ALLOW_FAMILY` | off | `/family/*` ([the performing family](#the-performing-family)) |
 
 Set them in the API's environment, or start it with `uv run joe backend --allow
@@ -325,6 +325,155 @@ appropriate `Content-Type` for the browser's `<audio>` element.
 ```bash
 curl -o recording.wav http://localhost:8000/api/audio/capture_20240101_120000.wav
 ```
+
+---
+
+### `GET /api/pieces`
+
+**Capability:** `library`.
+
+Pieces: recordings beside what joe hears in them, and beside their scores
+([modules.md](modules.md#pieces)). Leo's Scores page is made of these routes, which
+Leo's development server passes on from its own `/compared`.
+
+Every piece, without what only the piece itself has: when each of its beats, bars,
+phrases and passages begins, which [`GET /api/pieces/{name}`](#get-apipiecesname) has. The list is said again only
+when it has changed: it has an `ETag`, and `If-None-Match` with that tag is answered
+`304` with no body, so a page may look as often as it likes. It is gzipped for a caller
+that takes that.
+
+**Response** -- `200 OK`
+
+```json
+{
+  "players": ["", "piano", "organ", "strings", "woodwinds", "brass"],
+  "lengths": [60, 180, 0],
+  "recordings": [".wav", ".mp3", ".ogg", ".oga", ".flac"],
+  "scores": [".mxl", ".musicxml", ".xml", ".mid", ".midi"],
+  "pieces": [
+    {
+      "name": "clair-de-lune-1", "title": "Clair de lune", "size": "added", "place": 14,
+      "players": "piano", "seconds": 60, "state": "", "lasts": 60.0,
+      "recording": "clair-de-lune-1/recording.mp3", "score": "clair-de-lune-1/score.musicxml",
+      "joe": { "audio": "clair-de-lune-1/joe.mp3", "midi": "clair-de-lune-1/joe.mid",
+               "score": "clair-de-lune-1/joe.musicxml" },
+      "alike": true, "notes": { "f1": 0.79, "precision": 0.86, "recall": 0.73 }, "sounding": 0.81
+    }
+  ]
+}
+```
+
+| Key | Meaning |
+| --- | --- |
+| `state` | `"waiting"` or `"running"`, or `""` for neither |
+| `asked` | When it was asked to run, while it waits or runs, in nanoseconds since 1970 |
+| `problem` | Why the last run came to nothing; absent when it did not |
+| `joe`, `recording`, `lasts` | What came of a run, as paths under `/api/pieces/`, and the seconds listened to; absent until there is one |
+| `score`, `notes`, `sounding` | Of a piece with a score alone: how many of its notes joe has |
+| `alike` | `false` when the score does not look to be of the recording |
+| `size` | `"added"`, or the size of ensemble of one of the evaluation's, which these routes neither run nor remove |
+
+### `GET /api/pieces/{name}`
+
+**Capability:** `library`.
+
+All that is said of a piece, as the list says it, with when each of its bars begins:
+`joe.bars` of joe's, and `bars` of the score's, with how many of its notes each has and
+how many of those joe has. `404` for a piece there is not.
+
+```json
+{
+  "name": "clair-de-lune-1", "state": "",
+  "joe": {
+    "midi": "clair-de-lune-1/joe.mid",
+    "parts": 2, "beats": [0.41, 0.86],
+    "bars": [{ "number": 1, "second": 0.41 }],
+    "phrases": [{ "name": "A", "bar": 1, "second": 0.41 }, { "name": "A2", "bar": 5, "second": 7.6 }],
+    "passages": [{ "name": "A", "bar": 1, "second": 0.41 }]
+  },
+  "bars": [{ "number": 1, "second": 0.41, "due": 9, "found": 10, "right": 8 }]
+}
+```
+
+What joe hears of the music's pulse is under `joe`, at each scale
+([modules.md](modules.md#beats)), each one's own among those of the one before:
+
+| Field | Meaning |
+| --- | --- |
+| `parts` | How many parts a beat divides in: `2`, `3`, or `1` where none is heard |
+| `beats` | The seconds its beats fall at |
+| `bars` | Each bar it begins, by its number on joe's sheet and the second |
+| `phrases` | Each phrase, by its mark, the bar it begins at and the second: a passage's letter, then which of its phrases it is |
+| `passages` | Those of the phrases that begin a passage |
+
+### `GET /api/pieces/{name}/so-far`
+
+**Capability:** `library`.
+
+What joe has of a piece while it listens to it, for a page that shows the notes as they
+are found. It is said again only when it has changed, as the list is. `204` while joe
+listens and has nothing to say yet, and `404` for a piece it is not listening to.
+
+```json
+{
+  "step": "pitches", "through": 95.1, "of": 180.0, "settled": false,
+  "notes": [[0.41, 0.93, 60, 84, ""]], "bars": [], "phrases": [], "passages": []
+}
+```
+
+| Field | Meaning |
+| --- | --- |
+| `step` | What joe is doing: `recording`, `spectrum`, `pitches`, `sections`, `beats`, `score`, `sound` or `sheet`, in that order; `score` only of a piece with one |
+| `through`, `of` | The seconds of the recording whose notes it has, and how many it listens to |
+| `notes` | Each as `[start, end, pitch, velocity, section]`, in seconds and as a MIDI pitch; the section is `""` until joe has told who plays |
+| `settled` | `false` while the pitches are heard: the notes are those of what is heard so far, and the rest of the recording may change a few. `true` once they are the notes its `.mid` has |
+| `bars` | The seconds joe's bars begin at, once it has counted them |
+| `phrases`, `passages` | The seconds its phrases and its passages begin at, said when the bars are |
+
+### `POST /api/pieces`
+
+**Capability:** `library`.
+
+Makes a piece of a recording, the request's raw body. `title` is what it is called, and
+`file` the recording's file name, whose suffix says its kind. `201` with the piece's
+`name`; `415` for a kind joe does not take, `413` over 1 GiB, `422` with no title, and
+`507` when joe's disk has less than 2 GiB left.
+
+```bash
+curl --data-binary @take.mp3 "http://localhost:8000/api/pieces?title=Clair%20de%20lune&file=take.mp3"
+```
+
+### `POST /api/pieces/{name}/score`
+
+**Capability:** `library`.
+
+Gives a piece its score, the raw body, in place of any it has; `file` is its file name.
+`409` while the piece is being run, or for one of the evaluation's.
+
+### `POST /api/pieces/{name}/run`
+
+**Capability:** `library`.
+
+Has joe listen to a piece, once those asked for before it are done: `202` with its
+`state`. `seconds` is how much of it (one of `lengths`; `0` is all, up to half an hour)
+and `players` who is said to play it (one of `players`; `""` leaves joe to judge each
+note's section). `GET /api/pieces` says when it is done, and
+[`so-far`](#get-apipiecesnameso-far) what joe has meanwhile. As many run at once as
+`JOE_PIECES_AT_ONCE` says, one by default, and those asked for and not run when joe
+stops are run when it starts again.
+
+### `DELETE /api/pieces/{name}`
+
+**Capability:** `library`.
+
+Removes a piece that was added, with its recording and its score: `204`.
+
+### `GET /api/pieces/{name}/{file}`
+
+**Capability:** `library`.
+
+What came of a piece: `recording.mp3`, `joe.mp3`, `joe.mid`, `joe.musicxml` or
+`score.musicxml`.
 
 ---
 
@@ -841,14 +990,13 @@ The last cue joe accepted, and how its takes stand.
 ```json
 {"member": "joe",
  "cue": {"number": "3", "name": "Second tune", "fired_at": "2026-10-10T20:00:00+00:00"},
- "state": {"latest": {"file": "cue-3_20261010_200000_123456.wav", "events": 12},
+ "state": {"latest": {"file": "cue-3_20261010_200000_123456.wav", "events": 4},
            "busy": false, "error": null}}
 ```
 
 `cue` is `null` until a cue is accepted. `latest` is the newest take the
 pipeline finished, by its file in `Data/Audio/` and the note events found in it
-across Raw, Harmonic and Percussive -- the count the page's results panel
-shows -- and `null` until one has. `busy` is true while a take is waiting or
+-- the count the page's results panel shows -- and `null` until one has. `busy` is true while a take is waiting or
 running. `error` is the last take's failure, if it failed, and `latest` then
 keeps the take before it.
 

@@ -39,7 +39,7 @@ naming the setting, before judging anything it was asked.
 | `media` | `JOE_ALLOW_MEDIA` | **on** | `/api/media`: audio and video uploaded, then transcribed and analysed by an id only the uploader is given -- a video editor's audio engine ([media.md](media.md)) | can upload media for this machine to decode, transcribe and analyse |
 | `microphone` | `JOE_ALLOW_MICROPHONE` | off | Recording from this machine's microphone (`/api/capture/*`, listen, watch, level, devices) and the controls of a take (answer, hold, strike, control, unwatch, and the state a dialog posts), and what the page asks of qmcp (`/v1/*`) | can record from this machine's microphone, and answer a question being asked as if by key |
 | `transcripts` | `JOE_ALLOW_TRANSCRIPTS` | off | What was said and heard: the conversation as it happens, the take being transcribed, every take kept | can read every conversation joe has heard, as it happens and from the start |
-| `library` | `JOE_ALLOW_LIBRARY` | off | `Data/Audio/`: listing, serving and taking recordings, transcribing them and `Data/Voice/`'s by name, and running the pipeline on them | can download every recording in `Data/Audio/`, transcribe any in `Data/Voice/`, add files, and run the pipeline |
+| `library` | `JOE_ALLOW_LIBRARY` | off | `Data/Audio/` and `Data/Pieces/`: listing, serving and taking recordings, transcribing them and `Data/Voice/`'s by name, and running the pipeline on them | can download every recording in `Data/Audio/` and `Data/Pieces/`, transcribe any in `Data/Voice/`, add files, remove pieces, and run the pipeline |
 | `family` | `JOE_ALLOW_FAMILY` | off | `/family`: a hub's cue taken -- a take synthesized into `Data/Audio/` and run through the pipeline -- and what the last cue came to | can have this machine synthesize takes into `Data/Audio/` and run the pipeline on them, and read the last cue and what it came to |
 
 `1`, `true`, `yes` and `on` turn one on; `0`, `false`, `no`, `off` and empty
@@ -82,7 +82,7 @@ joe: Run it on one machine you trust, listening on loopback (127.0.0.1). Listeni
 joe: on   media        /api/media: audio and video uploaded, then transcribed and analysed by an id only the uploader is given -- a video editor's audio engine (JOE_ALLOW_MEDIA=0 turns it off)
 joe: off  microphone   records from this machine's microphone when asked, and takes answers by key -- a voice loop's, such as qmcp's (JOE_ALLOW_MICROPHONE=1 turns it on)
 joe: off  transcripts  serves what was said and heard: the conversation as it happens, the take being transcribed, and every take kept (JOE_ALLOW_TRANSCRIPTS=1 turns it on)
-joe: off  library      Data/Audio/: lists, serves and takes recordings, transcribes them and Data/Voice/'s by name, and runs the pipeline on them (JOE_ALLOW_LIBRARY=1 turns it on)
+joe: off  library      Data/Audio/ and Data/Pieces/: lists, serves and takes recordings, transcribes them and Data/Voice/'s by name, and runs the pipeline on them (JOE_ALLOW_LIBRARY=1 turns it on)
 joe: off  family       /family: takes a hub's cue -- a take synthesized into Data/Audio/ and run through the pipeline -- and says what the last cue came to (JOE_ALLOW_FAMILY=1 turns it on)
 joe: its page is at /joe/ on this port
 ```
@@ -113,6 +113,7 @@ joe: !!! WARNING: answering 192.168.1.20, which is not this machine's loopback. 
 | `vox loop`, `vox self-report FILE` | `POST /api/voice/transcribe?filename=`, on a file it writes where joe resolves names (`--echo-dir`, joe's `Data/Voice/` or `Data/Audio/`) | `JOE_ALLOW_LIBRARY=1` |
 | **A family's hub**: one that fires cues at joe's API alone | `POST /family/cue`, and `GET /family/state`, `/family/events` and `/family/identity` | `JOE_ALLOW_FAMILY=1`. A cue's take is written into `Data/Audio/` and run through the pipeline, and nothing of the library is handed out |
 | ...and the performing family's demo, which starts joe with `joe serve` and checks it with `joe check` | joe's page through Vite as well: the library, the pipeline and its results | `joe serve`, which turns every one on, as `joe dev` does, and tells the API to take requests from the page on the port it was given; `--allow` names fewer |
+| **Leo's Scores page**, through Leo's dev server | `GET`, `POST` and `DELETE` under `/api/pieces` | `JOE_ALLOW_LIBRARY=1`, and `JOE_ALLOWED_ORIGINS` naming Leo's page, such as `http://localhost:1234` |
 | **joe's own page** (`joe dev`) | **Library**, **Process**, **Fetch Latest**, playing a recording: `library`. **joe's mic** capture: `microphone` (and `library` to play it back). The Voice window: `transcripts`. Answering by key or button, holding the talk key, striking a word: `microphone` | `uv run joe dev`, which turns every one on; `--allow` names fewer. With one off, its button is greyed, its tooltip naming the setting; the Library and the Voice window say it is off and link this page; the first-run hint keeps the steps that work |
 
 Without its setting, a consumer meets the 403 at its first request; alfred
@@ -135,8 +136,8 @@ Either can check `/api/health`'s `allowed.microphone` first.
   human-in-the-loop questions and their answers among them.
 - **Decisions made by voice.** qmcp acts on the answer joe takes, spoken or
   posted as if by key: "approve" to a request waiting on a person.
-- **The audio library** (`Data/Audio/`) and the pipeline's output
-  (`Data/Output/`).
+- **The audio library** (`Data/Audio/`, and `Data/Pieces/` with its scores) and
+  the pipeline's output (`Data/Output/`).
 - **Uploaded media**: alfred's clips and timeline mixes, kept privately under
   `Data/Media/` for an hour after their last use.
 - **This machine's files** beyond joe's folders, and its CPU, memory and disk.
@@ -206,6 +207,12 @@ apart: the binding and the capabilities are its whole access control.
 | `POST /api/voice/transcribe?filename=` | `library` | Transcribes a file in `Data/Audio/` or `Data/Voice/` by name |
 | `POST /api/run`, `/api/run/{filename}` | `library` | Runs the pipeline (`main.py`, up to 120 s) on the newest recording, those named, every one, or the one in the path; answers its output |
 | `GET /api/results/latest` | `library` | The latest pipeline output: every note found |
+| `GET /api/pieces`, `/api/pieces/{name}` | `library` | What is in `Data/Pieces/`: each piece's title, its credits, how right joe is, when its bars begin, and whether it is being run |
+| `GET /api/pieces/{name}/so-far` | `library` | The notes joe has of a piece it is listening to, and the step it is at |
+| `GET /api/pieces/{name}/{file}` | `library` | A piece's sound, `.mid` and sheet music, of the five files a run leaves, and no other |
+| `POST /api/pieces`, `/api/pieces/{name}/score` | `library` | Writes up to 1 GiB, a recording or a score, into `Data/Pieces/`, while more than 2 GiB of the disk is free |
+| `POST /api/pieces/{name}/run` | `library` | Runs a piece that was added (`Modules/Pieces.py`, up to 30 minutes), after those asked for before it, `JOE_PIECES_AT_ONCE` at a time |
+| `DELETE /api/pieces/{name}` | `library` | Deletes a piece that was added, with its recording and its score |
 | `POST /family/cue` | `family` | Takes a hub's cue: synthesizes up to 16 notes, 64 s at most, into `Data/Audio/` and runs the pipeline on that recording, one take at a time |
 | `GET /family/state` | `family` | The last cue taken, the latest take's file name and note count, and whether one is running |
 | `GET /family/events` | `family` | That state at every change, as server-sent events |
@@ -288,7 +295,8 @@ symlinks included, to a file inside `Data/Audio/` (or `Data/Voice/`);
 anything else is a 404, like a missing file. A media id must be 32
 hexadecimal digits before it reaches the filesystem, and a take's id 6 to 32;
 a take's recording is served only from under `Data/Voice/`, whatever its
-record names. joe makes every name it writes.
+record names. A piece's name is lower-case letters, digits and hyphens, and the
+files served of one are five, by name. joe makes every name it writes.
 
 **Where files go.** Some of joe's folders under `Data/` resolve against the
 directory the API runs in, some against the checkout. Run the API from the
@@ -300,6 +308,7 @@ checkout, as every command here does, and they are one `Data/`.
 | --- | --- | --- |
 | `POST /api/media` | `JOE_MEDIA_MAX_BYTES` (1 GiB), and `JOE_MEDIA_MAX_SECONDS` (two hours) of sound | Type (`415`) and declared length (`413`) before a byte is read; written to its private directory as it arrives, refused the moment it passes the cap; decoding stops just past the longest sound |
 | `POST /api/audio/upload` | 100 MB | The same: type, then declared length, then written under `Data/Audio/.incoming/` -- served by no route, skipped by the pipeline -- and moved into the library only when whole ([F6](#findings)) |
+| `POST /api/pieces`, `/api/pieces/{name}/score` | 1 GiB, and none while the disk has 2 GiB or less free | The same, under `Data/Pieces/.incoming/`, its kind judged by the suffix of the name given |
 
 Nothing caps how many uploads are kept: a caller can keep a gigabyte an hour
 per request ([F11](#findings)).
@@ -326,6 +335,13 @@ removed. The voice datapoints -- every segment's WAV and a line of
   many run at once ([F11](#findings)).
 - **The CLI** starts npm, uvicorn and, on Windows, `taskkill`, with fixed
   arguments.
+- **A piece** is run by `python -m Modules.Pieces`, given the folder joe
+  named, `JOE_PIECES_AT_ONCE` at a time (one by default), stopped after half
+  an hour or as the server stops; what was asked for and not run is run when
+  it starts again. It reads the recording with libsndfile alone, never
+  ffmpeg, and the score with music21. Each takes up to two and a half
+  gigabytes of memory for half an hour of sound, and no cap is put on the
+  memory a score unpacks to ([F11](#findings)).
 
 **What an error says.** A media route's unforeseen failure answers `500`
 with the exception's message, and `/api/run` answers the pipeline's output;

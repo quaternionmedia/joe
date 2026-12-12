@@ -2,6 +2,9 @@ version = 1
 revision = 2
 requires-python = "==3.11.*"
 
+[manifest]
+overrides = [{ name = "pyaudio", marker = "sys_platform == 'never'" }]
+
 [[package]]
 name = "annotated-doc"
 version = "0.0.4"
@@ -444,6 +447,15 @@ wheels = [
 ]
 
 [[package]]
+name = "importlib-resources"
+version = "7.1.0"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/e4/06/b56dfa750b44e86157093bc8fca0ab81dccbf5260510de4eaf1cb69b5b99/importlib_resources-7.1.0.tar.gz", hash = "sha256:0722d4c6212489c530f2a145a34c0a7a3b4721bc96a15fada5930e2a0b760708", size = 44985, upload-time = "2026-04-12T16:36:09.232Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/8a/db/55a262f3606bebcae07cc14095338471ad7c0bbcaa37707e6f0ee49725b7/importlib_resources-7.1.0-py3-none-any.whl", hash = "sha256:1bd7b48b4088eddb2cd16382150bb515af0bd2c70128194392725f82ad2c96a1", size = 37232, upload-time = "2026-04-12T16:36:08.219Z" },
+]
+
+[[package]]
 name = "iniconfig"
 version = "2.3.0"
 source = { registry = "https://pypi.org/simple" }
@@ -486,11 +498,13 @@ dependencies = [
     { name = "nox" },
     { name = "numpy" },
     { name = "openai-whisper" },
+    { name = "pretty-midi" },
     { name = "pytest" },
     { name = "pytest-sugar" },
     { name = "scipy" },
     { name = "sounddevice" },
     { name = "soundfile" },
+    { name = "tinysoundfont" },
     { name = "typer" },
     { name = "uvicorn", extra = ["standard"] },
     { name = "vox" },
@@ -511,11 +525,13 @@ requires-dist = [
     { name = "nox" },
     { name = "numpy" },
     { name = "openai-whisper" },
+    { name = "pretty-midi", specifier = ">=0.2.11" },
     { name = "pytest" },
     { name = "pytest-sugar" },
     { name = "scipy" },
     { name = "sounddevice" },
     { name = "soundfile" },
+    { name = "tinysoundfont", specifier = ">=0.3.7" },
     { name = "typer" },
     { name = "uvicorn", extras = ["standard"] },
     { name = "vox", git = "https://github.com/quaternionmedia/vox.git?rev=1721e6f27d9310fea928bd477005c34d1bcfe732" },
@@ -674,6 +690,18 @@ source = { registry = "https://pypi.org/simple" }
 sdist = { url = "https://files.pythonhosted.org/packages/d6/54/cfe61301667036ec958cb99bd3efefba235e65cdeb9c84d24a8293ba1d90/mdurl-0.1.2.tar.gz", hash = "sha256:bb413d29f5eea38f31dd4754dd7377d4465116fb207585f97bf925588687c1ba", size = 8729, upload-time = "2022-08-14T12:40:10.846Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/b3/38/89ba8ad64ae25be8de66a6d463314cf1eb366222074cfda9ee839c56a4b4/mdurl-0.1.2-py3-none-any.whl", hash = "sha256:84008a41e51615a49fc9966191ff91509e3c40b939176e643fd50a5c2196b8f8", size = 9979, upload-time = "2022-08-14T12:40:09.779Z" },
+]
+
+[[package]]
+name = "mido"
+version = "1.3.3"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "packaging" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/23/14/cfda3fe61ce4c0f50a9f707ae02b46cb53211732b2cd4522bf06272848f4/mido-1.3.3.tar.gz", hash = "sha256:1aecb30b7f282404f17e43768cbf74a6a31bf22b3b783bdd117a1ce9d22cb74c", size = 124288, upload-time = "2024-10-25T15:05:21.847Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/fd/28/45deb15c11859d2f10702b32e71de9328a9fa494f989626916db39a9617f/mido-1.3.3-py3-none-any.whl", hash = "sha256:01033c9b10b049e4436fca2762194ca839b09a4334091dd3c34e7f4ae674fd8a", size = 54614, upload-time = "2024-10-25T15:05:20.349Z" },
 ]
 
 [[package]]
@@ -1051,6 +1079,27 @@ sdist = { url = "https://files.pythonhosted.org/packages/83/43/85ef45e8b36c6a485
 wheels = [
     { url = "https://files.pythonhosted.org/packages/2a/2d/d4bf65e47cea8ff2c794a600c4fd1273a7902f268757c531e0ee9f18aa58/pooch-1.9.0-py3-none-any.whl", hash = "sha256:f265597baa9f760d25ceb29d0beb8186c243d6607b0f60b83ecf14078dbc703b", size = 67175, upload-time = "2026-01-30T19:15:08.36Z" },
 ]
+
+[[package]]
+name = "pretty-midi"
+version = "0.2.11.post0"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "importlib-resources" },
+    { name = "mido" },
+    { name = "numpy" },
+    { name = "six" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/9b/19/0c3822e73fa1364cf00aa5f57b9b72a216e35818bd75871308283e76ed8c/pretty_midi-0.2.11.post0.tar.gz", hash = "sha256:c91e40c9b087b0511f503c3efbba892b41e7048c831cafdccbf6ba965632a0bf", size = 5602265, upload-time = "2026-07-28T18:14:53.148Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/db/4f/fae82739ec54708915e90772938ac2745f2084550223f94cbee175a24910/pretty_midi-0.2.11.post0-py3-none-any.whl", hash = "sha256:a3e2321736245a9c92259716d85a4762f16b7bde2f591fb0dba95bdb6e793d8a", size = 5597222, upload-time = "2026-07-28T18:14:51.38Z" },
+]
+
+[[package]]
+name = "pyaudio"
+version = "0.2.14"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/26/1d/8878c7752febb0f6716a7e1a52cb92ac98871c5aa522cba181878091607c/PyAudio-0.2.14.tar.gz", hash = "sha256:78dfff3879b4994d1f4fc6485646a57755c6ee3c19647a491f790a0895bd2f87", size = 47066, upload-time = "2023-11-07T07:11:48.806Z" }
 
 [[package]]
 name = "pycparser"
@@ -3850,6 +3899,24 @@ wheels = [
     { url = "https://files.pythonhosted.org/packages/d1/04/522ec59d30dd9a2f3ab837011cd4fc5d1178dc4a2fa07c9fa4b90af6ba9d/tiktoken-0.14.0-cp311-cp311-musllinux_1_2_aarch64.whl", hash = "sha256:144a3fc369f92b7d548995217c5d6e84038d3572157a0f6f34080d65291d0f78", size = 1253694, upload-time = "2026-08-17T19:48:45.597Z" },
     { url = "https://files.pythonhosted.org/packages/69/84/9019e272bad188a1c61ecf44f25a9ba2368744644e3ac1f3d6516f3c9e80/tiktoken-0.14.0-cp311-cp311-musllinux_1_2_x86_64.whl", hash = "sha256:151d37a150c8f3dfc5f4345597b10e101876bd1bd13494e0185af6b508758d2e", size = 1317873, upload-time = "2026-08-17T19:48:46.792Z" },
     { url = "https://files.pythonhosted.org/packages/24/7f/fff1217240343c0c11b5938b98aeae0e3a266cacfac25f86f91cdcd748f0/tiktoken-0.14.0-cp311-cp311-win_amd64.whl", hash = "sha256:c77d4a3e1deb2707819df92046b89aad1ac81d27e07616b797cbff3f62c037da", size = 944395, upload-time = "2026-08-17T19:48:48.028Z" },
+]
+
+[[package]]
+name = "tinysoundfont"
+version = "0.3.7"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "pyaudio", marker = "sys_platform == 'never'" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/0d/c9/96ef50b61a0c39fb7dbafff61ee759e0eb60e87f98eb04860579672127c8/tinysoundfont-0.3.7.tar.gz", hash = "sha256:13b560f35469303064d7b597c1584ec35f18193fd915c502c29fcba90ac11d31", size = 372892, upload-time = "2025-06-03T15:17:49.392Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/f3/75/89def81b8726eacd0d9e6f117aed172ead7a1d454879edea588403f7788d/tinysoundfont-0.3.7-cp311-cp311-macosx_11_0_arm64.whl", hash = "sha256:99650cb625ebfe808fe24ed279b5970a9b0b2133f624dcaceddca4f364bb5fe6", size = 146444, upload-time = "2025-06-03T15:16:36.35Z" },
+    { url = "https://files.pythonhosted.org/packages/98/e8/a255386032b9acda3c20ae62b3f751f1c957e55b0e215e5674b9b689e0b6/tinysoundfont-0.3.7-cp311-cp311-manylinux_2_17_i686.manylinux2014_i686.whl", hash = "sha256:6e4189786c57d16c269337e60cdb6b46204a75a67748f3bc6e2cc39a5c66d5e3", size = 202194, upload-time = "2025-06-03T15:16:37.602Z" },
+    { url = "https://files.pythonhosted.org/packages/3c/b7/d5e33d22462d7ddbfaffee6b918d73d72271f051b181d7cc6935724b045a/tinysoundfont-0.3.7-cp311-cp311-manylinux_2_17_x86_64.manylinux2014_x86_64.whl", hash = "sha256:f638536ce801dd77526419e25a53576ffd4f7d58d6e1673e6b70a1a8c4773448", size = 193660, upload-time = "2025-06-03T15:16:38.856Z" },
+    { url = "https://files.pythonhosted.org/packages/da/b6/24f6189d573a65cec47513ef2bc9c7fd442861918db385ddd6a42f62c706/tinysoundfont-0.3.7-cp311-cp311-musllinux_1_1_i686.whl", hash = "sha256:64b69f8c1785d3490afe36d7c5656e95de02edbac1b73aa34c0ffd6d18ea4690", size = 778111, upload-time = "2025-06-03T15:16:41.105Z" },
+    { url = "https://files.pythonhosted.org/packages/2c/b3/8e778f7345fbb7c4f50773ed09c77bc48eee2d6d1fcda7a54e5065bdaf69/tinysoundfont-0.3.7-cp311-cp311-musllinux_1_1_x86_64.whl", hash = "sha256:9860a285d346bb4910a8446efabc5671777e4df9424409e926a4c9a40d4de998", size = 718927, upload-time = "2025-06-03T15:16:42.642Z" },
+    { url = "https://files.pythonhosted.org/packages/ad/04/3586b7e9c6acfa65dc8101c8f81f28432259ae2b7ad8e8dd4c75a84c88fb/tinysoundfont-0.3.7-cp311-cp311-win32.whl", hash = "sha256:94a341c8c79af3beb29e1e845f5f0fb6668ab650db319021d926109c9fc20230", size = 136219, upload-time = "2025-06-03T15:16:44.43Z" },
+    { url = "https://files.pythonhosted.org/packages/52/4b/4c086f2190b61339a3fcc2b0a586c9cd05c3d641718a7b5d2d4e0d14caaf/tinysoundfont-0.3.7-cp311-cp311-win_amd64.whl", hash = "sha256:86453db5bb713c28db505f9a9545702942278ce69556b8fd73135ac652fda5b6", size = 153163, upload-time = "2025-06-03T15:16:45.624Z" },
 ]
 
 [[package]]

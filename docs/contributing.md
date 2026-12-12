@@ -162,6 +162,70 @@ npx playwright test --grep @music-page
 npx playwright test --grep @voice-loop
 ```
 
+## Scoring the Transcription
+
+A change to how the pipeline finds notes is scored before and after:
+
+```powershell
+uv run python -m evaluation
+```
+
+It runs the pipeline on the first minute of each piece in `evaluation/pieces.py`, from
+one player to an orchestra, and scores the `.mid` against what was played: the notes
+found that were right, the notes played that were found, and the two as one number, F1.
+`sounding` is the same of every pitch sounding from moment to moment, which a listener
+hears and which does not mind where a held note is said to begin. `beats` is the F1 of
+where joe hears beats, which may be twice or three times as fast as the score's or half as,
+and `bars` of where it begins each bar, which may not. `phrases` is how many of joe's
+phrases begin within a second of where a part takes up a theme, and `its bars` how many of
+its bars do, which a phrase is one of: the phrases are worth what they are above the bars.
+Only a score that letters its themes under the notes has them, as the orchestras' do, so
+the other pieces have neither. The last three columns are the F1 of each section's track
+against what that section played.
+
+`change` is how far F1 is from the baseline, `evaluation/baseline.json`, and the command
+ends with status 1 when a piece's F1 is more than 0.02 under it. Nothing else fails it: a
+change to the beats, the bars, the phrases or the sections is read from their columns. A change that is
+meant to move the scores keeps the new ones, and commits them:
+
+```powershell
+uv run python -m evaluation --keep
+```
+
+A piece's name scores that piece alone. The weights in `Modules/Transcribe.py` are set on
+the pieces `evaluation/pieces.py` calls `SET_ON`, so the others say how it does on music it
+was not set on.
+
+The first run fetches the recordings and their scores, some 80 MB, into
+`Data/Evaluation/`, which git ignores; the recordings may all be copied and shared, and
+each says under what licence. A run of all of them takes several minutes.
+
+When each note of a score falls in its recording is published for the four orchestral
+movements and the Brandenburg, and for the others is joe's own line-up of the two, kept in
+`evaluation/timings/`. A new piece wants a recording that may be shared and a score of it:
+
+1. Add a `Piece` to `evaluation/pieces.py`: where its recording and score are fetched
+   from, with their sha256 sums, its size of ensemble, who plays it, and its licence.
+2. Line it up, which writes its timing: `uv run python -m evaluation.align <name>`.
+3. Score it, and keep its score in the baseline: `uv run python -m evaluation --keep <name>`.
+
+No CI job runs it. What CI runs is `tests/test_transcription.py`,
+`tests/test_sections.py` and `tests/test_beats.py`, on notes they synthesize, and
+`tests/test_evaluation.py`.
+
+To hear and see a change rather than count it, each recording is put beside joe's `.mid`
+of it, and each score beside joe's notes:
+
+```powershell
+uv run python -m evaluation.show
+```
+
+That writes the pieces into `Data/Pieces/`, which [Leo](https://github.com/quaternionmedia/leo)'s
+Scores page shows while joe runs with its library on
+([api.md](api.md#get-apipieces)); Leo's README says how to start the two. On the sheets,
+a note the score has and joe missed is coloured, and so is one joe has that the score does
+not. Any other recording is put beside joe's on that page, by hand.
+
 ## Pull Request Expectations
 
 Each PR should include:

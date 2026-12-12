@@ -1,0 +1,118 @@
+"""The evaluation's own arithmetic, which reads no recording."""
+
+import json
+from collections import Counter
+
+import pytest
+from music21 import midi
+
+from evaluation.__main__ import BASELINE, fallen
+from evaluation.piece import SIZES
+from evaluation.pieces import PIECES
+from Modules.Scoring import Played, matches, read_midi, score_notes, score_phrases, score_sounding
+
+
+def notes(*starts_and_pitches):
+    return [Played(start, start + 0.5, pitch) for start, pitch in starts_and_pitches]
+
+
+def test_a_note_is_right_by_its_pitch_and_when_it_begins():
+    played = notes((0.0, 60), (0.5, 64), (1.0, 67))
+    found = notes((0.05, 60), (0.5, 65), (1.2, 67))  # right; a semitone out; late
+    score = score_notes(played, found)
+    assert (score.expected, score.found, score.right) == (3, 3, 1)
+    assert score.f1 == pytest.approx(1 / 3)
+
+
+def test_a_note_answers_for_one_note_only():
+    assert score_notes(notes((1.0, 60)), notes((0.95, 60), (1.0, 60), (1.05, 60))).right == 1
+    assert score_notes(notes((0.9, 60), (1.0, 60)), notes((1.0, 60))).right == 1
+
+
+def test_repeated_notes_are_matched_in_the_order_they_come():
+    played = notes((0.0, 60), (0.1, 60), (0.2, 60))
+    assert score_notes(played, notes((0.1, 60), (0.2, 60), (0.3, 60))).right == 3
+
+
+def test_finding_nothing_scores_nothing():
+    score = score_notes(notes((0.0, 60)), [])
+    assert (score.precision, score.recall, score.f1) == (0, 0, 0)
+
+
+def test_what_sounds_counts_however_it_is_cut_into_notes():
+    held = [Played(0.0, 2.0, 60)]
+    cut = [Played(0.0, 1.0, 60), Played(1.0, 2.0, 60)]
+    assert score_sounding(held, cut).f1 == 1
+    assert score_sounding(held, [Played(0.0, 1.0, 60)]).recall == pytest.approx(0.5)
+    assert score_sounding(held, [Played(0.0, 2.0, 72)]).f1 == 0
+
+
+def test_a_midi_file_is_read_in_seconds_by_its_tempo(tmp_path):
+    """A crotchet at 120, then the tempo halves and one more."""
+    file = midi.MidiFile()
+    file.ticksPerQuarterNote = 480
+    track = midi.MidiTrack(0)
+
+    def after(ticks, kind, **fields):
+        track.events.append(midi.DeltaTime(track, time=ticks))
+        event = midi.MidiEvent(track, type=kind, channel=fields.pop("channel", None))
+        for name, value in fields.items():
+            setattr(event, name, value)
+        track.events.append(event)
+
+    after(0, midi.MetaEvents.SET_TEMPO, data=midi.putNumber(500_000, 3))
+    after(0, midi.ChannelVoiceMessages.NOTE_ON, channel=1, pitch=60, velocity=80)
+    after(480, midi.ChannelVoiceMessages.NOTE_OFF, channel=1, pitch=60, velocity=0)
+    after(0, midi.MetaEvents.SET_TEMPO, data=midi.putNumber(1_000_000, 3))
+    after(0, midi.ChannelVoiceMessages.NOTE_ON, channel=1, pitch=64, velocity=80)
+    # The other way a file ends a note: begun again, at no velocity.
+    after(480, midi.ChannelVoiceMessages.NOTE_ON, channel=1, pitch=64, velocity=0)
+    after(0, midi.MetaEvents.END_OF_TRACK, data=b"")
+    file.tracks = [track]
+    file.open(str(tmp_path / "two.mid"), "wb")
+    file.write()
+    file.close()
+
+    assert read_midi(tmp_path / "two.mid") == [Played(0.0, 0.5, 60), Played(0.5, 1.5, 64)]
+
+
+def test_a_pitch_two_players_begin_together_is_one_note(monkeypatch):
+    piece = PIECES[0]
+    monkeypatch.setattr(type(piece), "_read", lambda self: {"notes": [
+        [1.00, 1.5, 60, "strings"], [1.01, 2.0, 60, "brass"],  # doubled, one of them longer
+        [1.00, 1.5, 64, "strings"],
+        [61.0, 62.0, 60, "strings"], [-0.1, 0.2, 60, "strings"]]})  # one past the excerpt, one before it
+    assert sorted((note.pitch, note.end) for note in piece.played(60)) == [(60, 2.0), (64, 1.5)]
+    assert [(note.pitch, note.end) for note in piece.played(60, "brass")] == [(60, 2.0)]
+
+
+def test_every_size_has_its_pieces_and_every_piece_its_timing_and_baseline():
+    assert all(count >= 3 for count in Counter(piece.size for piece in PIECES).values())
+    assert {piece.size for piece in PIECES} == set(SIZES)
+    assert len({piece.name for piece in PIECES}) == len(PIECES)
+    for piece in PIECES:
+        assert piece.timing or piece.timed.is_file(), piece.name
+    assert list(json.loads(BASELINE.read_text(encoding="utf-8"))) == [piece.name for piece in PIECES]
+
+
+def test_a_piece_falls_when_it_is_well_under_its_baseline():
+    baseline = {"a": {"notes": 0.5}, "b": {"notes": 0.5}}
+    assert fallen({"a": {"notes": 0.49}, "b": {"notes": 0.4}, "new": {"notes": 0.1}}, baseline) == ["b"]
+
+
+def test_each_note_found_is_matched_to_the_note_it_is():
+    played = notes((0.0, 60), (1.0, 64), (2.0, 60))
+    found = notes((2.0, 60), (1.0, 65), (0.0, 60))
+    assert sorted(matches(played, found)) == [(0, 2), (2, 0)]
+
+
+def test_a_phrase_is_right_near_where_a_theme_is_taken_up():
+    """Of those found, however many themes there are: two of these three are."""
+    assert score_phrases([0.0, 8.0, 9.0, 30.0], [0.4, 9.9, 20.0]) == pytest.approx(2 / 3)
+    assert score_phrases([0.0], []) == 0
+
+
+def test_only_a_score_that_letters_its_themes_has_them():
+    for piece in PIECES:
+        if not piece.timing:
+            assert piece.themes(60.0) == []

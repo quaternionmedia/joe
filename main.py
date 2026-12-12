@@ -6,14 +6,12 @@ from Modules.utilities import audio_files, save_json, make_directories
  
 n_chroma                        = 12    # number of chroma bins
 bins_per_octave                 = 12    # number of bins per octave
-min_duration: float             = 0.1   # minimum duration for midi note
-chroma_threshold: float         = 0.3   # how much 'red' is in the area vs 'blue' to determine if a note is present
-harmonic_threshold: float       = 0.3   # threshold for midi note
-fft_sizes: list[int]            = [512, 1024, 2048] # fft sizes to use for chromagram
-overtone_weights: list[float]   = [0.5, 0.4, 0.3, 0.2]  # looking for presence of harmonic overtone series 
-                                                        # to determine if a note is a harmonic this is what 
-                                                        # will change a lot for different instruments and 
-                                                        # tempo and etc.
+min_duration: float             = 0.1   # seconds, the shortest note
+# Written into Process_Data, whose shape is kept; no note is found by them.
+chroma_threshold: float         = 0.3
+harmonic_threshold: float       = 0.3
+fft_sizes: list[int]            = [512, 1024, 2048]
+overtone_weights: list[float]   = [0.5, 0.4, 0.3, 0.2]
 params:dict = {'chroma_threshold':chroma_threshold,
                'min_duration':min_duration,
                'harmonic_threshold':harmonic_threshold,
@@ -54,8 +52,7 @@ class AudioToMidi():
         for audio_file_path in self.audio_files:  
             name = os.path.splitext(os.path.basename(audio_file_path))[0]
             self.audio.append(Audio(name, audio_file_path, data_dir, chroma_dir, midi_dir,
-                                    self.overtone_weights, self.chroma_threshold, self.min_duration,
-                                    self.harmonic_threshold))
+                                    self.min_duration))
         
 def chosen_files(argv: list[str] | None = None) -> list[str]:
     """The recordings this run analyses, from its command line: those named,

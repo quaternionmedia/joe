@@ -110,6 +110,8 @@ those answers, and runs one take through the real API and the real pipeline;
 | `JOE_MEDIA_TTL` | `Modules/Media.py` | Seconds an upload is kept after its last use |
 | `JOE_MEDIA_MAX_BYTES` | `Modules/Media.py` | The largest upload taken |
 | `JOE_MEDIA_MAX_SECONDS` | `Modules/Media.py` | The longest sound taken |
+| `JOE_PIECES_DIR` | `Modules/Pieces.py` | Where pieces are kept, instead of `Data/Pieces/` |
+| `JOE_PIECES_AT_ONCE` | `Modules/Pieces.py` | How many pieces run at once; one unless set |
 | `JOE_INPUT_DEVICE` | `Modules/Voice.py` | The microphone, overriding the one `joe voice setup` saved |
 | `JOE_LANGUAGE` | `Modules/Voice.py` | The language a take is decoded as; `en` unless set, `auto` to detect |
 | `JOE_CUES` | `Modules/Cue.py` | `0` silences the turn tones |

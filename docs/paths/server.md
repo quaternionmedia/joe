@@ -206,3 +206,63 @@ has each route.
    joe's suite replays the same cases over a real socket.
 
    - test: tests/test_family_conformance.py::test_joe_passes_every_member_case_of_the_pinned_vector_set
+
+## 6. Put a recording beside what joe hears in it
+
+A person does this on [Leo](https://github.com/quaternionmedia/leo)'s Scores page, and
+Leo does it here; Leo's README says how to start the two. joe needs `--allow library`,
+and `JOE_ALLOWED_ORIGINS` naming Leo's page; [api.md](../api.md#get-apipieces) has each
+route.
+
+1. On the page's **Add**, drop recordings, with their scores in MusicXML or
+   MIDI or without, and press **Have joe listen**. Each recording is a piece
+   from then on, and joe listens to them in the order they came, one at a
+   time unless `JOE_PIECES_AT_ONCE` says more.
+
+   - test: tests/test_pieces.py::test_a_recording_becomes_a_piece
+   - test: tests/test_pieces.py::test_a_recording_is_of_a_kind_joe_takes
+   - test: tests/test_pieces.py::test_a_piece_is_given_a_score_in_place_of_any_it_has
+   - test: tests/test_pieces.py::test_pieces_run_one_at_a_time_in_the_order_asked
+
+2. While joe listens, the page says what it is doing and draws the notes it
+   has so far, as a piano roll that fills in: first those of what it has
+   heard, then all of them, coloured by who plays, on the bars it counts.
+
+   - test: tests/test_transcription.py::test_what_is_heard_so_far_is_told_and_changes_nothing
+   - test: tests/test_pieces.py::test_a_run_says_what_it_has_as_it_goes
+   - test: tests/test_pieces.py::test_what_joe_has_so_far_is_said_only_while_it_listens
+   - test: tests/test_pieces.py::test_a_run_that_fails_leaves_nothing_said_of_how_far_it_got
+
+3. When joe has listened, some twenty seconds for each minute of music, the
+   recording and joe's `.mid` of it are there to hear, and the sheet music of
+   both to read; with a score, joe's notes are marked against it. joe works
+   out by itself how fast it is played, in what key, and whether with its
+   repeats. The same files come to the same each time.
+
+   - test: tests/test_pieces.py::test_a_piece_comes_to_its_sound_and_its_sheet_music_and_how_right_joe_is
+   - test: tests/test_pieces.py::test_a_piece_with_no_score_is_heard_and_not_judged
+   - test: tests/test_pieces.py::test_a_piece_comes_to_the_same_each_time
+   - test: tests/test_lineup.py::test_a_score_is_lined_up_however_fast_it_is_played
+   - test: tests/test_pieces.py::test_what_went_wrong_is_said_until_it_is_run_again
+
+4. Say who plays it, or how much of it to listen to, and **Listen again**; or
+   give it another score, or **Remove** it.
+
+   - test: tests/test_pieces.py::test_a_run_is_as_it_was_asked
+   - test: tests/test_pieces.py::test_a_piece_said_to_be_played_by_someone_is
+   - test: tests/test_pieces.py::test_a_piece_is_let_alone_while_it_runs
+   - test: tests/test_pieces.py::test_a_piece_that_was_added_can_be_removed_and_no_other
+
+5. However many pieces there are, and however many people look at them, the
+   list stays quick: it is said again only when it has changed, and leaves
+   out each piece's bars, which the piece's own route has. Several pieces may
+   run at once, and those asked for are run though joe stops and starts
+   again in between.
+
+   - test: tests/test_pieces.py::test_the_list_is_said_again_only_when_it_has_changed
+   - test: tests/test_pieces.py::test_the_list_leaves_out_each_bar_which_the_piece_itself_has
+   - test: tests/test_pieces.py::test_a_piece_is_read_again_only_when_it_has_changed
+   - test: tests/test_pieces.py::test_the_folder_is_looked_at_once_a_second_however_many_ask
+   - test: tests/test_pieces.py::test_so_many_run_at_once_as_is_said
+   - test: tests/test_pieces.py::test_what_was_asked_for_is_run_when_joe_starts_again
+   - test: tests/test_pieces.py::test_no_piece_is_added_when_the_disk_is_nearly_full

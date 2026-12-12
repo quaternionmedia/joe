@@ -53,6 +53,8 @@ Or via the CLI:
 
 import asyncio
 import functools
+import gzip
+import hashlib
 import json
 import os
 import subprocess
@@ -60,6 +62,7 @@ import sys
 import threading
 import time
 import traceback
+import uuid
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import asynccontextmanager
 from datetime import datetime
@@ -74,7 +77,7 @@ from starlette.requests import ClientDisconnect
 
 from capture import AudioCapture
 
-from Modules import Access, Analysis, Bench, Cue, Family, Media, Page
+from Modules import Access, Analysis, Bench, Cue, Family, Media, Page, Pieces
 from Modules.Control import Control
 from Modules.Transcript import Datapoints, LiveTranscript
 from Modules.Conversation import POSTED, Conversation
@@ -90,19 +93,22 @@ async def _lifespan(_app):
 
     While it runs, uploaded media is swept as it expires -- even when nothing
     is being asked of it (`_sweep_media`)."""
-    problems = Access.problems()
+    problems = Access.problems() + Pieces.problems()
     for problem in problems:
         print(f"joe: {problem}", file=sys.stderr, flush=True)
     if problems:
         raise RuntimeError("joe will not start on a setting it cannot read (above)")
     for line in [*Access.banner(), Page.says(Page.standing())]:
         print(line, file=sys.stderr, flush=True)
+    if Access.allowed("library") and (asked := pieces_runner.resume()):
+        print(f"joe: {asked} piece(s) asked for before joe stopped will be run", file=sys.stderr, flush=True)
     stop = threading.Event()
     threading.Thread(target=_sweep_media, args=(stop,), name="joe-media-sweep", daemon=True).start()
     try:
         yield
     finally:
         stop.set()
+        pieces_runner.stop()
 
 
 app = FastAPI(title="Joe API", version="0.1.0", lifespan=_lifespan)
@@ -296,14 +302,24 @@ async def audio_upload(request: Request):
             status_code=415,
             detail=f"Unsupported media type '{raw_ct}'. Allowed: {', '.join(_UPLOAD_MIME_TO_EXT)}"
         )
-    too_large = HTTPException(status_code=413, detail="File too large (max 100 MB)")
-    declared = request.headers.get("content-length", "")
-    if declared.isdigit() and int(declared) > _UPLOAD_MAX_BYTES:
-        raise too_large
-
     ts = datetime.now().strftime("%Y%m%d_%H%M%S_%f")
     filename = f"capture_{ts}.{ext}"
-    incoming = AUDIO_DIR / ".incoming"
+    async with _incoming(request, AUDIO_DIR, filename) as whole:
+        os.replace(whole, AUDIO_DIR / filename)
+    return {"filename": filename}
+
+
+@asynccontextmanager
+async def _incoming(request: Request, folder: Path, filename: str, most: int | None = None):
+    """A request's body as a file, under `folder`'s `.incoming/`, until it is
+    moved or done with. 413 for one over `most` bytes, or 100 MB: for its
+    declared length, before a byte is read, or the moment it passes that."""
+    most = most or _UPLOAD_MAX_BYTES
+    too_large = HTTPException(status_code=413, detail=f"File too large (max {most // 2**20} MB)")
+    declared = request.headers.get("content-length", "")
+    if declared.isdigit() and int(declared) > most:
+        raise too_large
+    incoming = folder / ".incoming"
     incoming.mkdir(parents=True, exist_ok=True)
     partial = incoming / filename
     try:
@@ -311,13 +327,12 @@ async def audio_upload(request: Request):
         with open(partial, "wb") as out:  # noqa: ASYNC230 -- each chunk as it arrives, as media_upload
             async for chunk in request.stream():
                 written += len(chunk)
-                if written > _UPLOAD_MAX_BYTES:
+                if written > most:
                     raise too_large
                 out.write(chunk)
-        os.replace(partial, AUDIO_DIR / filename)
+        yield partial
     finally:
         partial.unlink(missing_ok=True)
-    return {"filename": filename}
 
 
 @app.get("/api/audio/files", dependencies=LIBRARY)
@@ -882,6 +897,156 @@ def voice_level(duration: float = 1.0, device: str | None = None):
         return input_level(duration=duration, device=device)
     except NoMicrophoneError as exc:
         raise HTTPException(status_code=503, detail=str(exc))
+
+
+# ─── Pieces ───────────────────────────────────────────────────────────────────
+
+pieces_runner = Pieces.Runner()
+
+
+def _piece(name: str) -> Path:
+    try:
+        return Pieces.find(name)
+    except KeyError:
+        raise HTTPException(status_code=404, detail="Piece not found") from None
+
+
+def _own_piece(name: str) -> Path:
+    """A piece that was added, and is not being run: one that may be changed."""
+    piece = _piece(name)
+    if (Pieces.read(piece) or {}).get("size") != Pieces.ADDED:
+        raise HTTPException(status_code=409, detail="It is one of the evaluation's: python -m evaluation.show makes it")
+    if pieces_runner.state(piece):
+        raise HTTPException(status_code=409, detail="It is being run")
+    return piece
+
+
+def _suffix(file: str, taken: tuple[str, ...]) -> str:
+    """The suffix of a file's name, when it is one that is taken."""
+    suffix = Path(file).suffix.lower()
+    if suffix not in taken:
+        raise HTTPException(status_code=415, detail=f"joe takes {', '.join(taken)} here, and not {file[-60:]!r}")
+    return suffix
+
+
+_pieces_told: dict = {}  # the list as it was last said, and what it was said of
+
+
+@app.get("/api/pieces", dependencies=LIBRARY)
+def pieces_list(request: Request):
+    """Every piece, without what only the piece itself has, with whether it
+    is "waiting" to be run or "running", and what may be asked of one. It is
+    said again only when it has changed: its `ETag` answers `If-None-Match`
+    with a 304. It is gzipped for a caller that takes that."""
+    # Asked first: what comes of a run is kept before it is said to be over.
+    states = pieces_runner.states()
+    listed, changes = Pieces.looked()
+    said_of = (str(Pieces.FOLDER), changes, sorted(states.items()))
+    if _pieces_told.get("of") != said_of:
+        body = json.dumps({
+            "players": Pieces.PLAYERS, "lengths": Pieces.LENGTHS,
+            "recordings": Pieces.RECORDINGS, "scores": Pieces.SCORES,
+            "pieces": [Pieces.brief(one) | {"state": states.get(one["name"], "")} for one in listed],
+        }, ensure_ascii=False).encode()
+        _pieces_told.update({"of": said_of, "body": body, "gzipped": gzip.compress(body, 6),
+                             "tag": f'"{hashlib.sha256(body).hexdigest()[:20]}"'})
+    told = dict(_pieces_told)
+    headers = {"ETag": told["tag"], "Cache-Control": "no-cache", "Vary": "Accept-Encoding"}
+    if told["tag"] in request.headers.get("if-none-match", ""):
+        return Response(status_code=304, headers=headers)
+    if "gzip" in request.headers.get("accept-encoding", ""):
+        return Response(told["gzipped"], media_type="application/json", headers=headers | {"Content-Encoding": "gzip"})
+    return Response(told["body"], media_type="application/json", headers=headers)
+
+
+@app.get("/api/pieces/{name}", dependencies=LIBRARY)
+def piece_told(name: str):
+    """All that is said of a piece, each of its bars and joe's among it,
+    with whether it is "waiting" to be run or "running"."""
+    piece = _piece(name)
+    state = pieces_runner.state(piece)
+    record = Pieces.read(piece)
+    if record is None:
+        raise HTTPException(status_code=404, detail="Piece not found")
+    return record | {"state": state}
+
+
+@app.get("/api/pieces/{name}/so-far", dependencies=LIBRARY)
+def piece_so_far(name: str, request: Request):
+    """What joe has of a piece it is listening to: the step it is at, how far
+    through the recording its notes go, and those notes. It is said again
+    only when it has changed, as the list is. 204 while there is nothing
+    to say yet, and 404 for a piece that is not being listened to."""
+    piece = _piece(name)
+    if pieces_runner.state(piece) != "running":
+        raise HTTPException(status_code=404, detail="It is not being listened to")
+    said = Pieces.so_far(piece)
+    if said is None:
+        return Response(status_code=204, headers={"Cache-Control": "no-cache"})
+    headers = {"ETag": f'"{hashlib.sha256(said).hexdigest()[:20]}"', "Cache-Control": "no-cache",
+               "Vary": "Accept-Encoding"}
+    if headers["ETag"] in request.headers.get("if-none-match", ""):
+        return Response(status_code=304, headers=headers)
+    if "gzip" in request.headers.get("accept-encoding", ""):
+        return Response(gzip.compress(said, 6), media_type="application/json",
+                        headers=headers | {"Content-Encoding": "gzip"})
+    return Response(said, media_type="application/json", headers=headers)
+
+
+@app.post("/api/pieces", status_code=201, dependencies=LIBRARY)
+async def piece_add(request: Request, title: str = Query(max_length=200), file: str = Query(max_length=300)):
+    """Makes a piece of a recording, the raw body, whose name ends as its kind
+    does: 415 for a kind joe does not take. Answers its `name`."""
+    suffix = _suffix(file, Pieces.RECORDINGS)
+    if not title.strip():
+        raise HTTPException(status_code=422, detail="A piece needs a title")
+    if not Pieces.room():
+        raise HTTPException(status_code=507, detail="joe's disk is nearly full: no piece can be added")
+    async with _incoming(request, Pieces.FOLDER, f"{uuid.uuid4().hex}{suffix}", Pieces.LARGEST) as whole:
+        return {"name": Pieces.add(title, whole)}
+
+
+@app.post("/api/pieces/{name}/score", dependencies=LIBRARY)
+async def piece_score(request: Request, name: str, file: str = Query(max_length=300)):
+    """Gives a piece its score, the raw body, in place of any it has."""
+    piece = _own_piece(name)
+    suffix = _suffix(file, Pieces.SCORES)
+    async with _incoming(request, Pieces.FOLDER, f"{uuid.uuid4().hex}{suffix}", Pieces.LARGEST) as whole:
+        Pieces.give_score(piece, whole)
+    return {"name": name}
+
+
+@app.post("/api/pieces/{name}/run", status_code=202, dependencies=LIBRARY)
+def piece_run(name: str, players: str = "", seconds: int = Pieces.LENGTHS[0]):
+    """Has joe listen to a piece, once those asked for before it are done:
+    `seconds` of it, or all of it for 0, said to be played by `players`, or
+    not said."""
+    piece = _own_piece(name)
+    if players not in Pieces.PLAYERS or seconds not in Pieces.LENGTHS:
+        raise HTTPException(status_code=422, detail=f"players is one of {Pieces.PLAYERS}, and seconds of {Pieces.LENGTHS}")
+    record = Pieces.read(piece) | {"players": players, "seconds": seconds}
+    record.pop("problem", None)
+    Pieces.write(piece, record)
+    pieces_runner.ask(piece)
+    return {"name": name, "state": pieces_runner.state(piece)}
+
+
+@app.delete("/api/pieces/{name}", status_code=204, dependencies=LIBRARY)
+def piece_remove(name: str):
+    """Removes a piece that was added, with its recording and its score."""
+    Pieces.remove(_own_piece(name))
+    return Response(status_code=204)
+
+
+@app.get("/api/pieces/{name}/{file}", dependencies=LIBRARY)
+def piece_file(name: str, file: str):
+    """What came of a piece: its sound, its `.mid` or its sheet music."""
+    path = _piece(name) / file if file in Pieces.SERVED else None
+    if path is None or not path.is_file():
+        raise HTTPException(status_code=404, detail="File not found")
+    # It is made again whenever the piece is run.
+    return FileResponse(path, media_type=Pieces.SERVED[file], headers={"Cache-Control": "no-cache"},
+                        filename=file if path.suffix != ".mp3" else None)
 
 
 # ─── Media for the video pipeline ─────────────────────────────────────────────

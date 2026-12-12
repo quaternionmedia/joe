@@ -1,125 +1,124 @@
-import os
+from typing import Callable
+
 import numpy as np
-from music21 import stream, note, midi, pitch 
-from Modules.Note import Note 
+from music21 import midi, pitch
+from Modules.Beats import Beats
+from Modules.Key import Key
+from Modules.Note import Note
+from Modules.Sections import BRASS, PLAYERS, STRINGS, WOODWINDS
+from Modules.Transcribe import Heard, Music
+
+TICKS_PER_QUARTER = 960  # fine enough that a note is within a millisecond of when it was heard
+# General MIDI's string ensemble, clarinet, brass section, piano and church organ, counted from nought.
+INSTRUMENTS = {STRINGS: 48, WOODWINDS: 71, BRASS: 61, "piano": 0, "organ": 19}
+# A section that goes no lower than a pitch, but for a few notes, is one of
+# these: a violin, or a flute.
+HIGH = {STRINGS: (55, 40), WOODWINDS: (60, 73)}
+
 
 class MIDI():
-    """ Midi class to store the midi properties. \n
+    """ What is heard in a recording, as a .mid file. \n
         Properties: \n
-            file_path: str, path of midi file. \n
-            transform_type: str, type of transform. \n
-            notes: list of note classes. \n
-            file: midi.MidiFile, midi file. \n
+            file_path: str, path of the .mid file. \n
+            music: Music, the notes in the order they begin, the beats and the key. \n
+            notes: list[Note], the notes by pitch, as save_json() writes them. \n
     """
-    def __init__(self, file_path:str, transform_type:str, unfiltered:np.ndarray, 
-                 filtered:np.ndarray, overtone_weights:list[float], chroma_threshold:float, 
-                 min_duration:float, harmonic_threshold:float): 
+    def __init__(self, file_path: str, music: Music):
         self.file_path: str = file_path
-        self.transform_type: str = transform_type
-        #self.transforms: list[Transform] = []
-        self.notes: list[Note] = []
-        self.file: midi.MidiFile = None
-        self.unfiltered: np.ndarray = unfiltered
-        self.filtered: np.ndarray = filtered
-        self.overtone_weights: list[float] = overtone_weights
-        self.chroma_threshold: float = chroma_threshold
-        self.min_duration: float = min_duration
-        self.harmonic_threshold: float = harmonic_threshold
-        self.process_midi()
+        self.music: Music = music
+        self.notes: list[Note] = self.by_pitch()
 
-    def process_midi(self):
-        """ Process midi file. \n """ 
-        # create notes from chroma
-        notes:dict = self.chroma_to_midi()
-        for pitch, start_dur in notes.items(): 
-            note = Note()
-            note.note = self.midi_to_note_name_music21(pitch)
-            note.pitch = pitch
-            note.start_dur = start_dur
-            self.notes.append(note)
+    def by_pitch(self) -> list[Note]:
+        """ One Note for each pitch heard, with the start and duration in seconds of each time it was. \n """
+        notes: dict[int, Note] = {}
+        for one in self.music.notes:
+            if one.pitch not in notes:
+                notes[one.pitch] = Note()
+                notes[one.pitch].pitch = one.pitch
+                notes[one.pitch].note = pitch.Pitch(midi=one.pitch).nameWithOctave
+            notes[one.pitch].start_dur.append([round(one.start, 3), round(one.end - one.start, 3)])
+        return [notes[number] for number in sorted(notes)]
 
-    def chroma_to_midi(self):
-        """ Convert chromagram to midi and save to file. \n """
-        # Initialize the MIDI stream
-        # # Calculate the key signature
-        # key_signature = self.calculate_key_signature()
+    def write(self):
+        """ Write the .mid file: each note when it was heard, on a track for whoever plays it,
+            and the tempo of each beat, so the ticks count beats and the bars fall where they were heard. \n """
+        last = max((one.end for one in self.music.notes), default=0.0)
+        beats = self.music.beats.through(last)
+        ticks_per_beat = TICKS_PER_QUARTER * (3 if beats.thirds else 2) // 2
+        ticks = np.arange(len(beats.seconds)) * ticks_per_beat
 
-        # # Add the key signature to the MIDI file
-        # midi_stream.insert(0, key_signature)
+        def tick(second: float) -> int:
+            return round(float(np.interp(second, beats.seconds, ticks)))
 
-        # Calculate the duration of each note 
-        midi_stream:stream.Stream = stream.Stream() 
-        note_durations:dict[int,list] = self.calculate_note() 
+        tracks = [midi.MidiTrack(0)]
+        _fill(tracks[0], _beat_events(beats, ticks, self.music.key))
+        for number, section in enumerate(PLAYERS, start=1):
+            notes = [one for one in self.music.notes if one.section == section]
+            if notes:
+                tracks.append(midi.MidiTrack(number))
+                _fill(tracks[-1], _section_events(section, notes, tick), channel=number)
 
-        # Add notes to the MIDI stream
-        for pitch, durations in note_durations.items():
-            for start, duration in durations:
-                new_note = note.Note(pitch)
-                new_note.quarterLength = duration/100
-                new_note.offset = start
-                midi_stream.insert(new_note) 
+        file = midi.MidiFile()
+        file.ticksPerQuarterNote = TICKS_PER_QUARTER
+        file.tracks = tracks
+        file.open(self.file_path, 'wb')
+        try:
+            file.write()
+        finally:
+            file.close()
 
-        # Make sure the output file exists 
-        if not os.path.exists(os.path.dirname(self.file_path)):
-            os.makedirs(os.path.dirname(self.file_path))
 
-        # Save the MIDI stream to file 
-        midi_stream.write('midi', fp=self.file_path)
+def instrument(section: str, notes: list[Heard]) -> int:
+    """ The General MIDI instrument for a section's notes, by how low they go. 
+ """
+    lowest, high = HIGH.get(section, (128, None))
+    pitches = sorted(one.pitch for one in notes)
+    return high if pitches[len(pitches) // 20] >= lowest else INSTRUMENTS[section]
 
-        return note_durations 
 
-    def calculate_note(self) -> dict[int,list]:
-        """ Calculate the duration of each note. \n 
-            Returns:\n
-                note_durations (dict): Dictionary of note durations {key: pitch ,value: tuple(start, duration)}.
-        """   
-        note_durations:dict[int,list] = {}
-        # takes the first chromagram length as the time step
-        time_steps = len(self.filtered[0]) 
-        for pitch, chroma_data in enumerate(self.filtered):
-            note_active = False
-            start_time = 0 
-            for time_step in range(time_steps):
-                # Use magnitude (np.abs) so that complex STFT values from all
-                # three transforms (Raw, Harmonic, Percussive) are compared on
-                # energy, not just the real part which can be negative.
-                mag = np.abs(chroma_data[time_step])
-                if (not note_active and mag > self.chroma_threshold
-                    and self.has_sufficient_harmonics(pitch, time_step)):
-                    note_active = True
-                    start_time = time_step
-                elif note_active and mag < self.chroma_threshold:
-                    note_active = False
-                    duration = time_step - start_time
-                    if duration > self.min_duration:
-                        if pitch not in note_durations:
-                            note_durations[pitch] = []
-                        note_durations[pitch].append((start_time, duration)) 
-        return note_durations
+def _beat_events(beats: Beats, ticks: np.ndarray, key: Key) -> list[tuple]:
+    """ The first track's: the key, a time signature where a bar is not as long as the last, each beat's
+        tempo, and a marker where each phrase begins, a letter where a passage does, as (tick, kind, fields). \n """
+    events = [(0, 0, midi.MetaEvents.KEY_SIGNATURE, bytes([key.sharps % 256, key.minor]))]
+    length = None
+    bars = beats.bars()
+    for first, then in zip(bars, bars[1:]):
+        if then - first != length:
+            length = then - first
+            upper, lower, clocks = (3 * length, 3, 36) if beats.thirds else (length, 2, 24)
+            events.append((ticks[first], 1, midi.MetaEvents.TIME_SIGNATURE, bytes([upper, lower, clocks, 8])))
+    for place, lasts in enumerate(np.diff(beats.seconds)):
+        tempo = round(1e6 * lasts * TICKS_PER_QUARTER / (ticks[1] - ticks[0]))
+        events.append((ticks[place], 2, midi.MetaEvents.SET_TEMPO, midi.putNumber(tempo, 3)))
+    for place, name in beats.marks():
+        events.append((ticks[place], 3, midi.MetaEvents.MARKER, name.encode()))
+    return [(int(tick), kind, {'data': data}) for tick, _, kind, data in sorted(events, key=lambda one: one[:2])]
 
-    def has_sufficient_harmonics(self, pitch:int, time_step:int) -> bool:
-        """ Check if a note has sufficient harmonics. \n
-            Args:\n 
-                pitch (int): Pitch of the note.\n
-                time_step (int): Time step.\n 
-            Returns:\n
-                bool: True if the note has sufficient harmonics, False otherwise.
-        """
-        harmonics_present = 0
-        total_weight = 0 
 
-        # Check the 2nd to 5th harmonics in the Klang overtone series
-        for idx, harmonic in enumerate(range(1, len(self.overtone_weights))): 
-            harmonic_pitch = pitch * harmonic 
-            if harmonic_pitch >= len(self.filtered):
-                break 
-            weight = self.overtone_weights[idx]
-            total_weight += weight
-            if np.abs(self.unfiltered[harmonic_pitch][time_step]) > self.harmonic_threshold:
-                harmonics_present += weight 
-        # Require the weighted sum of the harmonics to be at least half of the total possible weighted sum
-        return (harmonics_present >= total_weight / 2)
+def _section_events(section: str, notes: list[Heard], tick: Callable[[float], int]) -> list[tuple]:
+    """ A section's track: its name, its instrument and its notes, as (tick, kind, fields). \n """
+    edges = []
+    for one in notes:
+        begins, ends = tick(one.start), tick(one.end)
+        edges.append((begins, 1, one.pitch, one.velocity))
+        edges.append((max(ends, begins + 1), 0, one.pitch, 0))
+    events = [(0, midi.MetaEvents.SEQUENCE_TRACK_NAME, {'data': section.encode()}),
+              (0, midi.ChannelVoiceMessages.PROGRAM_CHANGE, {'data': instrument(section, notes)})]
+    # sorted, so a pitch that ends as it begins again ends first
+    for when, sounds, number, velocity in sorted(edges):
+        kind = midi.ChannelVoiceMessages.NOTE_ON if sounds else midi.ChannelVoiceMessages.NOTE_OFF
+        events.append((when, kind, {'pitch': number, 'velocity': velocity}))
+    return events
 
-    def midi_to_note_name_music21(self, midi_number):
-        note = pitch.Pitch(midi=midi_number)
-        return f"{note.nameWithOctave}"
+
+def _fill(track: midi.MidiTrack, events: list[tuple], channel: int = 1):
+    """ Put (tick, kind, fields) events on a track, in the order they come, and end it. \n """
+    now = 0
+    for tick, kind, fields in events + [(None, midi.MetaEvents.END_OF_TRACK, {'data': b''})]:
+        tick = now if tick is None else tick
+        track.events.append(midi.DeltaTime(track, time=tick - now))
+        event = midi.MidiEvent(track, type=kind, channel=channel)
+        for name, value in fields.items():
+            setattr(event, name, value)
+        track.events.append(event)
+        now = tick

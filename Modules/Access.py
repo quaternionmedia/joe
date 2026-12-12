@@ -112,10 +112,10 @@ CAPABILITIES = {
         ),
         Capability(
             "library", "the audio library", False,
-            "Data/Audio/: lists, serves and takes recordings, transcribes them and Data/Voice/'s "
-            "by name, and runs the pipeline on them",
-            "can download every recording in Data/Audio/, transcribe any in Data/Voice/, add "
-            "files, and run the pipeline",
+            "Data/Audio/ and Data/Pieces/: lists, serves and takes recordings, transcribes them and "
+            "Data/Voice/'s by name, and runs the pipeline on them",
+            "can download every recording in Data/Audio/ and Data/Pieces/, transcribe any in "
+            "Data/Voice/, add files, remove pieces, and run the pipeline",
         ),
         Capability(
             "family", "the family routes", False,
