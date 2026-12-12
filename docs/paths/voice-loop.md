@@ -78,12 +78,13 @@ npx playwright test --grep @voice-loop
 
 3. The take is written as it is spoken, a struck word crossed out and a segment
    still being read marked. Clicking a word strikes it, and `Backspace` strikes
-   the last word standing, unless the focus is in a field. Once the take is
-   over its words stand as they are.
+   the last word standing, unless the focus is in a field or on another
+   window's control. Once the take is over its words stand as they are.
 
    - spec: the take shows as it is written, a struck word crossed out and a pending segment marked
    - spec: clicking a word strikes it, and Backspace strikes the last one standing
    - spec: Backspace typed into a field strikes nothing
+   - spec: Backspace on another window's control strikes nothing
    - spec: a take that is over has no word to strike, and says what was heard at once
    - spec: a take heard is one line, whether the stream or the history has it first
    - spec: what the stream says over is shown once, and a question asked again is shown again
