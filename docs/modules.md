@@ -123,23 +123,26 @@ no section for a keyboard: a piano alone, or an organ, is the strings' or the wo
 `Beats.find_beats(notes, spectrum)` answers with when each beat falls, its place in its bar,
 how many beats a bar has, and whether a beat divides in two or in three:
 
-1. **A beat is heard** where new sound begins, long notes begin, and the harmony changes.
+1. **A beat is heard** where new sound begins, notes begin, long ones the more, and the
+   harmony changes.
 2. **The beats** are the run of them that hears the most of that, at a tempo that changes
-   little from each to the next: a quarter of a second to a second and a half, and half a
-   second sooner than either.
+   little from each to the next. They are the music's quick pulse, a fifth of a second to
+   a little over a half and a third of a second sooner than either, which is what a
+   recording holds to most closely: where a score counts slower, its beat is two or three
+   of joe's. A pulse under a quarter of a second is too quick to be a beat. It is a part
+   of one, and the beats are every second or third of them, chosen as a bar's first beat is.
 3. **Bars begin**, of two, three or four beats, where the harmony changes most, new sound
    and long notes begin, the bass does, and it is louder than about it.
-4. **A beat divides in three** where notes fall nearer thirds of beats than halves and
-   quarters.
+4. **A beat divides in three** where it is three such parts, or where notes fall nearer
+   thirds of beats than halves and quarters.
 
-Music whose pulse is played out, a dance's or a busy accompaniment's, it counts as a
-listener would, though it may hear two beats for each one written, or one for each two.
+Most music it counts as a listener tapping quickly would: where a score counts slowly it
+hears two beats for each one written, and a bar of its four may be half of the score's.
 Bars are harder. Where the bass or the harmony marks them, as in a solo dance, a string
-quartet or a wind quintet, most begin where the score's do. In most other music more
-begin on the wrong beat than on the right one, or a bar is twice as long as the score's or
-half, which a listener could not say either. In a free tempo, as an organ's toccata has,
-a song that follows its words, or a slow orchestral movement, it cannot be relied on for
-either.
+quartet, a wind quintet or the opening of a symphony, most begin where the score's do. In
+other music about as many begin on the wrong beat as on the right one, or a bar is twice
+as long as the score's or half, which a listener could not say either. In a free tempo, as
+an organ's toccata has, or a slow orchestral movement, it cannot be relied on for either.
 
 ## Key
 

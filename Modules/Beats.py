@@ -1,10 +1,13 @@
 """Where a recording's beats and bars fall: signal processing, with nothing
 trained.
 
-1. How much a beat is heard in each frame: new sound begins there, long notes
-   begin there, and the harmony changes (`_heard`).
+1. How much a beat is heard in each frame: new sound begins there, notes
+   begin there, long ones the more, and the harmony changes.
 2. The run of beats that hears the most of that, at a tempo that changes
-   little from one to the next (`_run`).
+   little from one to the next (`_run`). They are the quick pulse of the
+   music, which is what a recording holds to most closely: where the score
+   counts slower, its beat is two or three of these. A pulse too quick to
+   be a beat is a part of one, and the beats are every second or third.
 3. Which of them begin bars, of two, three or four beats: those the harmony
    changes on, and the bass and the long notes begin on (`_bars`).
 4. Whether a beat divides in two or in three, by where notes fall inside it.
@@ -22,14 +25,16 @@ from Modules.Spectrum import BINS_PER_OCTAVE, FRAMES_PER_SECOND
 
 FEWEST = 4  # beats, under which a recording has none
 
-# A beat lasts between these, in seconds, and most often about this.
-SHORTEST, LONGEST, USUAL = 0.26, 1.5, 0.45
+# The pulse that is followed lasts between these, in seconds, and most often about this.
+SHORTEST, LONGEST, USUAL = 0.2, 0.6, 0.33
 OCTAVES_OFF = 0.4  # how far from the usual is as far off as may well be
 STEADY = 150.0  # what it costs for a beat to be longer than the last by as much again
 NEAR = 0.03  # seconds a beat is heard either side of where it falls
+FINER = 2  # times as fine a clock as the spectrum's the beats are followed by, a quick one being few frames long
 
 # What makes a beat: how much of each is heard.
-NEW, LONG, CHANGE = 0.5, 0.6, 0.6
+NEW, NOTE, LONG, CHANGE = 0.5, 0.5, 0.6, 0.6
+NOTE_SECONDS = 0.1  # a note as long as this counts whole, so every note counts alike
 LONG_SECONDS = 1.0  # a note as long as this is as long as one need be
 CHANGE_SECONDS = 0.35  # the harmony either side of a beat that is compared
 
@@ -38,6 +43,9 @@ BAR_NEW, BAR_LONG, BAR_BASS, BAR_LOUDER, BAR_CHANGE = 0.5, 0.1, 0.5, 0.5, 1.0
 BASS = 52  # the pitch a bass note is under
 BARS = {2: (1, 0), 3: (1, 0, 0), 4: (1, 0, 0.4, 0)}  # how strong each beat of a bar is
 BAR_USUAL = 1.8  # seconds
+# A pulse quicker than a beat may be is a part of one, of two or three, which most often lasts about so long.
+BEAT_SHORTEST, BEAT_USUAL = 0.26, 0.45
+PARTS = {2: (1, 0), 3: (1, 0, 0)}
 BAR_OFF = 0.5  # as far from that, in times as long, as may well be
 SLIP = 9.0  # what it costs to begin a bar before the last is done
 
@@ -86,21 +94,29 @@ def find_beats(notes: list, shown: np.ndarray) -> Beats:
     frames = shown.shape[1]
     new, change = _standing_out(_new(shown)), _standing_out(_change(shown))
     long = _standing_out(_begun(notes, frames, LONG_SECONDS))
-    run = _run(NEW * new + LONG * long + CHANGE * change)
+    note = _standing_out(_begun(notes, frames, NOTE_SECONDS))
+    run = _run(NEW * new + NOTE * note + LONG * long + CHANGE * change)
     if len(run) < FEWEST:
         return Beats()
     bass = _standing_out(_begun([note for note in notes if note.pitch < BASS], frames, 2 * LONG_SECONDS))
-    size, places = _bars(run, new, long, bass, shown)
+    parts = 0
+    if np.median(np.diff(run)) < BEAT_SHORTEST * FRAMES_PER_SECOND:
+        parts, places = _bars(np.round(run).astype(int), new, long, bass, shown, PARTS, BEAT_USUAL)
+        run = run[np.array(places) == 0]
+        if len(run) < FEWEST:
+            return Beats()
+    size, places = _bars(np.round(run).astype(int), new, long, bass, shown, BARS, BAR_USUAL)
     # A frame is too coarse a clock for a tempo: each beat is where those about it say.
     seconds = savgol_filter(run / FRAMES_PER_SECOND, min(5, len(run) - 1 + len(run) % 2), 1)
-    return Beats(tuple(seconds.round(4).tolist()), tuple(places), size, _in_thirds(notes, seconds))
+    return Beats(tuple(seconds.round(4).tolist()), tuple(places), size, parts == 3 if parts else _in_thirds(notes, seconds))
 
 
 def _new(shown: np.ndarray) -> np.ndarray:
-    """How much new sound each frame has, over two before it."""
+    """How much new sound each frame has, over two before it: it is new where
+    it has come, which is where a note is said to begin, not where it is coming."""
     level = gaussian_filter1d(np.log1p(1000 * shown / np.percentile(shown, 99.5)), 0.7, axis=1)
     rise = np.zeros(shown.shape[1])
-    rise[1:-1] = np.maximum(0, level[:, 2:] - level[:, :-2]).sum(axis=0)
+    rise[2:] = np.maximum(0, level[:, 2:] - level[:, :-2]).sum(axis=0)
     return rise
 
 
@@ -146,20 +162,22 @@ def _standing_out(heard: np.ndarray) -> np.ndarray:
 
 
 def _run(heard: np.ndarray) -> np.ndarray:
-    """The frames the beats fall in. A state is a beat's length and how far
-    through it a frame is; the best way through them is kept frame by frame,
-    and a beat's length changes only as it begins."""
-    lengths = np.arange(int(SHORTEST * FRAMES_PER_SECOND), int(LONGEST * FRAMES_PER_SECOND) + 1)
+    """The frames the beats fall in, and parts of frames. A state is a beat's
+    length and how far through it a moment is; the best way through them is
+    kept moment by moment, and a beat's length changes only as it begins."""
+    rate = FINER * FRAMES_PER_SECOND
+    heard = np.interp(np.arange(FINER * len(heard)) / FINER, np.arange(len(heard)), heard) / FINER
+    lengths = np.arange(int(SHORTEST * rate), int(LONGEST * rate) + 1)
     first = np.concatenate([[0], np.cumsum(lengths)[:-1]])
     last = first + lengths - 1
 
     through = np.concatenate([np.minimum(np.arange(length), length - np.arange(length)) for length in lengths])
-    beat = np.exp(-0.5 * (through / FRAMES_PER_SECOND / NEAR) ** 2)
+    beat = np.exp(-0.5 * (through / rate / NEAR) ** 2)
     # As much is lost between beats as is won on them, whatever their length.
     beat -= np.repeat(np.add.reduceat(beat, first) / lengths, lengths)
     beat /= np.sqrt(np.repeat(np.add.reduceat(beat ** 2, first) / lengths, lengths))
-    likely = np.repeat(-0.5 * (np.log(lengths / FRAMES_PER_SECOND / USUAL) / OCTAVES_OFF) ** 2, lengths)
-    likely = likely / FRAMES_PER_SECOND
+    likely = np.repeat(-0.5 * (np.log(lengths / rate / USUAL) / OCTAVES_OFF) ** 2, lengths)
+    likely = likely / rate
 
     follow = -STEADY * np.abs(np.log(lengths[:, None] / lengths[None]))
     follow -= np.log(np.exp(follow).sum(axis=0))[None]
@@ -184,11 +202,15 @@ def _run(heard: np.ndarray) -> np.ndarray:
             break
         state = int(last[came[frame, length]])
         frame -= 1
-    return np.array(beats[::-1])
+    return np.array(beats[::-1]) / FINER
 
 
-def _bars(beats: np.ndarray, new: np.ndarray, long: np.ndarray, bass: np.ndarray, shown: np.ndarray) -> tuple[int, list[int]]:
-    """How many beats a bar has, and each beat's place in its own, from nought."""
+def _bars(beats: np.ndarray, new: np.ndarray, long: np.ndarray, bass: np.ndarray, shown: np.ndarray,
+          sizes: dict[int, tuple], usual: float) -> tuple[int, list[int]]:
+    """How many beats a bar has, of the sizes there are, and each beat's place
+    in its own, from nought. A bar most often lasts the usual seconds; and
+    what is said of beats and their bars is as true of the parts of a beat
+    and their beats."""
     lasts = float(np.median(np.diff(beats)))
     half = max(2, int(lasts / 2))
 
@@ -211,7 +233,7 @@ def _bars(beats: np.ndarray, new: np.ndarray, long: np.ndarray, bass: np.ndarray
     strong /= np.sqrt(sum(weight ** 2 for weight, _ in weighed))
 
     best, chosen = -np.inf, None
-    for size, shape in BARS.items():
+    for size, shape in sizes.items():
         shape = np.array(shape) - np.mean(shape)
         shape = shape / np.sqrt((shape ** 2).mean())
         score, came = strong[0] * shape, []
@@ -221,8 +243,8 @@ def _bars(beats: np.ndarray, new: np.ndarray, long: np.ndarray, bass: np.ndarray
                 then[0], way[0] = score.max() - SLIP, score.argmax()
             score = then + each * shape
             came.append(way)
-        usual = np.log(size * lasts / FRAMES_PER_SECOND / BAR_USUAL) / BAR_OFF
-        if (how := score.max() / len(beats) - 0.2 * usual ** 2) > best:
+        off = np.log(size * lasts / FRAMES_PER_SECOND / usual) / BAR_OFF
+        if (how := score.max() / len(beats) - 0.2 * off ** 2) > best:
             places = [int(score.argmax())]
             for way in reversed(came):
                 places.append(int(way[places[-1]]))
