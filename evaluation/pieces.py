@@ -13,7 +13,7 @@ Hauptstimme dataset, or worked out by `evaluation/align.py` and kept in
 from urllib.parse import quote
 
 from evaluation.piece import LARGE, MEDIUM, SMALL, SOLO, Piece, Source
-from Modules.Sections import STRINGS, WOODWINDS
+from Modules.Sections import BRASS, STRINGS, WOODWINDS
 
 # The orchestral scores and their timings are OpenScore's, from Hauptstimme.
 HAUPTSTIMME = ("https://raw.githubusercontent.com/MarkGotham/Hauptstimme/"
@@ -27,6 +27,11 @@ BACH_VIOLIN = ("https://raw.githubusercontent.com/salu133445/bach-violin-dataset
 MUTOPIA = "https://www.mutopiaproject.org/ftp/"
 MUSICNET = "https://zenodo.org/api/records/5120004/files/musicnet_midis.tar.gz/content"
 MUSICNET_SUM = "943cc47731ec5f397bd6fbab4dff78342472890cd484bd30ffb2e16047eef908"
+# MusicNet's labels of when each note begins in its recordings, CC BY 4.0: lined up by
+# time warping and checked by musicians. Zenodo keeps them only inside the 11 GB archive
+# of every recording, so they are fetched from a copy of it at a fixed commit.
+MUSICNET_LABELS = ("https://huggingface.co/datasets/DreamyWanderer/MusicNet/resolve/"
+                   "15078b3037afe83bdcacb9cea14232e4debffd2b/data/")
 COMMONS = "https://upload.wikimedia.org/wikipedia/commons/"
 MUSOPEN = "https://archive.org/download/MusopenCollectionAsFlac/"
 MUSOPEN_BYTES = 3_500_000  # fetched of each of its recordings: some two and a half minutes
@@ -40,6 +45,11 @@ def _hauptstimme(path: str, score: str, timing: str) -> dict:
 
 def _musicnet(member: str) -> Source:
     return Source(MUSICNET, MUSICNET_SUM, f"musicnet_midis/{member}")
+
+
+def _labelled(path: str, sum: str) -> dict:
+    """A published timing that is MusicNet's labels of a recording, by their sum."""
+    return {"timing": Source(MUSICNET_LABELS + path, sum), "labels": True}
 
 
 def _musopen(path: str, sum: str) -> dict:
@@ -80,6 +90,13 @@ ALONE = [
                        "1aabd00967aded08d6633482c211af46f679d97f01cfeaca43c83a59dfeeeb6b"),
           imslp="Toccata and Fugue in D minor, BWV 565 (Bach, Johann Sebastian)",
           parts=(("Right hand", ""), ("Left hand", ""), ("Pedals", "")), players="organ"),
+    Piece(name="schubert-sonata", title="Schubert, Piano Sonata D. 958, minuet", size=SOLO, by="a pianist, for Musopen",
+          **_musopen("Schubert_SonataInCMinorD.958/FranzSchubert-SonataInCMinorD.958-03-MenuettoAllegro.mp3",
+                     "04eaa281f71c120ff7e67c1282bf632fb6dd43cf9e0f2fb14e2b04dc833ee909"),
+          score=_musicnet("Schubert/1759_d958-3.mid"),
+          **_labelled("test/1759.csv", "8f99b8edf90cfb2e6f78d7cdbfd1e83113c49d29649c4b7b48d4c45484bdbea2"),
+          delay=-0.025, imslp="Piano Sonata in C minor, D.958 (Schubert, Franz)",
+          parts=(("Right hand", ""), ("Left hand", "")), players="piano"),
 ]
 
 UNDER_EIGHT = [
@@ -105,6 +122,15 @@ UNDER_EIGHT = [
                        "717c79503465a4babc61bc85907e9c78e86df7ed981972980dd3eaf0989ad190"),
           imslp="Erlkönig, D.328 (Schubert, Franz)",
           parts=(("Voice", ""), ("Right hand", ""), ("Left hand", "")), transposed="M-2"),
+    Piece(name="beethoven-sextet", title="Beethoven, Wind Sextet Op. 71, minuet", size=SMALL,
+          by="two clarinets, two bassoons and two horns, for Musopen",
+          **_commons("2/24", "Ludwig_van_Beethoven_-_wind_sextet_in_e_flat,_op._71_-_iii._menuetto_-_quasi_allegretto.ogg",
+                     "a747a1a4e6bfddded039eb352efa94f7323c19bfd1465e6cb89c6fadcdea065b", "public domain"),
+          score=_musicnet("Beethoven/2416_lvbsext3.mid"),
+          **_labelled("test/2416.csv", "f41c8b93c5a1312b9d841f2504f0b595e5af45142010c1253bf43ae5f42d5a90"),
+          imslp="Wind Sextet in E-flat major, Op.71 (Beethoven, Ludwig van)",
+          parts=(("1st clarinet", WOODWINDS), ("2nd clarinet", WOODWINDS), ("1st bassoon", WOODWINDS),
+                 ("2nd bassoon", WOODWINDS), ("1st horn", BRASS), ("2nd horn", BRASS))),
 ]
 
 EIGHT_TO_THIRTY_TWO = [
@@ -131,6 +157,13 @@ EIGHT_TO_THIRTY_TWO = [
           imslp="Violin Concerto in E major, RV 269 (Vivaldi, Antonio)",
           parts=(("Solo violin", STRINGS), ("Violins 1", STRINGS), ("Violins 2", STRINGS),
                  ("Violas", STRINGS), ("Cellos", STRINGS)), rests=3.5),
+    Piece(name="beethoven-octet-iv", title="Beethoven, Wind Octet, finale", size=MEDIUM,
+          by="Soni Ventorum and guests",
+          **_commons("9/97", "Ludwig_van_Beethoven_-_Octet_-_4._Presto.ogg",
+                     "f9372edc62993bfde651a48f99520924df00f7a2b3423a5418488c54186e78ba", "CC BY-SA 2.0"),
+          score=_musicnet("Beethoven/2507_op103-4.mid"),
+          **_labelled("train/2507.csv", "8fb73231992b42cd251c6865a45da91c8cf3fe00f73f792c549f14ee6536cd65"),
+          delay=-0.024, imslp="Wind Octet in E-flat major, Op.103 (Beethoven, Ludwig van)"),
 ]
 
 ORCHESTRAS = [
@@ -164,6 +197,15 @@ ORCHESTRAS = [
                          score="35f77448c9d43e8ab5a234186ebd5dd5f9c759e87be61cc42b4604382285fb12",
                          timing="00bc75ffaadacabb34d0af55122a876df5773f974647a6e5d64aef4368d85e2a"),
           column="246971_tstamp", imslp="Symphony No.3, Op.55 (Beethoven, Ludwig van)"),
+    Piece(name="beethoven-1-iv", title="Beethoven, Symphony 1, finale", size=LARGE,
+          by="the Marine Chamber Orchestra of the United States Marine Band",
+          **_commons("b/b8", "Symphony_No._1_in_C_-_IV._Adagio,_Allegro_molto_e_vivace_-_Chamber_Orchestra_-"
+                     "_United_States_Marine_Band.opus",
+                     "c283323e6cada9b076828d05ed00a64fded32d497884a2844904a00fff36dd9a", "public domain"),
+          **_hauptstimme("Beethoven,_Ludwig_van/Symphony_No.1,_Op.21/4/Beethoven_Op.21_4",
+                         score="d7ca8281b3c53b71b438a899ddb40b845d5e87a87719f8e3e5b9505a028471f6",
+                         timing="7342eb4a7b9fd774c85f3c6ddea1f5f38410e785cf2e2758b547ff54952dbd74"),
+          column="589447_tstamp", imslp="Symphony No.1, Op.21 (Beethoven, Ludwig van)"),
 ]
 
 PIECES = ALONE + UNDER_EIGHT + EIGHT_TO_THIRTY_TWO + ORCHESTRAS
@@ -171,3 +213,8 @@ PIECES = ALONE + UNDER_EIGHT + EIGHT_TO_THIRTY_TWO + ORCHESTRAS
 # What the transcription's weights are set on: every other piece says how it
 # does on music it was not set on.
 SET_ON = {"bach-violin", "chopin-mazurka", "haydn-quartet", "bach-brandenburg", "brahms-4-i", "brahms-4-iii"}
+
+# Music joe has never been set on, and is not to be: each piece has a timing
+# joe had no hand in, and none is scored or shown unless `--held-out` asks, so
+# no setting of joe's is ever chosen by how it does on them.
+HELD_OUT = {"schubert-sonata", "beethoven-sextet", "beethoven-octet-iv", "beethoven-1-iv"}

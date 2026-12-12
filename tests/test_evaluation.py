@@ -6,9 +6,11 @@ from collections import Counter
 import pytest
 from music21 import midi
 
-from evaluation.__main__ import BASELINE, fallen
-from evaluation.piece import SIZES
-from evaluation.pieces import PIECES
+from evaluation import __main__ as evaluation
+from evaluation.__main__ import BASELINE, chosen, fallen
+from evaluation import piece as evaluated
+from evaluation.piece import SIZES, Piece, Source, _in_order, _quarter
+from evaluation.pieces import HELD_OUT, PIECES, SET_ON
 from Modules.Scoring import Played, matches, read_midi, score_notes, score_phrases, score_sounding
 
 
@@ -93,6 +95,59 @@ def test_every_size_has_its_pieces_and_every_piece_its_timing_and_baseline():
     for piece in PIECES:
         assert piece.timing or piece.timed.is_file(), piece.name
     assert list(json.loads(BASELINE.read_text(encoding="utf-8"))) == [piece.name for piece in PIECES]
+
+
+def test_the_pieces_held_out_are_of_every_size_never_set_on_and_timed_by_others():
+    held = [piece for piece in PIECES if piece.name in HELD_OUT]
+    assert {piece.name for piece in held} == HELD_OUT and not HELD_OUT & SET_ON
+    assert {piece.size for piece in held} == set(SIZES)
+    assert all(piece.timing for piece in held)  # published, so joe's own line-up is not the yardstick
+
+
+def test_a_piece_held_out_is_scored_only_when_asked(monkeypatch):
+    monkeypatch.setattr(evaluation, "HELD_OUT", {"bach-flute"})
+    assert "bach-flute" not in [piece.name for piece in chosen([], held_out=False)]
+    assert [piece.name for piece in chosen([], held_out=True)] == ["bach-flute"]
+    assert chosen(["bach-flute"], held_out=False) == "held out: bach-flute; --held-out scores them"
+    assert chosen(["bach-organ", "bach-flute"], held_out=True) == "not held out: bach-organ"
+    assert chosen(["bach-flutee"], held_out=True) == "no such piece: bach-flutee"
+
+
+def test_asking_for_a_piece_held_out_without_saying_so_fetches_nothing(capsys, monkeypatch):
+    monkeypatch.setattr(evaluation, "HELD_OUT", {"bach-flute"})
+    monkeypatch.setattr(evaluation.Piece, "fetch", lambda piece: pytest.fail("fetched"))
+    assert evaluation.main(["bach-flute"]) == 2
+    assert capsys.readouterr().err == "held out: bach-flute; --held-out scores them\n"
+
+
+def test_a_beat_of_musicnet_s_is_counted_in_its_time_signature_s_lower_number():
+    assert _quarter(3, [(0.0, 4)]) == 3
+    assert [_quarter(beat, [(0.0, 4), (8.0, 8)]) for beat in (7, 8, 9, 10)] == [7, 8, 8.5, 9]
+    assert [_quarter(beat, [(0.0, 2), (4.0, 4)]) for beat in (1, 2, 3)] == [2, 4, 5]
+
+
+def test_the_moments_out_of_order_are_left_out():
+    assert _in_order([0.0, 1.0, 5.0, 2.0, 3.0, 4.0]) == [0, 1, 3, 4, 5]
+    assert _in_order([]) == []
+
+
+def test_musicnet_s_labels_are_a_clock_of_the_middle_of_each_moment(tmp_path, monkeypatch):
+    from music21 import meter, note, stream
+
+    monkeypatch.setattr(evaluated, "FOLDER", tmp_path)
+    piece = Piece(name="labelled", title="", size=SIZES[0], recording=Source("a.ogg", ""), by="", licence="",
+                  page="", imslp="", score=Source("a.mid", ""), timing=Source("a.csv", ""), labels=True, delay=-0.025)
+    piece.folder.mkdir()
+    part = stream.Part([meter.TimeSignature("6/8"), *(note.Note(60 + i, quarterLength=1.5) for i in range(3))])
+    stream.Score([part]).write("midi", fp=str(piece.written))
+    labels = ["start_time,end_time,instrument,note,start_beat,end_beat,note_value",
+              "22050,0,1,60,0.0,3,x", "23814,0,1,64,0.0,3,x",  # one moment, two notes: 0.5 s and 0.54 s
+              "66150,0,1,61,3.0,3,x", "8820,0,1,61,4.5,3,x",  # a label out of order: 0.2 s, after 1.5 s
+              "110250,0,1,62,6.0,3,x"]
+    piece.timed.write_text("\n".join(labels) + "\n", encoding="utf-8")
+    quarters, seconds = piece.clock()
+    assert quarters == [0.0, 1.5, 3.0]  # beats of eighths
+    assert seconds == pytest.approx([0.52 - 0.025, 1.5 - 0.025, 2.5 - 0.025])
 
 
 def test_a_piece_falls_when_it_is_well_under_its_baseline():
