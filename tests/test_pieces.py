@@ -7,6 +7,7 @@ import subprocess
 import sys
 import threading
 import time
+from contextlib import asynccontextmanager
 
 import numpy as np
 import pretty_midi
@@ -510,3 +511,101 @@ def test_a_mid_is_performed_at_its_pitch_and_for_as_long_as_asked(tmp_path):
     pitches = shown[[round(440 * 2 ** (semitones / 12) * 2) for semitones in (-1, 0, 1)]]
     assert pitches.argmax() == 1
     assert json.dumps(sound.tolist()) == json.dumps(Sound.performed(tmp_path / "a.mid", 3.0).tolist())
+
+
+# ─── When something goes wrong ────────────────────────────────────────────────
+
+
+def test_a_run_that_breaks_is_its_piece_s_alone(client, runner):
+    """Mutation: _work's try removed -- the worker dies, the first piece reads
+    "running" for good and the second never runs, red."""
+    names = [added(client, title) for title in ("one", "two")]
+
+    def run_one(piece):
+        runner.ran.append(piece.name)
+        runner.let.wait(5)
+        if piece.name == names[0]:
+            raise OSError(28, "No space left on device")
+        return ""
+
+    runner._run_one = run_one
+    for name in names:
+        client.post(f"/api/pieces/{name}/run")
+    finished(runner)
+    assert runner.ran == names
+    assert "No space left on device" in told(client, names[0])["problem"]
+    assert [told(client, name)["state"] for name in names] == ["", ""]
+
+
+def test_a_piece_whose_end_cannot_be_kept_gives_up_its_place(client, runner, monkeypatch):
+    names = [added(client, title) for title in ("one", "two")]
+    for name in names:
+        client.post(f"/api/pieces/{name}/run")
+
+    def full(*_):
+        raise OSError(28, "No space left on device")
+
+    monkeypatch.setattr(Pieces, "write", full)
+    finished(runner)
+    assert runner.ran == names
+    assert api.pieces_runner.states() == {}
+
+
+def test_a_score_that_arrives_once_its_piece_is_running_is_refused(client, runner, folder, monkeypatch):
+    """The piece is asked after again once the score has come: it may have
+    been set running while it came.
+
+    Mutation: the second _own_piece removed -- the score is changed under the
+    run, red."""
+    name = added(client)
+    arriving = api._incoming
+
+    @asynccontextmanager
+    async def slowly(request, *given):
+        async with arriving(request, *given) as whole:
+            api.pieces_runner.ask(folder / name)
+            yield whole
+
+    monkeypatch.setattr(api, "_incoming", slowly)
+    answer = client.post(f"/api/pieces/{name}/score", params={"file": "tune.musicxml"}, content=b"<score/>")
+    assert answer.status_code == 409
+    assert not list((folder / name).glob("given.musicxml"))
+
+
+def test_no_score_is_given_when_the_disk_is_nearly_full(client, folder, monkeypatch):
+    name = added(client)
+    monkeypatch.setattr(Pieces, "ROOM", 2**62)
+    answer = client.post(f"/api/pieces/{name}/score", params={"file": "tune.musicxml"}, content=b"<score/>")
+    assert answer.status_code == 507 and "disk" in answer.json()["detail"]
+
+
+def test_what_was_arriving_when_joe_stopped_is_cleared_as_it_starts(folder, tmp_path, monkeypatch):
+    monkeypatch.setattr(api, "AUDIO_DIR", tmp_path / "Audio")
+    halves = [where / ".incoming" / "half.wav" for where in (folder, tmp_path / "Audio")]
+    for half in halves:
+        half.parent.mkdir(parents=True)
+        half.write_bytes(b"RIFF")
+    with TestClient(api.app):
+        pass
+    assert not [half for half in halves if half.parent.exists()]
+
+
+def test_a_piece_added_halfway_leaves_nothing(folder, tmp_path, monkeypatch):
+    (tmp_path / "tune.wav").write_bytes(b"RIFF")
+
+    def full(*_):
+        raise OSError(28, "No space left on device")
+
+    monkeypatch.setattr(Pieces, "write", full)
+    with pytest.raises(OSError):
+        Pieces.add("A tune", tmp_path / "tune.wav")
+    assert list(folder.iterdir()) == []
+
+
+def test_a_silent_recording_with_a_score_is_said_to_be_silent(folder, tmp_path, capsys):
+    soundfile.write(tmp_path / "quiet.wav", np.zeros(3 * RATE), RATE)
+    scored(tmp_path / "tune.musicxml")
+    piece = folder / Pieces.add("Quiet", tmp_path / "quiet.wav")
+    Pieces.give_score(piece, tmp_path / "tune.musicxml")
+    assert Pieces.main([str(piece)]) == 1
+    assert capsys.readouterr().err.strip() == "The recording is silent: there is nothing to line its score up with."

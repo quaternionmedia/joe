@@ -245,10 +245,15 @@ def add(title: str, recording: Path) -> str:
             number += 1
         piece = FOLDER / f"{slug}-{number}"
         piece.mkdir(parents=True)
-        shutil.move(recording, piece / f"given{recording.suffix.lower()}")
-        place = max((one["place"] for one in listed()), default=0) + 1
-        write(piece, {"name": piece.name, "title": title, "size": ADDED, "place": place,
-                      "by": "", "licence": "", "page": "", "imslp": "", "players": "", "seconds": LENGTHS[0]})
+        try:
+            shutil.move(recording, piece / f"given{recording.suffix.lower()}")
+            place = max((one["place"] for one in listed()), default=0) + 1
+            write(piece, {"name": piece.name, "title": title, "size": ADDED, "place": place,
+                          "by": "", "licence": "", "page": "", "imslp": "", "players": "", "seconds": LENGTHS[0]})
+        except BaseException:
+            # A folder with no record is listed by no one and removed by no one.
+            shutil.rmtree(piece, ignore_errors=True)
+            raise
     return piece.name
 
 
@@ -318,7 +323,10 @@ def run(piece: Path) -> None:
                 written = Written.read(given[0])
             except Exception as problem:
                 raise Unfit("The score could not be read.") from problem
-            lined = Lineup.line_up(written, librosa.resample(over, orig_sr=rate, target_sr=Lineup.RATE))
+            try:
+                lined = Lineup.line_up(written, librosa.resample(over, orig_sr=rate, target_sr=Lineup.RATE))
+            except Lineup.Silent as problem:
+                raise Unfit(str(problem)) from problem
             due = Written.played(Written.by_clock(lined.music, lined.quarters, lined.seconds), seconds)
             score = Score(lined.music, lined.quarters, lined.seconds, due, lined.alike)
         recorded = librosa.resample(channels, orig_sr=rate, target_sr=Sound.RATE)
@@ -478,15 +486,25 @@ class Runner:
                     return
                 piece = self._waiting.popleft()
                 self._running[piece] = None
-            SoFar(piece).over()  # what a run that was stopped had
-            problem = self._run_one(piece)
-            SoFar(piece).over()
+            # Whatever goes wrong with one piece is its own: it is said of it,
+            # its place is given up, and the pieces after it are run.
+            try:
+                SoFar(piece).over()  # what a run that was stopped had
+                problem = self._run_one(piece)
+                SoFar(piece).over()
+            except Exception as error:
+                problem = f"joe could not run it: {error}"
             with self._lock:
-                _shelf.forget(piece.name)
-                if not self._stopped and (record := read(piece)) is not None and ("asked" in record or problem):
-                    record.pop("asked", None)
-                    write(piece, record | ({"problem": problem} if problem else {}))
-                del self._running[piece]
+                try:
+                    _shelf.forget(piece.name)
+                    if not self._stopped and (record := read(piece)) is not None and ("asked" in record or problem):
+                        record.pop("asked", None)
+                        write(piece, record | ({"problem": problem} if problem else {}))
+                except Exception as error:
+                    # Still asked for in its record, it is run again when joe starts.
+                    print(f"joe: what came of {piece.name} could not be kept: {error}", file=sys.stderr, flush=True)
+                finally:
+                    del self._running[piece]
 
     def _run_one(self, piece: Path) -> str:
         """Run a piece, and say what went wrong, if anything did."""

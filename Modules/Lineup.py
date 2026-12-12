@@ -194,7 +194,8 @@ def _settled(quarters: np.ndarray, chords: list[list[int]], seconds: np.ndarray,
         for way in reversed(came):
             chosen.append(int(way[chosen[-1]]))
         seconds = seconds + reach[chosen[::-1]]
-    return seconds + LATE
+    # A moment drawn earlier than the recording's first is at its first.
+    return np.maximum(seconds + LATE, 0.0)
 
 
 def _rising(channels: np.ndarray) -> np.ndarray:
@@ -240,11 +241,18 @@ def _of_score(notes: list[tuple], pace: float, beside: tuple, pooled: int) -> tu
             _pooled(_lingering(_classes(beginning)), pooled))
 
 
+class Silent(ValueError):
+    """A recording with nothing in it to line a score up with."""
+
+
 def _of_recording(samples: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
     """The same of a recording: what stands out above its neighbours in pitch."""
     spectrum = np.abs(librosa.cqt(samples, sr=RATE, hop_length=HOP, fmin=librosa.midi_to_hz(LOWEST), n_bins=PITCHES,
                                   tuning=librosa.estimate_tuning(y=samples, sr=RATE)))
-    loud = np.log1p(100 * spectrum / np.percentile(spectrum, 99))
+    loudest = np.percentile(spectrum, 99)
+    if not loudest > 0:
+        raise Silent("The recording is silent: there is nothing to line its score up with.")
+    loud = np.log1p(100 * spectrum / loudest)
     sounding = np.maximum(0, loud - uniform_filter1d(loud, 13, axis=0))
     beginning = np.zeros_like(sounding)
     beginning[:, 2:] = np.maximum(0, sounding[:, 2:] - sounding[:, :-2])
