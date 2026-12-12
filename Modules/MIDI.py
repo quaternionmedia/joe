@@ -77,8 +77,8 @@ def instrument(section: str, notes: list[Heard]) -> int:
 
 
 def _beat_events(beats: Beats, ticks: np.ndarray, key: Key) -> list[tuple]:
-    """ The first track's: the key, a time signature where a bar is not as long as the last, and each beat's
-        tempo, as (tick, kind, fields). \n """
+    """ The first track's: the key, a time signature where a bar is not as long as the last, each beat's
+        tempo, and a marker where each phrase begins, a letter where a passage does, as (tick, kind, fields). \n """
     events = [(0, 0, midi.MetaEvents.KEY_SIGNATURE, bytes([key.sharps % 256, key.minor]))]
     length = None
     bars = beats.bars()
@@ -90,6 +90,8 @@ def _beat_events(beats: Beats, ticks: np.ndarray, key: Key) -> list[tuple]:
     for place, lasts in enumerate(np.diff(beats.seconds)):
         tempo = round(1e6 * lasts * TICKS_PER_QUARTER / (ticks[1] - ticks[0]))
         events.append((ticks[place], 2, midi.MetaEvents.SET_TEMPO, midi.putNumber(tempo, 3)))
+    for place, name in beats.marks():
+        events.append((ticks[place], 3, midi.MetaEvents.MARKER, name.encode()))
     return [(int(tick), kind, {'data': data}) for tick, _, kind, data in sorted(events, key=lambda one: one[:2])]
 
 

@@ -9,7 +9,7 @@ from music21 import midi
 from evaluation.__main__ import BASELINE, fallen
 from evaluation.piece import SIZES
 from evaluation.pieces import PIECES
-from Modules.Scoring import Played, matches, read_midi, score_notes, score_sounding
+from Modules.Scoring import Played, matches, read_midi, score_notes, score_phrases, score_sounding
 
 
 def notes(*starts_and_pitches):
@@ -104,3 +104,15 @@ def test_each_note_found_is_matched_to_the_note_it_is():
     played = notes((0.0, 60), (1.0, 64), (2.0, 60))
     found = notes((2.0, 60), (1.0, 65), (0.0, 60))
     assert sorted(matches(played, found)) == [(0, 2), (2, 0)]
+
+
+def test_a_phrase_is_right_near_where_a_theme_is_taken_up():
+    """Of those found, however many themes there are: two of these three are."""
+    assert score_phrases([0.0, 8.0, 9.0, 30.0], [0.4, 9.9, 20.0]) == pytest.approx(2 / 3)
+    assert score_phrases([0.0], []) == 0
+
+
+def test_only_a_score_that_letters_its_themes_has_them():
+    for piece in PIECES:
+        if not piece.timing:
+            assert piece.themes(60.0) == []

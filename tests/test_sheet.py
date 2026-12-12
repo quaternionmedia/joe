@@ -3,7 +3,7 @@
 import re
 
 import pytest
-from music21 import chord, converter, key, meter, note, stream
+from music21 import chord, converter, expressions, key, meter, note, stream
 
 from Modules import Sheet
 from Modules.Beats import Beats
@@ -31,7 +31,7 @@ def a_score(*bars, time="4/4", sharps=2):
 
 def beats(count, size=4, lasts=0.5, first=0, thirds=False):
     return Beats(tuple(lasts * place for place in range(count)),
-                 tuple((first + place) % size for place in range(count)), size, thirds)
+                 tuple((first + place) % size for place in range(count)), size, 3 if thirds else 2)
 
 
 def heard(*notes, section=STRINGS):
@@ -150,3 +150,21 @@ def test_a_score_goes_as_far_as_the_recording_s_first_seconds():
 def test_a_pitch_is_spelled_as_its_key_would(midi, sharps, name):
     pitch = spelled(midi, sharps)
     assert (pitch.nameWithOctave, pitch.midi) == (name, midi)
+
+
+def test_joe_s_sheet_marks_where_each_phrase_begins_and_letters_the_passages(tmp_path):
+    """A beat before the first bar: the bars are numbered from the first whole one."""
+    counted = Beats(tuple(0.5 * place for place in range(17)), tuple((3 + place) % 4 for place in range(17)), 4,
+                    phrases=(1, 9, 13), passages=(1, 13))
+    sheet = Sheet.heard(Music(heard((0.5, 8.4, 72)), counted))
+    assert [(one.name, one.bar, one.second, one.passage) for one in sheet.marks] == [
+        ("A", 1, 0.5, True), ("A2", 3, 4.5, False), ("B", 4, 6.5, True)]
+    said = {one.number: [each.content for each in one.getElementsByClass((expressions.TextExpression,
+                                                                          expressions.RehearsalMark))]
+            for one in measures(sheet.music.parts[0])}
+    assert {number: marks for number, marks in said.items() if marks} == {1: ["A"], 3: ["A2"], 4: ["B"]}
+    lettered = [one for one in sheet.music.parts[0].recurse().getElementsByClass(expressions.RehearsalMark)]
+    assert [one.content for one in lettered] == ["A", "B"]
+    sheet.write(tmp_path / "joe.musicxml")
+    written = (tmp_path / "joe.musicxml").read_text(encoding="utf-8")
+    assert written.count("<rehearsal") == 2 and ">A2<" in written

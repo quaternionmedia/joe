@@ -271,11 +271,12 @@ def test_a_setting_of_how_many_run_at_once_that_cannot_be_read_is_said(monkeypat
 def test_the_list_leaves_out_each_bar_which_the_piece_itself_has(client, folder):
     name = added(client)
     bars = [{"number": 1, "second": 0.0}]
-    Pieces.write(folder / name, Pieces.read(folder / name) | {"bars": bars, "joe": {"midi": "x", "bars": bars}})
+    its_own = {"bars": bars, "phrases": [{"name": "A", "bar": 1, "second": 0.0}], "beats": [0.0, 0.5], "parts": 2}
+    Pieces.write(folder / name, Pieces.read(folder / name) | {"bars": bars, "joe": {"midi": "x"} | its_own})
     listed = told(client, name)
     assert "bars" not in listed and listed["joe"] == {"midi": "x"}
     whole = client.get(f"/api/pieces/{name}").json()
-    assert whole["bars"] == bars and whole["joe"]["bars"] == bars and whole["state"] == ""
+    assert whole["bars"] == bars and whole["joe"] == {"midi": "x"} | its_own and whole["state"] == ""
     assert client.get("/api/pieces/no-such-1").status_code == 404
 
 
@@ -400,6 +401,8 @@ def test_a_run_says_what_it_has_as_it_goes(a_piece, monkeypatch):
         assert [start for start, *_ in one["notes"]] == pytest.approx([start for start, _ in notes], abs=0.01)
         assert len({section for *_, section in one["notes"]}) == 1 and one["notes"][0][4] in Sections.SECTIONS
         assert one["bars"] == [bar["second"] for bar in Pieces.read(a_piece)["joe"]["bars"]]
+        for scale in ("phrases", "passages"):
+            assert one[scale] == [begun["second"] for begun in Pieces.read(a_piece)["joe"][scale]]
     assert not said[steps.index("score")]["mid"]  # nothing is written of it until all of it is found
     assert Pieces.so_far(a_piece) is None and not list(a_piece.glob("*so-far*"))
 
@@ -425,7 +428,7 @@ def test_what_joe_has_so_far_is_said_only_while_it_listens(client, runner, folde
     Pieces.SoFar(folder / name)("pitches", 2.5, [Heard(0.5, 1.0, 60, 80)], of=6.0)
     answer = client.get(f"/api/pieces/{name}/so-far")
     assert answer.json() == {"step": "pitches", "through": 2.5, "of": 6.0, "settled": False,
-                             "notes": [[0.5, 1.0, 60, 80, ""]], "bars": []}
+                             "notes": [[0.5, 1.0, 60, 80, ""]], "bars": [], "phrases": [], "passages": []}
     assert answer.headers["cache-control"] == "no-cache"
     same = client.get(f"/api/pieces/{name}/so-far", headers={"If-None-Match": answer.headers["etag"]})
     assert same.status_code == 304 and not same.content
@@ -454,6 +457,10 @@ def test_a_piece_with_no_score_is_heard_and_not_judged(folder, tmp_path):
     Pieces.run(piece)
     record = Pieces.read(piece)
     assert record["joe"]["bars"] and not {"score", "notes", "bars", "alike"} & set(record)
+    joe = record["joe"]
+    assert joe["parts"] in (1, 2, 3) and joe["beats"] == sorted(joe["beats"])
+    assert joe["passages"] == joe["phrases"][:1] and [one["name"] for one in joe["phrases"]][:1] == ["A"][:len(joe["beats"])]
+    assert all({"number": one["bar"], "second": one["second"]} in joe["bars"] for one in joe["phrases"])
     assert not (piece / "score.musicxml").exists()
 
 

@@ -8,6 +8,7 @@ from music21 import midi
 
 TOLERANCE = 0.1  # seconds a note may begin from where it should
 BEAT_TOLERANCE = 0.07  # and a beat
+PHRASE_TOLERANCE = 1.0  # and a phrase, from where a theme is taken up: a theme may begin before its bar
 FRAME = 0.05  # seconds, for what is sounding when
 
 
@@ -157,6 +158,12 @@ class _File:
         return self._at[place] + (tick - self._since[place]) * self._tempo[place] / self.resolution / 1e6
 
 
+def score_phrases(themes: list[float], found: list[float]) -> float:
+    """Of where phrases are found to begin, or bars: how many of them begin
+    where a theme is taken up, of each one found."""
+    return sum(any(abs(second - theme) <= PHRASE_TOLERANCE for theme in themes) for second in found) / max(len(found), 1)
+
+
 def read_beats(path: str) -> Ruled:
     """The beats and bars of a `.mid` file, by its own tempo and time
     signatures."""
@@ -174,6 +181,12 @@ def read_beats(path: str) -> Ruled:
             if place % (upper // three) == 0:
                 bars.append(file.seconds(tick))
     return Ruled(beats, bars)
+
+
+def read_marks(path: str) -> list[tuple[float, str]]:
+    """The markers of a `.mid` file: the second each is at, and what it says."""
+    file = _File(path)
+    return [(file.seconds(tick), event.data.decode(errors="replace")) for tick, event in file.said(midi.MetaEvents.MARKER)]
 
 
 def read_midi(path: str) -> list[Played]:

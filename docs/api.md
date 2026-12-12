@@ -335,8 +335,8 @@ Pieces: recordings beside what joe hears in them, and beside their scores
 ([modules.md](modules.md#pieces)). Leo's Scores page is made of these routes, which
 Leo's development server passes on from its own `/compared`.
 
-Every piece, without what only the piece itself has: when each of its bars begins,
-which [`GET /api/pieces/{name}`](#get-apipiecesname) has. The list is said again only
+Every piece, without what only the piece itself has: when each of its beats, bars,
+phrases and passages begins, which [`GET /api/pieces/{name}`](#get-apipiecesname) has. The list is said again only
 when it has changed: it has an `ETag`, and `If-None-Match` with that tag is answered
 `304` with no body, so a page may look as often as it likes. It is gzipped for a caller
 that takes that.
@@ -383,10 +383,27 @@ how many of those joe has. `404` for a piece there is not.
 ```json
 {
   "name": "clair-de-lune-1", "state": "",
-  "joe": { "midi": "clair-de-lune-1/joe.mid", "bars": [{ "number": 1, "second": 0.41 }] },
+  "joe": {
+    "midi": "clair-de-lune-1/joe.mid",
+    "parts": 2, "beats": [0.41, 0.86],
+    "bars": [{ "number": 1, "second": 0.41 }],
+    "phrases": [{ "name": "A", "bar": 1, "second": 0.41 }, { "name": "A2", "bar": 5, "second": 7.6 }],
+    "passages": [{ "name": "A", "bar": 1, "second": 0.41 }]
+  },
   "bars": [{ "number": 1, "second": 0.41, "due": 9, "found": 10, "right": 8 }]
 }
 ```
+
+What joe hears of the music's pulse is under `joe`, at each scale
+([modules.md](modules.md#beats)), each one's own among those of the one before:
+
+| Field | Meaning |
+| --- | --- |
+| `parts` | How many parts a beat divides in: `2`, `3`, or `1` where none is heard |
+| `beats` | The seconds its beats fall at |
+| `bars` | Each bar it begins, by its number on joe's sheet and the second |
+| `phrases` | Each phrase, by its mark, the bar it begins at and the second: a passage's letter, then which of its phrases it is |
+| `passages` | Those of the phrases that begin a passage |
 
 ### `GET /api/pieces/{name}/so-far`
 
@@ -399,7 +416,7 @@ listens and has nothing to say yet, and `404` for a piece it is not listening to
 ```json
 {
   "step": "pitches", "through": 95.1, "of": 180.0, "settled": false,
-  "notes": [[0.41, 0.93, 60, 84, ""]], "bars": []
+  "notes": [[0.41, 0.93, 60, 84, ""]], "bars": [], "phrases": [], "passages": []
 }
 ```
 
@@ -410,6 +427,7 @@ listens and has nothing to say yet, and `404` for a piece it is not listening to
 | `notes` | Each as `[start, end, pitch, velocity, section]`, in seconds and as a MIDI pitch; the section is `""` until joe has told who plays |
 | `settled` | `false` while the pitches are heard: the notes are those of what is heard so far, and the rest of the recording may change a few. `true` once they are the notes its `.mid` has |
 | `bars` | The seconds joe's bars begin at, once it has counted them |
+| `phrases`, `passages` | The seconds its phrases and its passages begin at, said when the bars are |
 
 ### `POST /api/pieces`
 

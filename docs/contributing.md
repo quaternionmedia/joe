@@ -177,12 +177,16 @@ found that were right, the notes played that were found, and the two as one numb
 `sounding` is the same of every pitch sounding from moment to moment, which a listener
 hears and which does not mind where a held note is said to begin. `beats` is the F1 of
 where joe hears beats, which may be twice or three times as fast as the score's or half as,
-and `bars` of where it begins each bar, which may not. The last three columns are the F1 of
-each section's track against what that section played.
+and `bars` of where it begins each bar, which may not. `phrases` is how many of joe's
+phrases begin within a second of where a part takes up a theme, and `its bars` how many of
+its bars do, which a phrase is one of: the phrases are worth what they are above the bars.
+Only a score that letters its themes under the notes has them, as the orchestras' do, so
+the other pieces have neither. The last three columns are the F1 of each section's track
+against what that section played.
 
 `change` is how far F1 is from the baseline, `evaluation/baseline.json`, and the command
 ends with status 1 when a piece's F1 is more than 0.02 under it. Nothing else fails it: a
-change to the beats, the bars or the sections is read from their columns. A change that is
+change to the beats, the bars, the phrases or the sections is read from their columns. A change that is
 meant to move the scores keeps the new ones, and commits them:
 
 ```powershell

@@ -1,5 +1,5 @@
-"""Where a recording's beats and bars fall: signal processing, with nothing
-trained.
+"""The scales of a recording's time, from the parts of a beat to the passages
+of the piece: signal processing, with nothing trained.
 
 1. How much a beat is heard in each frame: new sound begins there, notes
    begin there, long ones the more, and the harmony changes.
@@ -10,9 +10,13 @@ trained.
    be a beat is a part of one, and the beats are every second or third.
 3. Which of them begin bars, of two, three or four beats: those the harmony
    changes on, and the bass and the long notes begin on (`_bars`).
-4. Whether a beat divides in two or in three, by where notes fall inside it.
+4. How many parts a beat divides in, by where notes fall inside it (`_parts`).
+5. Which bars begin phrases, and which phrases begin passages: those the
+   music has come to rest before, and is unlike what went before from
+   (`_marked`), a phrase or a passage lasting about as long as one does
+   (`_groups`).
 
-`find_beats` does all four, and is all a caller needs.
+`find_beats` does all five, and is all a caller needs.
 """
 
 from dataclasses import dataclass
@@ -49,18 +53,42 @@ PARTS = {2: (1, 0), 3: (1, 0, 0)}
 BAR_OFF = 0.5  # as far from that, in times as long, as may well be
 SLIP = 9.0  # what it costs to begin a bar before the last is done
 
-THIRDS = 0.65  # times as near to thirds of a beat as to its half and quarters, and it divides in three
+# A beat divides where as many notes begin, beside those that begin on it, and so many times those at its other parts.
+PART_HEARD, PART_OVER = 0.3, 1.5
+
+# A phrase most often lasts about so long, in seconds. A passage has no usual length: it is as much music as is
+# alike, heard so long at a time, and lasts at least about so long.
+PHRASE_USUAL, PASSAGE_HEARD, PASSAGE_LEAST = 8.0, 40.0, 20.0
+GROUP_OFF = 0.5  # as far from that, in times as long, as may well be
+# What marks where a phrase begins, and how much: the harmony and where the sound lies, low to high, are unlike what
+# they were, which says most where an orchestra takes up another theme; how loud it is is unlike; nothing new has
+# begun just before, and the music has died away. A passage is marked by the first three, every phrase having come
+# to rest.
+PHRASE_MARKS = {"harmony": 1.0, "lies": 1.0, "loud": 0.5, "still": 0.5, "died": 0.5}
+PASSAGE_MARKS = {"harmony": 1.0, "lies": 1.0, "loud": 1.0}
+# How far each must differ from one moment to another to tell them apart: less is no mark, however alike all are.
+TELLS = {"harmony": 0.1, "lies": 0.05, "loud": 0.3, "died": 0.5, "still": 0.3}
+PASSAGE_MARKED = 1.0  # how far a passage's beginning stands out of those of the phrases
 
 
 @dataclass(frozen=True)
 class Beats:
-    """When each beat falls, in seconds, its place in its bar, from nought, how
-    many a bar has, and whether a beat divides in three."""
+    """The scales of a recording's time. When each beat falls, in seconds, its
+    place in its bar, from nought, and how many a bar has; how many parts a
+    beat divides in, one where nothing falls between beats; and which of the
+    beats begin a phrase, and which a passage, both first beats of bars."""
 
     seconds: tuple[float, ...] = ()
     places: tuple[int, ...] = ()
     size: int = 4
-    thirds: bool = False
+    parts: int = 2
+    phrases: tuple[int, ...] = ()
+    passages: tuple[int, ...] = ()
+
+    @property
+    def thirds(self) -> bool:
+        """Whether a beat divides in three."""
+        return self.parts == 3
 
     def through(self, second: float) -> "Beats":
         """The same, and beats before and after them: from a recording's start
@@ -78,12 +106,39 @@ class Beats:
         while seconds[-1] < second or places[-1]:
             seconds.append(seconds[-1] + after)
             places.append((places[-1] + 1) % self.size)
-        return Beats(tuple(seconds), tuple(places), self.size, self.thirds)
+        phrases, passages = (tuple(place + count for place in begun) for begun in (self.phrases, self.passages))
+        return Beats(tuple(seconds), tuple(places), self.size, self.parts, phrases, passages)
 
     def bars(self) -> list[int]:
         """Where among the beats each bar begins, the first beat among them
         wherever in its bar it falls."""
         return [0] + [place for place in range(1, len(self.places)) if self.places[place] == 0]
+
+    def marks(self) -> list[tuple[int, str]]:
+        """Where among the beats each phrase begins, and its mark: its
+        passage's letter, and from the passage's second phrase on which of
+        them it is, as A, A2, A3, B. The first phrase begins a passage, said
+        to or not."""
+        marks, letter, which = [], -1, 0
+        for place in self.phrases:
+            if place in self.passages or not marks:
+                letter, which = letter + 1, 0
+            which += 1
+            # A to Z, then AA to ZZ, as rehearsal marks go.
+            name = chr(ord("A") + letter % 26) * (1 + letter // 26)
+            marks.append((place, name if which == 1 else f"{name}{which}"))
+        return marks
+
+    def scales(self) -> dict[str, list[float]]:
+        """The seconds each scale's own begin at, from the quickest to the
+        slowest: the parts of beats, beats, bars, phrases and passages. Each
+        is among those of the scale before it."""
+        parts = np.interp(np.arange((len(self.seconds) - 1) * self.parts + 1) / self.parts,
+                          np.arange(len(self.seconds)), self.seconds).round(4).tolist() if self.seconds else []
+        return {"parts": parts, "beats": list(self.seconds)} | {
+            name: [self.seconds[place] for place in begun] for name, begun in (
+                ("bars", [place for place, where in enumerate(self.places) if where == 0]),
+                ("phrases", self.phrases), ("passages", self.passages))}
 
 
 def find_beats(notes: list, shown: np.ndarray) -> Beats:
@@ -105,10 +160,19 @@ def find_beats(notes: list, shown: np.ndarray) -> Beats:
         run = run[np.array(places) == 0]
         if len(run) < FEWEST:
             return Beats()
-    size, places = _bars(np.round(run).astype(int), new, long, bass, shown, BARS, BAR_USUAL)
+    at = np.round(run).astype(int)
+    size, places = _bars(at, new, long, bass, shown, BARS, BAR_USUAL)
     # A frame is too coarse a clock for a tempo: each beat is where those about it say.
     seconds = savgol_filter(run / FRAMES_PER_SECOND, min(5, len(run) - 1 + len(run) % 2), 1)
-    return Beats(tuple(seconds.round(4).tolist()), tuple(places), size, parts == 3 if parts else _in_thirds(notes, seconds))
+
+    lasts = float(np.median(np.diff(run)))
+    bars = np.flatnonzero(np.array(places) == 0)
+    marked = _marked(at[bars], PHRASE_USUAL, lasts, shown, new, PHRASE_MARKS)
+    phrases = bars[_groups(marked, seconds[bars], PHRASE_USUAL, True)]
+    marked = _marked(at[phrases], PASSAGE_HEARD, lasts, shown, new, PASSAGE_MARKS) - PASSAGE_MARKED
+    passages = phrases[_groups(marked, seconds[phrases], PASSAGE_LEAST, False)]
+    return Beats(tuple(seconds.round(4).tolist()), tuple(places), size, parts or _parts(notes, seconds),
+                 tuple(phrases.tolist()), tuple(passages.tolist()))
 
 
 def _new(shown: np.ndarray) -> np.ndarray:
@@ -252,17 +316,77 @@ def _bars(beats: np.ndarray, new: np.ndarray, long: np.ndarray, bass: np.ndarray
     return chosen
 
 
-def _in_thirds(notes: list, seconds: np.ndarray) -> bool:
-    """Whether the notes between beats fall nearer thirds of them than quarters."""
+def _parts(notes: list, seconds: np.ndarray) -> int:
+    """How many parts a beat divides in, by where the notes begin, to the
+    nearest sixth of a beat: three where they do at its thirds, two at its
+    half, and one where at neither."""
     starts = np.array([note.start for note in notes])
     starts = starts[(starts > seconds[0]) & (starts < seconds[-1])]
     through = np.interp(starts, seconds, np.arange(len(seconds))) % 1
-    inside = through[(through > 0.15) & (through < 0.85)]
-    if len(inside) < FEWEST:
-        return False
+    sixths = np.bincount(np.round(through * 6).astype(int) % 6, minlength=6)
+    on, half, thirds = sixths[0], sixths[3], (sixths[2] + sixths[4]) / 2
+    if thirds >= max(PART_HEARD * on, PART_OVER * half, FEWEST):
+        return 3
+    return 2 if half >= max(PART_HEARD * on, PART_OVER * thirds, FEWEST) else 1
 
-    def off(grid: tuple) -> float:
-        return float(np.abs(inside[:, None] - np.array(grid)).min(axis=1).mean())
 
-    # As many places to fall near, each way.
-    return off((1 / 3, 2 / 3)) < THIRDS * off((1 / 2,)) and off((1 / 3, 2 / 3)) < off((1 / 4, 1 / 2, 3 / 4))
+def _marked(frames: np.ndarray, usual: float, beat: float, shown: np.ndarray, new: np.ndarray,
+            marks: dict[str, float]) -> np.ndarray:
+    """How strongly a phrase or a passage is marked to begin at each of some
+    frames, beside the others, by so much of each mark: one lasts the usual
+    seconds, and half of that is heard either side, or as much as there is
+    both sides: the silence before the music and after it is no part of it.
+    Where there is not half as much as that, at its start and its end,
+    nothing is marked. `beat` is the frames a beat lasts."""
+    either_side, beat = int(usual / 2 * FRAMES_PER_SECOND), max(2, round(beat))
+    either_side = np.minimum(either_side, np.minimum(frames, shown.shape[1] - frames))
+    marked, inside = np.zeros(len(frames)), either_side >= either_side.max() // 2
+    frames, either_side = frames[inside], either_side[inside]
+    if len(frames) < 2:
+        return marked
+    octaves = shown.shape[0] // BINS_PER_OCTAVE
+    level = np.log1p(100 * shown[:octaves * BINS_PER_OCTAVE] / np.percentile(shown, 99))
+    lies = np.cumsum(np.pad(level.reshape(octaves, BINS_PER_OCTAVE, -1).sum(axis=1), ((0, 0), (1, 0))), axis=1)
+    energy = np.cumsum(np.pad((shown ** 2).sum(axis=0), (1, 0)))
+    begun = np.cumsum(np.pad(new, (1, 0)))
+
+    def mean(total: np.ndarray, first: np.ndarray, then: np.ndarray) -> np.ndarray:
+        first, then = np.clip(first, 0, len(total) - 1), np.clip(then, 0, len(total) - 1)
+        return (total[then] - total[first]) / np.maximum(then - first, 1) + 1e-12
+
+    before, after = mean(energy, frames - either_side, frames), mean(energy, frames, frames + either_side)
+    cues = {"harmony": _changed(_classes(shown), frames, either_side),
+            "lies": _changed(lies, frames, either_side),
+            "loud": np.abs(np.log(after / before)),
+            "died": np.log(np.sqrt(before * after) / mean(energy, frames - beat, frames)),
+            # in the two beats before, short of what begins here itself
+            "still": -mean(begun, frames - 2 * beat, frames - 2)}
+    # A mark that is there adds to the others; one that is not takes nothing from them.
+    for name, weight in marks.items():
+        cue = cues[name]
+        marked[inside] += weight * np.clip((cue - cue.mean()) / max(cue.std(), TELLS[name]), 0, 2.5)
+    marked[inside] -= marked[inside].mean()
+    return marked
+
+
+def _groups(marked: np.ndarray, seconds: np.ndarray, usual: float, no_longer: bool) -> np.ndarray:
+    """Which of some moments begin a group of them, a phrase of bars or a
+    passage of phrases: the first, and after it those most strongly marked
+    that leave each group about the usual seconds long, or no shorter where
+    it may as well be longer."""
+    def off(lasts: float) -> float:
+        return (np.log(max(lasts, 1e-3) / usual) / GROUP_OFF) ** 2 if no_longer or lasts < usual else 0.0
+
+    best, came = np.full(len(marked), -np.inf), np.zeros(len(marked), dtype=int)
+    best[0] = 0.0
+    for then in range(1, len(marked)):
+        for first in range(then):
+            if (how := best[first] + marked[then] - off(seconds[then] - seconds[first])) > best[then]:
+                best[then], came[then] = how, first
+    # The last is cut short by the music's end, and is none the worse for it.
+    left = seconds[-1] - seconds
+    last = int(np.argmax(best - np.array([off(lasts) if lasts > usual else 0.0 for lasts in left])))
+    groups = [last]
+    while groups[-1]:
+        groups.append(int(came[groups[-1]]))
+    return np.array(groups[::-1])

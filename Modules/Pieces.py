@@ -52,8 +52,8 @@ ROOM = 2 * 2**30  # bytes left free on the disk, which no piece is added into
 FRESH = 1.0  # seconds the folder is taken to be as it was when last looked at
 # What a piece is said to be, which a run leaves as it is.
 SAID = ("name", "title", "size", "place", "by", "licence", "page", "imslp", "players", "seconds")
-# What is said of a piece that only the piece itself needs: each bar's, by the second.
-ITS_OWN = ("bars",)
+# What is said of a piece that only the piece itself needs: each bar's, phrase's and beat's, by the second.
+ITS_OWN = ("bars", "phrases", "passages", "beats", "parts")
 
 # What a run leaves in a piece's folder, and nothing else there is served.
 SERVED = {
@@ -182,12 +182,13 @@ class SoFar:
     notes it has, of how many it listens to, and those notes, each `[start,
     end, pitch, velocity, section]`. `settled` says they are the notes, and
     not only those of what is heard so far; a note's section is "" until it
-    is judged. `bars` are the seconds its bars begin at, once they are
-    counted."""
+    is judged. `bars`, `phrases` and `passages` are the seconds its bars,
+    its phrases and its passages begin at, once they are counted."""
 
     def __init__(self, piece: Path):
         self.path = piece / SO_FAR
-        self.said = {"step": "", "through": 0.0, "of": 0.0, "settled": False, "notes": [], "bars": []}
+        self.said = {"step": "", "through": 0.0, "of": 0.0, "settled": False, "notes": [], "bars": [],
+                     "phrases": [], "passages": []}
 
     def __call__(self, step: str, through: float | None = None, notes=None, **also) -> None:
         """Say the step begun, and what there is by then. It is what
@@ -306,8 +307,10 @@ def run(piece: Path) -> None:
         if record["players"]:
             music = music.played_by(record["players"])
         given = _given(piece, SCORES)
+        marks = Sheet.marks_heard(music)
         tell("score" if given else "sound", seconds, music.notes,
-             bars=[one.second for one in Sheet.bars_heard(music)])
+             bars=[one.second for one in Sheet.bars_heard(music)], phrases=[one.second for one in marks],
+             passages=[one.second for one in marks if one.passage])
 
         score = None
         if given:
@@ -369,10 +372,15 @@ def present(piece: Path, recorded, seconds: float, music, score: Score | None = 
                 "bars": _told(sheet.bars, score.due, found, pairs)}
     sheet = Sheet.heard(music, right=right)
     sheet.write(piece / "joe.musicxml")
+    phrases = [{"name": one.name, "bar": one.bar, "second": one.second} for one in sheet.marks]
     return {"recording": f"{piece.name}/recording.mp3", "lasts": round(seconds, 3),
             "joe": {"audio": f"{piece.name}/joe.mp3", "midi": f"{piece.name}/joe.mid",
                     "score": f"{piece.name}/joe.musicxml",
-                    "bars": [{"number": one.number, "second": one.second} for one in sheet.bars]}} | said
+                    "bars": [{"number": one.number, "second": one.second} for one in sheet.bars],
+                    "phrases": phrases,
+                    "passages": [phrase for phrase, one in zip(phrases, sheet.marks) if one.passage],
+                    "beats": [round(second, 3) for second in music.beats.seconds],
+                    "parts": music.beats.parts}} | said
 
 
 def _told(bars: list, due: list, found: list, pairs: list[tuple[int, int]]) -> list[dict]:

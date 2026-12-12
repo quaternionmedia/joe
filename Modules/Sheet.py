@@ -7,12 +7,12 @@ side while either is heard.
 
 from collections import Counter, deque
 from collections.abc import Container
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from fractions import Fraction
 from pathlib import Path
 
 import numpy as np
-from music21 import bar, chord, clef, key, layout, metadata, meter, note, pitch, stream, tempo, tie
+from music21 import bar, chord, clef, expressions, key, layout, metadata, meter, note, pitch, stream, tempo, tie
 from music21.instrument import Instrument
 
 from Modules.Scoring import Played
@@ -41,9 +41,21 @@ class Bar:
 
 
 @dataclass(frozen=True)
+class Mark:
+    """Where a phrase begins: its passage's letter, and after the passage's
+    first phrase which of its phrases it is, as A, A2, A3, B."""
+
+    name: str
+    bar: int  # the number of the bar it begins
+    second: float  # of the recording, when it begins
+    passage: bool  # whether a passage begins with it
+
+
+@dataclass(frozen=True)
 class Sheet:
     music: stream.Score
     bars: list[Bar]
+    marks: list[Mark] = field(default_factory=list)  # of what joe hears: a score's own are in it
 
     def write(self, path: str | Path) -> None:
         """As MusicXML."""
@@ -99,7 +111,14 @@ def heard(music: Music, title: str = "", right: Container[int] | None = None) ->
     if not score.parts:
         score.insert(0, _stave(ruled, first, pickup, beats.thirds, music.key.sharps, [], True))
         _name(score.parts[0], "silence")
-    return Sheet(score, bars_heard(music))
+    marks = marks_heard(music)
+    measures = {one.number: one for one in score.parts[0].getElementsByClass(stream.Measure)}
+    for mark in marks:
+        # A passage's letter in a box, as a rehearsal mark is; a phrase's mark plain.
+        said = expressions.RehearsalMark(mark.name) if mark.passage else expressions.TextExpression(mark.name)
+        said.placement = "above"
+        measures[mark.bar].insert(0, said)
+    return Sheet(score, bars_heard(music), marks)
 
 
 def bars_heard(music: Music) -> list[Bar]:
@@ -107,6 +126,14 @@ def bars_heard(music: Music) -> list[Bar]:
     beats = _throughout(music)
     first = 0 if beats.places[0] else 1  # a first bar that is not whole has no number
     return [Bar(first + place, round(beats.seconds[edge], 3)) for place, edge in enumerate(beats.bars()[:-1])]
+
+
+def marks_heard(music: Music) -> list[Mark]:
+    """The phrases joe hears, by their marks, and the bar each begins."""
+    beats = _throughout(music)
+    first, edges = 0 if beats.places[0] else 1, beats.bars()[:-1]
+    return [Mark(name, first + edges.index(place), round(beats.seconds[place], 3), name.isalpha())
+            for place, name in beats.marks() if place in edges]
 
 
 def _throughout(music: Music):

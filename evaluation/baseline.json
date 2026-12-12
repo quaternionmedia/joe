@@ -45,7 +45,8 @@
     "notes": 0.653,
     "sounding": 0.553,
     "beats": 0.988,
-    "bars": 0.585
+    "bars": 0.585,
+    "phrases": 0.625
   },
   "beethoven-octet": {
     "notes": 0.627,
@@ -63,24 +64,28 @@
     "notes": 0.471,
     "sounding": 0.632,
     "beats": 0.822,
-    "bars": 0.703
+    "bars": 0.703,
+    "phrases": 0.714
   },
   "brahms-4-iii": {
     "notes": 0.546,
     "sounding": 0.602,
     "beats": 0.837,
-    "bars": 0.43
+    "bars": 0.43,
+    "phrases": 0.875
   },
   "brahms-2-iv": {
     "notes": 0.503,
     "sounding": 0.567,
     "beats": 0.677,
-    "bars": 0.5
+    "bars": 0.5,
+    "phrases": 0.286
   },
   "beethoven-3-ii": {
     "notes": 0.294,
     "sounding": 0.676,
     "beats": 0.289,
-    "bars": 0.24
+    "bars": 0.24,
+    "phrases": 0.375
   }
 }
