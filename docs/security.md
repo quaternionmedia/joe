@@ -29,7 +29,7 @@ API, page, dependencies and CI. `Modules/Access.py` enforces what it describes.
 
 ## The capabilities and their settings
 
-Every route but the health check, the vocabulary and FastAPI's own
+Every route but the health check, the vocabulary, joe's page and FastAPI's own
 `/openapi.json`, `/docs` and `/redoc` belongs to one capability: a setting, `1`
 or `0`, in the API's environment. A route whose capability is off answers `403`
 naming the setting, before judging anything it was asked.
@@ -37,7 +37,7 @@ naming the setting, before judging anything it was asked.
 | Capability | Setting | Fresh joe | What it serves | Turned on, whatever reaches the port... |
 | --- | --- | --- | --- | --- |
 | `media` | `JOE_ALLOW_MEDIA` | **on** | `/api/media`: audio and video uploaded, then transcribed and analysed by an id only the uploader is given -- a video editor's audio engine ([media.md](media.md)) | can upload media for this machine to decode, transcribe and analyse |
-| `microphone` | `JOE_ALLOW_MICROPHONE` | off | Recording from this machine's microphone (`/api/capture/*`, listen, watch, level, devices) and the controls of a take (answer, hold, strike, control, unwatch, and the state a dialog posts) | can record from this machine's microphone, and answer a question being asked as if by key |
+| `microphone` | `JOE_ALLOW_MICROPHONE` | off | Recording from this machine's microphone (`/api/capture/*`, listen, watch, level, devices) and the controls of a take (answer, hold, strike, control, unwatch, and the state a dialog posts), and what the page asks of qmcp (`/v1/*`) | can record from this machine's microphone, and answer a question being asked as if by key |
 | `transcripts` | `JOE_ALLOW_TRANSCRIPTS` | off | What was said and heard: the conversation as it happens, the take being transcribed, every take kept | can read every conversation joe has heard, as it happens and from the start |
 | `library` | `JOE_ALLOW_LIBRARY` | off | `Data/Audio/` and `Data/Pieces/`: listing, serving and taking recordings, transcribing them and `Data/Voice/`'s by name, and running the pipeline on them | can download every recording in `Data/Audio/` and `Data/Pieces/`, transcribe any in `Data/Voice/`, add files, remove pieces, and run the pipeline |
 | `family` | `JOE_ALLOW_FAMILY` | off | `/family`: a hub's cue taken -- a take synthesized into `Data/Audio/` and run through the pipeline -- and what the last cue came to | can have this machine synthesize takes into `Data/Audio/` and run the pipeline on them, and read the last cue and what it came to |
@@ -84,6 +84,7 @@ joe: off  microphone   records from this machine's microphone when asked, and ta
 joe: off  transcripts  serves what was said and heard: the conversation as it happens, the take being transcribed, and every take kept (JOE_ALLOW_TRANSCRIPTS=1 turns it on)
 joe: off  library      Data/Audio/ and Data/Pieces/: lists, serves and takes recordings, transcribes them and Data/Voice/'s by name, and runs the pipeline on them (JOE_ALLOW_LIBRARY=1 turns it on)
 joe: off  family       /family: takes a hub's cue -- a take synthesized into Data/Audio/ and run through the pipeline -- and says what the last cue came to (JOE_ALLOW_FAMILY=1 turns it on)
+joe: its page is at /joe/ on this port
 ```
 
 and, for each capability on, a line such as
@@ -107,13 +108,13 @@ joe: !!! WARNING: answering 192.168.1.20, which is not this machine's loopback. 
 | --- | --- | --- |
 | **alfred**, through `vox.media` (`alfred/core/utils/audio_engine.py`) | `GET /api/media/capabilities`, `POST /api/media`, `POST /api/media/{id}/transcribe`, `POST /api/media/{id}/analyze`, `DELETE /api/media/{id}` | **Nothing**: `media` is on in a fresh joe. alfred's containers reach joe as `host.docker.internal` on Docker Desktop and as docker0's address on Linux; joe answers to both. On Linux, listening on docker0's address is a separate choice ([media.md](media.md)) |
 | **qmcp's voice loop**: `qmcp human voice`, `qmcp serve --converse`, and joe's page's **Answer by voice** and **Instruct by voice**, which start it | `GET /api/health`, `POST /api/voice/listen`, `POST /api/voice/watch`, `POST /api/voice/unwatch`, `GET /api/voice/control`, `POST /api/voice/conversation` | `JOE_ALLOW_MICROPHONE=1` |
-| ...and joe's page showing that conversation (the voice panel, the transcript pane) | `GET /api/voice/conversation` (events), `GET /api/voice/history`, `GET /api/voice/vocabulary`, and `GET /api/voice/takes/{take}/audio` for a take shown on the visualiser; the page's keys and buttons post `answer`, `hold` and `strike` | `JOE_ALLOW_TRANSCRIPTS=1` as well |
+| ...and joe's page showing that conversation (the Voice window) | `GET /api/voice/conversation` (events), `GET /api/voice/history`, `GET /api/voice/vocabulary`, and `GET /api/voice/takes/{take}/audio` for a take shown on the visualiser; the page's keys and buttons post `answer`, `hold` and `strike` | `JOE_ALLOW_TRANSCRIPTS=1` as well |
 | **vox's voice loop**, against a running joe: `vox doctor`, `vox self-report` (live) | `GET /api/health`, `GET /api/voice/devices`, `POST /api/voice/listen` | `JOE_ALLOW_MICROPHONE=1` |
 | `vox loop`, `vox self-report FILE` | `POST /api/voice/transcribe?filename=`, on a file it writes where joe resolves names (`--echo-dir`, joe's `Data/Voice/` or `Data/Audio/`) | `JOE_ALLOW_LIBRARY=1` |
 | **A family's hub**: one that fires cues at joe's API alone | `POST /family/cue`, and `GET /family/state`, `/family/events` and `/family/identity` | `JOE_ALLOW_FAMILY=1`. A cue's take is written into `Data/Audio/` and run through the pipeline, and nothing of the library is handed out |
 | ...and the performing family's demo, which starts joe with `joe serve` and checks it with `joe check` | joe's page through Vite as well: the library, the pipeline and its results | `joe serve`, which turns every one on, as `joe dev` does, and tells the API to take requests from the page on the port it was given; `--allow` names fewer |
 | **Leo's Scores page**, through Leo's dev server | `GET`, `POST` and `DELETE` under `/api/pieces` | `JOE_ALLOW_LIBRARY=1`, and `JOE_ALLOWED_ORIGINS` naming Leo's page, such as `http://localhost:1234` |
-| **joe's own page** (`joe dev`) | **Library**, **Process**, **Results → Fetch Latest**, playing a recording: `library`. **joe's mic** capture: `microphone` (and `library` to play it back). The voice panel and the transcript pane: `transcripts`. Answering by key or button, holding the talk key, striking a word: `microphone` | `uv run joe dev`, which turns every one on; `--allow` names fewer. With one off, its button is greyed, its tooltip naming the setting; the Library, the transcript pane and Results say it is off and link this page; the first-run hint keeps the steps that work |
+| **joe's own page** (`joe dev`) | **Library**, **Process**, **Fetch Latest**, playing a recording: `library`. **joe's mic** capture: `microphone` (and `library` to play it back). The Voice window: `transcripts`. Answering by key or button, holding the talk key, striking a word: `microphone` | `uv run joe dev`, which turns every one on; `--allow` names fewer. With one off, its button is greyed, its tooltip naming the setting; the Library and the Voice window say it is off and link this page; the first-run hint keeps the steps that work |
 
 Without its setting, a consumer meets the 403 at its first request; alfred
 never does. Two report it vaguely ([F18](#findings)), for their own
@@ -177,6 +178,7 @@ apart: the binding and the capabilities are its whole access control.
 | --- | --- | --- |
 | `GET /api/health` | always | `{"status": "ok", "allowed": {...}}`: that joe is up, and which capabilities are on |
 | `GET /api/voice/vocabulary` | always | joe's own spoken commands (`Modules/vocabulary.toml`), the same for every joe |
+| `GET /joe/`, and `/` leading to it | always | joe's page as built: the same files for every joe. What it shows, it asks of the routes below |
 | `GET /openapi.json`, `/docs`, `/redoc` | always | FastAPI's description of every route, and its two explorers ([F13](#findings)) |
 | `GET /api/media/capabilities` | `media` | The formats, features, speech model and limits |
 | `POST /api/media` | `media` | Takes up to `JOE_MEDIA_MAX_BYTES` (1 GiB) of audio or video, decodes it with ffmpeg on this machine, keeps its sound an hour after its last use; answers its id |
@@ -193,6 +195,7 @@ apart: the binding and the capabilities are its whole access control.
 | `POST /api/voice/strike` | `microphone` | Strikes or restores a word of the take being transcribed |
 | `GET /api/voice/control` | `microphone` | Whether a key is held, an answer waits, the question is interrupted |
 | `POST /api/voice/conversation` | `microphone` | A dialog's state, shown on the page; a `speaking` state is kept as what was said |
+| `/v1/human/requests`, `/v1/human/requests/{id}/voice`, `/v1/human/voice`, `/v1/instructions`, `/v1/instructions/voice`, `/v1/voice/vocabulary` | `microphone` | What the page asks of qmcp, passed on for this machine alone: what is waiting on a person and the instructions recorded, read; a question asked or an instruction taken aloud. qmcp gives these on loopback alone, so a caller beyond it is refused here too. No answer and no instruction in text is passed on |
 | `GET /api/voice/conversation` | `transcripts` | Every state as it happens, as server-sent events -- each take's words among them |
 | `GET /api/voice/conversation/state` | `transcripts` | The current state and recent events |
 | `GET /api/voice/history` | `transcripts` | Every take and every sentence said, from the start |
@@ -202,7 +205,7 @@ apart: the binding and the capabilities are its whole access control.
 | `GET /api/audio/{filename}` | `library` | One recording, whole |
 | `POST /api/audio/upload` | `library` | Writes up to 100 MB into `Data/Audio/` |
 | `POST /api/voice/transcribe?filename=` | `library` | Transcribes a file in `Data/Audio/` or `Data/Voice/` by name |
-| `POST /api/run`, `/api/run/{filename}` | `library` | Runs the pipeline (`main.py`, up to 120 s) on the newest recording, those named, every one, or the one in the path; answers its output |
+| `POST /api/run`, `/api/run/{filename}` | `library` | Runs the pipeline (`main.py`, up to half an hour) on the newest recording, those named, every one, or the one in the path; answers its output |
 | `GET /api/results/latest` | `library` | The latest pipeline output: every note found |
 | `GET /api/pieces`, `/api/pieces/{name}` | `library` | What is in `Data/Pieces/`: each piece's title, its credits, how right joe is, when its bars begin, and whether it is being run |
 | `GET /api/pieces/{name}/so-far` | `library` | The notes joe has of a piece it is listening to, and the step it is at |
@@ -267,8 +270,14 @@ joe refuses every such preflight, even from a page it takes requests from.
 It relies on neither: other browsers do not ask, and a person can click
 *Allow*.
 
-**joe's own page.** The page `joe dev` serves is joe's own origin to the
-API, so what runs on it can use every capability that is on. It shows what
+**joe's page in another's frame.** A page that shows joe's in a frame could
+lay joe's buttons under its own and have a person press them. joe's page names
+who may: joe, and other pages on this machine, such as codecartographer's
+window (`Content-Security-Policy: frame-ancestors`, `Modules/Page.py`). The
+page `joe dev` serves on port 3000 names no one.
+
+**joe's own page.** The page joe serves at `/joe/`, or `joe dev` on port 3000,
+is joe's own origin to the API, so what runs on it can use every capability that is on. It shows what
 the API returns as text, never markup ([F4](#findings)); its two CDN scripts
 are held to the bytes the lockfile installs ([F7](#findings)). Vite, serving
 it on port 3000, refuses Hosts it does not know by itself; its own
@@ -321,9 +330,9 @@ removed. The voice datapoints -- every segment's WAV and a line of
   sent as audio cannot read other files into the answer; stopped after 600
   s. It is the largest parser of untrusted input here: keep the one
   `JOE_FFMPEG` names, or the one on `PATH`, current.
-- **The pipeline** is `python main.py` at a fixed path, given the file as a
-  resolved path in `JOE_AUDIO_FILE`, stopped after 120 s. Nothing limits how
-  many run at once ([F11](#findings)).
+- **The pipeline** is `python main.py` at a fixed path, given the recordings by
+  name, each one checked to be in `Data/Audio/`, and stopped after half an
+  hour. Nothing limits how many run at once ([F11](#findings)).
 - **The CLI** starts npm, uvicorn and, on Windows, `taskkill`, with fixed
   arguments.
 - **A piece** is run by `python -m Modules.Pieces`, given the folder joe

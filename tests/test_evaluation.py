@@ -116,3 +116,13 @@ def test_only_a_score_that_letters_its_themes_has_them():
     for piece in PIECES:
         if not piece.timing:
             assert piece.themes(60.0) == []
+
+
+def test_a_piece_the_baseline_does_not_have_is_named_and_nothing_is_written(capsys, monkeypatch, tmp_path):
+    from evaluation import show
+    from Modules import Pieces
+
+    monkeypatch.setattr(Pieces, "FOLDER", tmp_path)
+    assert show.main(["bach-flutee"]) == 2
+    assert "no such piece: bach-flutee; there are bach-violin" in capsys.readouterr().err
+    assert list(tmp_path.iterdir()) == []

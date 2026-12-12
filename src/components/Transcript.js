@@ -1,49 +1,57 @@
 /**
- * TranscriptPane — the whole spoken exchange, readable in full, docked beside the piano roll.
+ * Transcript — the whole spoken exchange, in the Voice window.
  *
  * Every sentence the program asking said and every take joe heard, oldest first:
  * read from GET /api/voice/history when the page opens, so a reload keeps it,
  * and extended live from the conversation stream — the question as it is
  * asked, the take as it is written, a note when a take is marked or a level
  * shown. A take shows its words with the struck ones crossed out, how sure the
- * transcriber was, and how it was labelled. Nothing is cut short: the pane
+ * transcriber was, and how it was labelled. Nothing is cut short: the list
  * scrolls, and follows the newest line unless it has been scrolled back.
+ *
+ * While a take is being written its words are buttons: clicking one strikes it,
+ * or restores it, and Backspace strikes the last word still standing
+ * (POST /api/voice/strike). The take's text leaves struck words out.
  *
  * "What can be said" lists joe's own words (GET /api/voice/vocabulary) and the
  * conversation's (GET /v1/voice/vocabulary, the program asking), checks included.
  *
- * A window of the dock: open and close it with `T`, the transport's Transcript
- * button, or ×, and the dock keeps where it is across a reload.
- *
  * Usage:
- *   const pane = new TranscriptPane(document.getElementById('transcript-pane'), voicePanel,
- *                                   { window: workspace.window('transcript') });
- *   pane.mount();
+ *   const transcript = new Transcript(document.getElementById('voice-panel'), voicePanel);
+ *   transcript.mount();
  */
 import { offNote } from './Capabilities.js';
 
 // How close to the bottom counts as following the newest line, in pixels.
 const FOLLOW_PX = 48;
 
-// How far apart a sentence streamed and the same sentence kept may be stamped.
-const SAME_SECONDS = 30;
+// How far apart what streamed in and the same thing kept may be stamped: joe
+// keeps each as it says so, and a question said again is asked later than that.
+const SAME_SECONDS = 2;
+
+// The states a take is over by.
+const OVER = ['heard', 'no_speech', 'recorded', 'gave_up'];
 
 // A question longer than this, in characters, is shown three lines deep until opened.
 const LONG_ASK = 240;
 
 /**
+ * Whether two entries are one: a take by its id when both have one; otherwise
+ * by the words, stamped within `SAME_SECONDS`.
+ */
+function same(a, b) {
+  if (a.kind !== b.kind) return false;
+  if (a.take && b.take) return a.take === b.take;
+  return a.text === b.text && Math.abs((a.at || 0) - (b.at || 0)) < SAME_SECONDS;
+}
+
+/**
  * The history read from joe, with whatever streamed in that it does not hold
  * yet: a history that arrives after the stream has begun must not take the
- * newest lines away. A take is the same take by its id; a sentence is the same
- * sentence by its words, stamped within `SAME_SECONDS`.
+ * newest lines away.
  */
 function merged(history, current) {
-  const takes = new Set(history.filter(e => e.kind === 'take').map(e => e.take));
-  const said = history.filter(e => e.kind === 'said');
-  const newer = current.filter(e => e.streamed && (e.kind === 'take'
-    ? !takes.has(e.take)
-    : !said.some(s => s.text === e.text && Math.abs((s.at || 0) - (e.at || 0)) < SAME_SECONDS)));
-  return [...history, ...newer];
+  return [...history, ...current.filter(e => e.streamed && !history.some(h => same(h, e)))];
 }
 
 /** A take that heard nothing: no words in any segment, no text, and no longer being written. */
@@ -66,20 +74,18 @@ export function dayLabel(date, now) {
   return date.toLocaleDateString([], parts);
 }
 
-export class TranscriptPane {
+export class Transcript {
   /**
-   * @param {HTMLElement} el      - #transcript-pane
+   * @param {HTMLElement} el      - #voice-panel
    * @param {object} panel        - the VoicePanel whose events carry the exchange
    * @param {object} [opts]
-   * @param {object} opts.window    - the pane's window in the dock (Workspace.window)
    * @param {string} [opts.base]    - joe's voice routes
    * @param {string} [opts.asking]  - the program asking's voice routes
    * @param {Document} [opts.doc]
    */
-  constructor(el, panel, { window, base = '/api/voice', asking = '/v1/voice', doc = document } = {}) {
+  constructor(el, panel, { base = '/api/voice', asking = '/v1/voice', doc = document } = {}) {
     this._el      = el;
     this._panel   = panel;
-    this._window  = window;
     this._base    = base;
     this._asking  = asking;
     this._doc     = doc;
@@ -90,34 +96,34 @@ export class TranscriptPane {
     this._notes   = [];   // joe's notes, kept beside a refetched history
     this._unfolded = new Set();   // runs of empty takes opened, by their first take
     this._unclamped = new Set();  // long questions opened, by when and what was said
+    this._pinned  = true;   // at the newest line, and so kept there
+    this._top     = 0;      // how far down the list was last seen
     this._onKey   = e => this._key(e);
     // Set by whatever shows a take elsewhere: called with the take's entry.
+    // Without it, no take offers to be shown.
     this.onShow = null;
   }
 
   async mount() {
     this._doc.addEventListener('keydown', this._onKey);
-    this._el.querySelector('[data-testid="transcript-close"]')
-      ?.addEventListener('click', () => this.toggle(false));
-    this._el.querySelector('[data-testid="transcript-say-toggle"]')
-      ?.addEventListener('click', () => this._toggleSay());
+    this._toggle = this._el.querySelector('[data-testid="transcript-say-toggle"]');
+    this._toggle.addEventListener('click', () => this._toggleSay());
     const previous = this._panel.onEvent;
     this._panel.onEvent = event => {
       if (previous) previous(event);
       this._event(event);
     };
+    this._list.addEventListener('scroll', () => this._scrolled());
+    // The list is what the rest of the window leaves it: more or less room,
+    // the newest line stays in view.
+    new ResizeObserver(() => this._follow()).observe(this._list);
     // Shown by the dock: follow the newest line again.
-    this._el.addEventListener('joe:window', e => { if (e.detail.shown) this._follow(true); });
+    this._el.addEventListener('joe:window', e => {
+      if (!e.detail.shown) return;
+      this._pinned = true;
+      this._follow();
+    });
     await this.refresh();
-  }
-
-  get isOpen() { return this._window.isOpen; }
-
-  /** Close the window if it is in front, else bring it there; `open` says which. */
-  toggle(open) {
-    if (open === undefined) this._window.toggle();
-    else if (open) this._window.show();
-    else this._window.close();
   }
 
   /** Read the whole transcript again from joe. */
@@ -135,9 +141,12 @@ export class TranscriptPane {
   }
 
   render() {
-    const follow = this._following();
     const all = [...this._entries, ...this._notes].sort((a, b) => (a.at || 0) - (b.at || 0));
+    // The list is drawn again at each event: a word struck by the keyboard
+    // keeps the focus, so the next is a Tab away and not the whole page.
+    const focused = this._list.contains(this._doc.activeElement) ? this._doc.activeElement.dataset.word : undefined;
     this._list.replaceChildren(...this._lines(all));
+    if (focused) this._list.querySelector(`[data-word="${focused}"]`)?.focus();
     if (this._empty) {
       this._empty.hidden = all.length > 0;
       if (this._off) this._empty.replaceChildren(offNote('transcripts'));
@@ -145,7 +154,7 @@ export class TranscriptPane {
         ? 'joe keeps no transcript while JOE_DATAPOINTS=0; this one starts now.'
         : 'Nothing said yet. What is asked and what is heard appears here.';
     }
-    this._follow(follow);
+    this._follow();
   }
 
   // ─── the exchange, live ───────────────────────────────────────────────────
@@ -158,10 +167,13 @@ export class TranscriptPane {
     if (event.at) this._lastAt = event.at;
     const at = event.at || Date.now() / 1000;
     if (event.state === 'speaking' && event.text) {
-      this._entries.push({ kind: 'said', text: event.text, reason: event.reason, at, streamed: true });
+      this._add({ kind: 'said', text: event.text, reason: event.reason, at });
     } else if (event.state === 'transcript' && event.take) {
       let take = this._entries.find(e => e.kind === 'take' && e.take === event.take);
+      // Told again of a take joe has kept: the history has more of it.
+      if (take && !take.streamed) return;
       if (!take) {
+        this._ended();
         take = { kind: 'take', take: event.take, at, live: true, streamed: true, segments: [] };
         this._entries.push(take);
       }
@@ -169,14 +181,53 @@ export class TranscriptPane {
       take.text = event.text;
     } else if (event.state === 'note' && event.text) {
       this._notes.push({ kind: 'note', text: event.text, at });
-    } else if (['heard', 'no_speech', 'recorded', 'gave_up'].includes(event.state)) {
-      // The take is over: what joe kept of it -- its confidence, its label -- is in the history.
-      this.refresh();
-      return;
+    } else if (event.state === 'heard') {
+      this._heard(event, at);
+    } else if (['no_speech', 'recorded', 'gave_up'].includes(event.state)) {
+      this._ended();
+      const take = this._entries.filter(e => e.kind === 'take').at(-1);
+      if (take?.streamed && event.state !== 'no_speech') take.outcome = event.state;
     } else {
       return;
     }
     this.render();
+    // What joe kept of a take that is over -- its confidence, its label -- is in the history.
+    if (OVER.includes(event.state)) this.refresh();
+  }
+
+  /** What streamed in, unless the history holds it: joe's stream begins with what it last sent. */
+  _add(entry) {
+    if (!this._entries.some(e => !e.streamed && same(e, entry))) this._entries.push({ ...entry, streamed: true });
+  }
+
+  /** The take being written, if one is. */
+  _live() {
+    return this._entries.find(e => e.live);
+  }
+
+  /** No take is being written any more. */
+  _ended() {
+    for (const take of this._entries.filter(e => e.live)) {
+      take.live = false;
+      take.segments = take.segments.filter(segment => !segment.pending);
+    }
+  }
+
+  /**
+   * A take heard, shown as joe says so: the history holds it a moment later,
+   * and a joe that keeps none never does. The event names no take, so one
+   * that was never being written -- a key, a word too short -- is an entry of
+   * its own until the history has it.
+   */
+  _heard(event, at) {
+    const live = this._live();
+    this._ended();
+    if (live) {
+      live.text = event.text;
+      if (event.source) live.source = event.source;
+    } else if (event.text) {
+      this._add({ kind: 'take', text: event.text, source: event.source, at, segments: [] });
+    }
   }
 
   // ─── the lines, and the takes that heard nothing ──────────────────────────
@@ -253,7 +304,7 @@ export class TranscriptPane {
     meta.append(this._span('tp-who', { said: 'Asked', take: 'Heard', note: 'joe' }[entry.kind] || ''));
     if (entry.at) meta.append(this._span('tp-at', this._time(entry.at)));
     if (entry.kind === 'take') {
-      li.dataset.take = entry.take;
+      if (entry.take) li.dataset.take = entry.take;
       li.classList.toggle('is-live', !!entry.live);
       if (entry.source === 'key') meta.append(this._span('tp-tag', 'by key'));
       if (entry.over_question) meta.append(this._span('tp-tag', 'over the question'));
@@ -317,12 +368,34 @@ export class TranscriptPane {
         return;
       }
       (segment.words || []).forEach((word, i) => {
-        const span = this._span('tp-word', word);
+        const span = entry.live ? this._strikable(entry, segment, word, i) : this._span('tp-word', word);
         if ((segment.struck || []).includes(i)) span.classList.add('is-struck');
         p.append(span, ' ');
       });
     });
     return p;
+  }
+
+  /** A word of the take being written: clicked, it is struck, or restored. */
+  _strikable(entry, segment, word, i) {
+    const button = this._doc.createElement('button');
+    button.type = 'button';
+    button.className = 'tp-word';
+    button.textContent = word;
+    button.dataset.word = `${entry.at}-${segment.index}-${i}`;
+    button.title = 'Click a word to strike it; Backspace strikes the last';
+    button.addEventListener('click', () => this._strike(entry, { segment: segment.index, word: i }));
+    return button;
+  }
+
+  async _strike(entry, which) {
+    try {
+      await fetch(`${this._base}/strike`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ take: entry.take, ...which }),
+      });
+    } catch { /* no engine is a normal way to run the front end */ }
   }
 
   _span(className, text) {
@@ -338,19 +411,25 @@ export class TranscriptPane {
 
   // ─── following the newest line ────────────────────────────────────────────
 
-  _following() {
-    const list = this._list;
-    return list.scrollTop + list.clientHeight >= list.scrollHeight - FOLLOW_PX;
+  /** Scrolled back, the list is left where it is; scrolled to its end, it follows again. */
+  _scrolled() {
+    const { scrollTop, clientHeight, scrollHeight } = this._list;
+    if (scrollTop + clientHeight >= scrollHeight - FOLLOW_PX) this._pinned = true;
+    else if (scrollTop < this._top) this._pinned = false;
+    this._top = scrollTop;
   }
 
-  _follow(follow) {
-    if (follow) this._list.scrollTop = this._list.scrollHeight;
+  _follow() {
+    if (!this._pinned) return;
+    this._list.scrollTop = this._list.scrollHeight;
+    this._top = this._list.scrollTop;
   }
 
   // ─── what can be said ─────────────────────────────────────────────────────
 
   async _toggleSay() {
     this._say.hidden = !this._say.hidden;
+    this._toggle.setAttribute('aria-expanded', String(!this._say.hidden));
     if (!this._say.hidden && !this._say.dataset.loaded) await this._loadSay();
   }
 
@@ -403,8 +482,12 @@ export class TranscriptPane {
   _key(e) {
     const t = e.target;
     if (t && (t.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(t.tagName))) return;
-    if (e.code !== 'KeyT' || e.repeat || e.ctrlKey || e.altKey || e.metaKey || e.shiftKey) return;
+    if (e.code !== 'Backspace' || e.repeat || e.ctrlKey || e.altKey || e.metaKey) return;
+    // Only while the words are there to see, and not from another window's control.
+    if (!this._el.offsetParent || (t && t !== this._doc.body && !this._el.contains(t))) return;
+    const live = this._live();
+    if (!live) return;
     e.preventDefault();
-    this.toggle();
+    this._strike(live, { last: true });
   }
 }

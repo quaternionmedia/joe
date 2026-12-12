@@ -51,6 +51,27 @@ test('the oldest waiting request is offered with its options', { tag: '@voice-lo
   expect(calls.listQueries[0].get('oldest_first')).toBe('true');
 });
 
+test('a Voice window closed while something waits stays closed until something new does', { tag: '@voice-loop' }, async ({ page }) => {
+  await page.clock.install();
+  const lists = [[LAUNCH]];
+  const calls = await script(page, { lists });
+  await page.goto('/');
+  await expect(page.getByTestId('voice-panel')).toBeVisible();
+
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#paneltab-voice')).toHaveCount(0);
+  for (let polls = calls.lists; polls < 4; polls = calls.lists) {
+    await page.clock.fastForward(5_000);
+    await expect.poll(() => calls.lists).toBeGreaterThan(polls);
+  }
+  await page.waitForTimeout(200);   // time to have drawn what the last poll read
+  await expect(page.locator('#paneltab-voice')).toHaveCount(0);
+
+  lists.splice(0, 1, [LAUNCH, DEPLOY]);
+  await page.clock.fastForward(5_000);
+  await expect(page.getByTestId('voice-panel')).toBeVisible();
+});
+
 test('answering asks qmcp once, waits for the run, then reads the queue again', { tag: '@voice-loop' }, async ({ page }) => {
   const calls = await script(page, {
     lists: [[LAUNCH], []],

@@ -38,7 +38,6 @@ npx playwright test --grep @music-page
    - spec: page loads and canvas is visible
    - spec: joe opens with the visualiser alone, the first-run hint and the transport below it
    - spec: Canvas mode badge is empty on initial load
-   - spec: the Results window is closed on load
    - spec: the dock follows the window's size
    - spec: dismissing the first-run hint gives the dock its room
    - spec: each CDN script is held to the bytes of the p5 the lockfile installs
@@ -51,20 +50,20 @@ npx playwright test --grep @music-page
    - spec: a joe serving everything greys nothing, and Live opens once audio starts
 
 4. A joe started with less shows it. Started as `uv run joe dev --allow media`,
-   which serves the media API alone, the page greys **Library**, **Transcript** and
+   which serves the media API alone, the page greys **Library**, **Voice** and
    **Live**, each tooltip naming the setting that turns it on. The Library and
-   the transcript say what is off in a sentence with a link to
+   the Voice window say what is off in a sentence with a link to
    [security.md](../security.md). The first-run hint keeps the steps that work,
    and says what `--allow` turns on. With no backend at all, nothing is greyed.
 
-   - spec: a joe serving the media API alone greys Library, Transcript and Live, each naming its setting
+   - spec: a joe serving the media API alone greys Library, Voice and Live, each naming its setting
    - spec: with no backend nothing is greyed: no backend is a normal way to run the page
-   - spec: the Library and the transcript each say what is off, in a sentence with a link
+   - spec: the Library and the Voice window each say what is off, in a sentence with a link
    - spec: A library joe does not serve says so, and what turning it on exposes
    - spec: Fetch Latest is greyed while the library is off, and a refusal it meets anyway says so
    - spec: Live names only what its capture mode needs, and nothing once that is on
    - spec: the first-run hint keeps the steps that work and says what --allow turns on
-   - spec: on a joe serving everything the first-run hint keeps all four steps
+   - spec: on a joe serving everything the first-run hint keeps all three steps
    - spec: the hint numbers the steps it keeps again, and names each flag once
    - test: tests/test_cli_access.py::test_dev_allow_media_serves_the_media_api_alone
 
@@ -77,18 +76,24 @@ npx playwright test --grep @music-page
    - spec: A file name is shown as text, never as markup
 
 2. **Process** runs the pipeline on it. When the pipeline finishes, the
-   Results window opens with the track and its note count, the piano roll
-   draws its notes -- Raw white, Harmonic cyan, Percussive orange -- the canvas
-   reads RESULTS, and the transport loads the recording.
+   Library's **Results**, under the recordings, name the track and count its
+   notes, the piano roll draws them -- Raw white, Harmonic cyan, Percussive
+   orange -- the canvas reads RESULTS, and the transport loads the recording.
+   A Library closed meanwhile opens.
 
    - spec: Library Process triggers pipeline and loads correct results
+   - spec: a pipeline that finishes while the Library is closed opens it on what it found
+   - spec: the Library holds the pipeline's results, under the recordings
+   - spec: the results stay in view however many recordings there are, and the list scrolls
+   - spec: the Library's headings read on one line, clear of their buttons, at 1024 px
+   - spec: the Library's headings read on one line, clear of their buttons, at 800 px
    - test: tests/test_api.py::test_run_on_file_runs_pipeline_for_file_inside_audio_dir
 
 3. A file the pipeline cannot read says why in the Library. A pipeline that
-   fails leaves the Results closed and loads no recording.
+   fails shows no results and loads no recording.
 
    - test: tests/test_api.py::test_run_on_file_refuses_a_format_the_pipeline_cannot_read
-   - spec: a pipeline failure opens no Results window and loads no recording
+   - spec: a pipeline failure shows no results and loads no recording
 
 4. **Play** on a file loads it on the transport and plays it, its row
    highlighted, and the piano roll's playhead follows the scrubber. **×** beside
@@ -99,26 +104,20 @@ npx playwright test --grep @music-page
    - spec: Eject clears transport name, hides button, and removes library highlight
    - spec: the scrubber's knob clears the time readout at 1024 px
    - spec: the scrubber's knob clears the time readout at 1280 px
-   - spec: the transport's groups lie side by side at 1024 px, with a take and its note showing
-   - spec: the transport's groups lie side by side at 1280 px, with a take and its note showing
 
 5. Or from a terminal, `uv run joe run` analyses the newest recording in
    `Data/Audio/`, `uv run joe run NAME...` those named, and `uv run joe run --all`
-   every one; then **Results** (`A`) → **Fetch Latest** draws the newest result.
+   every one; then **Library** → **Fetch Latest** draws the newest result.
 
-   - spec: the Results button opens the Results window
    - spec: Fetch Latest button loads results and shows note count
-   - spec: the Results window closes on a second press of its button
-   - spec: the panel's heading reads on one line, clear of its buttons
    - test: tests/test_run_choice.py::test_joe_run_hands_the_pipeline_its_choice
    - test: tests/test_main.py::test_main_py_analyses_the_newest_those_named_or_all
 
-6. Or an earlier result, with no server needed: **Results** → **Load JSON** and
+6. Or an earlier result, with no server needed: **Library** → **Load JSON** and
    a `Process_Data_*.json` from `Data/Output/`. A file that is not one says so,
    and a track named with markup is shown as text. The specs load a fixture of
    one, of the shape the pipeline writes.
 
-   - spec: the file input is inside the open Results window
    - test: tests/test_process_data_contract.py::test_the_specs_fixture_has_the_shape_the_pipeline_writes
    - spec: results meta shows note count after load
    - spec: Canvas mode badge shows RESULTS after loading notes from file input
@@ -158,20 +157,21 @@ npx playwright test --grep @music-page
 
 ## 4. Arrange the windows
 
-1. ♫ **Library**, ▤ **Results** and ¶ **Transcript**, or `L`, `A` and `T`, open a
-   window beside the visualiser, and the piano roll narrows to make room. A
-   second joins the first as a tab of its stack. A window's button or key brings
-   it to the front when another tab is over it, and closes it when it is in
-   front. `Esc` closes the Library, the Results and the Transcript. Keys typed
+1. **Library** and **Voice**, or `L` and `V`, open a window beside the
+   visualiser, and the piano roll narrows to make room. The second joins the
+   first as a tab of its stack. A window's button or key brings it to the front
+   when another tab is over it, and closes it when it is in front. `Esc` closes
+   both, which leaves the visualiser alone, as the page first opens. Keys typed
    into a field open nothing.
 
-   - spec: the window buttons are icons, each named for its window and its key
-   - spec: L opens and closes the Library, and A the analysis Results
+   - spec: each window has a button, named for its window and its key
+   - spec: L opens and closes the Library, and V the Voice window
    - spec: a panel opens as a window beside the visualiser, and the piano roll narrows to make room
    - spec: a second panel joins the first one as a tab of its stack, in front
    - spec: a button brings its window to the front when another tab is over it, rather than closing it
    - spec: a window's button or key closes it when it is in front, and the visualiser fills the dock again
    - spec: Esc closes whatever is open, and opens nothing that was closed
+   - spec: Esc puts back the visualiser alone, however the windows were arranged
    - spec: keys typed into a field open nothing
 
 2. A tab's ✕, or `Delete` on a focused tab, closes its window; what the window
@@ -184,21 +184,24 @@ npx playwright test --grep @music-page
    - spec: the visualiser cannot be closed: its tab has no ✕, and Delete on it leaves it
    - spec: every window carries its id, its tab names it, and none of them pops out
 
-3. The **Panels** menu (▦) lists every window and says which are closed; one
-   chosen opens. It works by keyboard, and `Escape` there closes the menu and
-   nothing else.
+3. In a narrow browser window the bar takes a second row, for playback, and
+   nothing in it covers anything else.
 
-   - spec: the Panels menu lists every window, says which are closed, and opens one
-   - spec: the Panels menu by keyboard: arrows move, and Escape closes the menu and leaves the windows
-   - spec: a click outside the Panels menu closes it
+   - spec: nothing in the bottom bar covers anything else at 1280 px, with all of it showing
+   - spec: nothing in the bottom bar covers anything else at 1024 px, with all of it showing
+   - spec: nothing in the bottom bar covers anything else at 1023 px, with all of it showing
+   - spec: nothing in the bottom bar covers anything else at 900 px, with all of it showing
+   - spec: nothing in the bottom bar covers anything else at 700 px, with all of it showing
+   - spec: nothing in the bottom bar covers anything else at 480 px, with all of it showing
+   - spec: nothing in the bottom bar covers anything else at 375 px, with all of it showing
 
-4. The arrangement is kept across a reload. **Panels → Reset layout** puts back
-   the visualiser alone. A kept arrangement this page cannot use is dropped for
-   the default, and a note at the top of the page says why.
+4. The arrangement is kept across a reload. A window this page no longer has is left out of a kept
+   arrangement; one this page cannot use at all is dropped for the default, and a
+   note at the top of the page says why.
 
-   - spec: the arrangement is kept across a reload, and Reset layout puts back the visualiser alone
+   - spec: the arrangement is kept across a reload
    - spec: a saved arrangement that is not JSON is dropped for the default, and the page says why
-   - spec: a saved arrangement that names a window this version lacks is dropped for the default, and the page says why
+   - spec: a window this version lacks is left out of a saved arrangement, and the rest of it is kept
    - spec: a saved arrangement that has no visualiser is dropped for the default, and the page says why
    - spec: a saved arrangement that shows a window twice is dropped for the default, and the page says why
    - spec: a saved arrangement that GoldenLayout refuses is dropped for the default, and the page says why

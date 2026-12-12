@@ -1,0 +1,59 @@
+<div class="voice-head">
+  <div class="voice-status" role="status" aria-live="polite">
+    <span class="voice-orb" aria-hidden="true"></span>
+    <span class="voice-words">
+      <span class="voice-label" data-testid="voice-label">Idle</span>
+      <span class="voice-hint" data-testid="voice-hint"></span>
+    </span>
+  </div>
+  <button type="button" data-testid="transcript-say-toggle" aria-expanded="false"
+          title="Everything the conversation and joe listen for">What can be said</button>
+</div>
+<div class="voice-level" aria-hidden="true">
+  <div class="voice-level-fill"></div>
+  <div class="voice-level-gate"></div>
+</div>
+<ol class="voice-track" data-testid="voice-track" aria-hidden="true">
+  <li data-step="speaking">Ask</li>
+  <li data-step="listening">Listen</li>
+  <li data-step="hearing">Hear</li>
+  <li data-step="pausing">Pause</li>
+  <li data-step="transcribing">Read</li>
+  <li data-step="outcome">Answer</li>
+</ol>
+<section class="tp-say" data-testid="transcript-say" hidden></section>
+<p class="tp-empty" data-testid="transcript-empty" hidden></p>
+<ol class="tp-entries" data-testid="transcript-entries" aria-label="Transcript"></ol>
+<div class="voice-controls" data-testid="voice-controls">
+  <div class="voice-options" data-testid="voice-options" hidden></div>
+  <div class="voice-keys">
+    <button type="button" data-testid="voice-repeat" title="Say that again">Repeat <kbd>R</kbd></button>
+    <button type="button" data-testid="voice-stop" title="Stop listening">Stop <kbd>Shift</kbd>+<kbd>Esc</kbd></button>
+    <span class="voice-hold" data-testid="voice-hold">Hold <kbd>~</kbd> to keep talking</span>
+  </div>
+</div>
+<div class="voice-queue" data-testid="voice-queue" hidden>
+  <div class="voice-row">
+    <span data-testid="voice-queue-count"></span>
+    <button type="button" data-testid="voice-answer">Answer by voice</button>
+  </div>
+  <div class="voice-queue-prompt" data-testid="voice-queue-prompt"></div>
+  <div class="voice-queue-note" data-testid="voice-queue-note"></div>
+</div>
+<div class="voice-instruct">
+  <div class="voice-row">
+    <span>Something to be done</span>
+    <button type="button" data-testid="voice-instruct">Instruct by voice</button>
+  </div>
+  <div class="voice-instruct-outcome" data-testid="voice-instruct-outcome" hidden>
+    <div class="voice-instruct-note" data-testid="voice-instruct-note"></div>
+    <div class="voice-instruct-latest" data-testid="voice-instruct-latest" hidden>
+      <span class="voice-instruct-text" data-testid="voice-instruct-text"></span>
+      <span class="voice-instruct-meta">
+        <span data-testid="voice-instruct-project"></span>
+        <span class="voice-instruct-sep">·</span>
+        <span data-testid="voice-instruct-status"></span>
+      </span>
+    </div>
+  </div>
+</div>

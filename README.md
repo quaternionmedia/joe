@@ -81,14 +81,17 @@ Then in a second terminal, run the pipeline:
 uv run joe run       # the newest recording in Data/Audio/ -> Data/Output/
 ```
 
-Open `http://localhost:3000/joe`, click **Results → Fetch Latest**.
+Open `http://localhost:3000/joe`, click **Library → Fetch Latest**.
+
+joe also serves its page itself, with no dev server beside it:
+`uv run joe backend --allow all`, then open `http://127.0.0.1:8000/joe/`.
 
 ### CLI commands
 
 | Command | What it does |
 | --- | --- |
 | `uv run joe frontend` | Vite dev server only (`localhost:3000`) |
-| `uv run joe backend [--allow CAPABILITY]` | FastAPI API server only (`127.0.0.1:8000`); the media API alone unless `--allow` turns on `microphone`, `transcripts`, `library`, `family` or `all` |
+| `uv run joe backend [--allow CAPABILITY]` | joe's page and its API, on one port (`127.0.0.1:8000`), building the page first if it is out of date; the media API alone unless `--allow` turns on `microphone`, `transcripts`, `library`, `family` or `all` |
 | `uv run joe dev [--allow CAPABILITY]` | Both servers (Ctrl+C to stop); the API on loopback with every capability on, or, given `--allow`, as `backend` starts it |
 | `uv run joe run [NAME...] [--all]` | Run the pipeline once: on the newest recording in `Data/Audio/`, those named, or every one |
 | `uv run joe voice setup` | **Start here for voice.** Find your microphone while you talk, save it, and prove it with a transcribed sentence |
@@ -121,9 +124,9 @@ the panel shows the turn as it happens. joe needs the microphone on for qmcp
 to listen through it, and the transcripts for the panel; `joe dev` turns both
 on. Nothing is spoken until the button is pressed. If the conversation cannot
 start, the panel shows qmcp's own reason.
-The dev server reaches qmcp at `http://localhost:3141`; `QMCP_URL` moves it.
+joe and its dev server reach qmcp at port 3141 of this machine; `QMCP_URL` moves it.
 
-**Instructing by voice from the page:** **Instruct by voice** in the bottom bar
+**Instructing by voice from the page:** **Instruct by voice** in the same panel
 has qmcp ask aloud what should be done and take the answer into its
 instruction inbox; the panel shows the turn, and when it ends, the newest row
 in the inbox — the words, the project they resolved to or "no project", and
@@ -140,9 +143,9 @@ the same without looking:
 | `R` | asks for it to be said again |
 | `Shift`+`Esc` | stops listening |
 | `~`, held | keeps the turn open through pauses; releasing it ends the turn |
-| `T` | opens or closes the Transcript |
-| `L`, `A` | open or close the Library and the analysis Results |
-| `Esc` | closes the Library, the Results and the Transcript |
+| `V` | opens or closes the Voice window |
+| `L` | opens or closes the Library |
+| `Esc` | closes both |
 
 A key or button counts as having said the word: the turn in progress ends at
 once. **A question can be answered before it ends:** a key, the held `~`, or
@@ -156,9 +159,9 @@ heard. They play only after a question, never through a silent wait, and
 `JOE_OUTPUT_DEVICE` (or `VOX_OUTPUT_DEVICE`, the output qmcp's voice is heard
 on) names another by a fragment of its name.
 
-**The whole transcript, beside the piano roll:** `T`, or the transport's
-**Transcript** button, opens a window beside the piano roll holding everything said
-in the exchange, oldest first -- each question as it was asked and each take
+**The whole transcript, beside the piano roll:** `V`, or the transport's
+**Voice** button, opens the Voice window beside the piano roll. It holds everything
+said in the exchange, oldest first -- each question as it was asked and each take
 as it was heard, with its struck words crossed out, how sure the transcriber
 was, whether it came by key or over the question, and how it was labelled.
 It is read from joe's datapoints, so a reload keeps it, and extended live; it
@@ -280,7 +283,7 @@ visualiser and every panel as windows of one GoldenLayout, described in
 ### Bottom bar control groups
 
 ```text
-[Joe, go!] | [Browser mic|joe's mic] [Live] [dot] | [LIVE|RESULTS] [Play] [Stop] [scrub] | [♫] [▤] [¶] [▦] | [Instruct by voice]
+[Joe, go!] | [Browser mic|joe's mic] [Live] [dot] | [LIVE|RESULTS] [Play] [Stop] [scrub] | [Library] [Voice]
 ```
 
 | Group | Controls | Notes |
@@ -288,9 +291,8 @@ visualiser and every panel as windows of one GoldenLayout, described in
 | Audio context | `Joe, go!` | Starts Web Audio and enables Live; it then reads **Joe, stop!**, and a second press stops audio, unless a recording is running |
 | Live capture | where Live records from + `Live` + indicator | **Browser mic** = this browser's microphone (MediaRecorder); **joe's mic** = the microphone of the machine joe runs on (sounddevice WAV) |
 | Transport | mode badge + `Play/Stop` + scrub + `×` eject | `Play` and `Stop` are disabled while recording; badge shows `LIVE` or `RESULTS`; `×` clears active source |
-| Windows | `♫` Library + `▤` Results + `¶` Transcript + `▦` Panels | Each opens its window beside the visualiser, or closes it when it is in front; `▦`, the Panels menu, lists every window and resets the layout ([docs/ui.md](docs/ui.md)) |
+| Windows | `Library` + `Voice` | Each opens its window beside the visualiser, or closes it when it is in front ([docs/ui.md](docs/ui.md)). Voice is the conversation, live and read back, and **Instruct by voice**; `/joe/voice/` is the window alone, for a frame |
 | What is off | any of the above | The page reads `/api/health`: a control whose capability is off is greyed, its tooltip naming the setting, and its panel says so with a link to [docs/security.md](docs/security.md) |
-| Voice | `Instruct by voice` | One spoken instruction into qmcp's inbox; the outcome shows in the voice panel |
 
 Each user path, step by step, is a page in [docs/paths/](docs/paths/README.md).
 

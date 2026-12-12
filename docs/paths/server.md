@@ -41,6 +41,16 @@ uv run pytest tests/
    - test: tests/test_access.py::test_every_route_belongs_to_the_capability_this_table_says
    - test: tests/test_access.py::test_the_vocabulary_is_always_served
 
+3. joe's page is at `/joe/` on the same port, and `/` leads there: what a
+   program that links to joe opens. `joe backend` builds the page when it is
+   out of date; where npm's packages are not installed, the page says which
+   commands build it.
+
+   - test: tests/test_page.py::test_joe_s_address_leads_to_its_page
+   - test: tests/test_page.py::test_the_page_and_its_parts_are_served
+   - test: tests/test_page.py::test_a_page_not_built_says_how_to_build_it_and_is_served_once_it_is
+   - test: tests/test_cli_access.py::test_the_backend_builds_a_page_that_is_missing_or_older_than_its_source
+
 ## 2. Caption and analyse a video for an editor
 
 What joe hears in a clip, for alfred: the words with their times, for captions,

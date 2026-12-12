@@ -1,6 +1,6 @@
 import { GoldenLayout, LayoutConfig } from 'golden-layout';
 import { WindowRegistry } from './registry.js';
-import { DEFAULT_LAYOUT, REOPEN, SIDE_SIZE, windowConfig } from './default_layout.js';
+import { DEFAULT_LAYOUT, SIDE_SIZE, windowConfig } from './default_layout.js';
 import { forgetLayout, keepLayout, readSavedLayout, savedLayoutText, withoutWindows } from './saved_layout.js';
 
 /**
@@ -16,7 +16,6 @@ import { forgetLayout, keepLayout, readSavedLayout, savedLayoutText, withoutWind
  *   toggle(id)       close a window in front, else bring it to the front
  *   isOpen(id)       whether a window is in the layout
  *   inFront(id)      whether it is the one its stack shows
- *   resetLayout()    the default arrangement, and forget the saved one
  *   window(id)       all of that for one window, for the panel it holds
  *
  * A window holds a panel the page built once: its element is moved into the
@@ -130,16 +129,6 @@ export class Workspace {
     };
   }
 
-  /** The default arrangement, with the saved one forgotten. */
-  resetLayout() {
-    if (!this._gl) return;
-    clearTimeout(this._saveTimer);
-    this._saveTimer = null;
-    forgetLayout();
-    this._gl.loadLayout(DEFAULT_LAYOUT);
-    this._queueDecorate();
-  }
-
   _find(id) {
     return this._gl?.findFirstComponentItemById(id) ?? null;
   }
@@ -214,28 +203,17 @@ export class Workspace {
   }
 
   /**
-   * Put closed window `id` back: as a tab beside the windows it shares a
-   * stack with, else in a stack of its own above the one it sits over, else in
-   * a column of its own beside the visualiser.
+   * Put closed window `id` back: as a tab beside another that is open, or else
+   * in a column of its own beside the visualiser.
    */
   _reopen(id) {
     const config = windowConfig(id);
-    const rule = REOPEN[id] || { tabs: [], above: [] };
-    for (const sibling of rule.tabs) {
-      const item = this._find(sibling);
-      if (item?.parent?.isStack) {
-        item.parent.addItem(config);
-        return this._find(id);
-      }
-    }
-    for (const below of rule.above) {
-      const stack = this._find(below)?.parent;
+    for (const sibling of WindowRegistry.ids()) {
+      if (sibling === 'visualiser') continue;
+      const stack = this._find(sibling)?.parent;
       if (!stack?.isStack) continue;
-      if (stack.parent?.isColumn) {
-        stack.parent.addItem({ type: 'stack', content: [config] }, stack.parent.contentItems.indexOf(stack));
-        return this._find(id);
-      }
-      return this._rewrite(id, root => splitAbove(root, below, config));
+      stack.addItem(config);
+      return this._find(id);
     }
     const visualiser = this._find('visualiser')?.parent;
     const row = visualiser?.parent;
@@ -246,18 +224,12 @@ export class Workspace {
     }
     // The visualiser's stack is the whole dock: GoldenLayout folds a row away
     // when one item is left in it. A row again, on the layout as saved.
-    return this._rewrite(id, root => ({
-      type: 'row',
-      content: [{ ...root, size: `${100 - parseFloat(SIDE_SIZE)}%` }, { type: 'stack', size: SIDE_SIZE, content: [config] }],
-    }));
-  }
-
-  /** Load the layout as saved, its root changed by `change`, to open window `id`. */
-  _rewrite(id, change) {
     const layout = LayoutConfig.fromResolved(this._gl.saveLayout());
-    const root = change(layout.root);
-    if (!root) return null;
-    layout.root = root;
+    layout.root = {
+      type: 'row',
+      content: [{ ...layout.root, size: `${100 - parseFloat(SIDE_SIZE)}%` },
+                { type: 'stack', size: SIDE_SIZE, content: [config] }],
+    };
     this._gl.loadLayout(layout);
     return this._find(id);
   }
@@ -339,29 +311,6 @@ function sizeAdded(row, added, percent) {
   for (const item of rest) item.size = (item.size / total) * (100 - percent);
   added.size = percent;
   row.updateSize(false);
-}
-
-/**
- * In `root`, the stack holding window `anchor` replaced by a column of a new
- * stack of `entry` above it. Null when the anchor is not found.
- */
-function splitAbove(root, anchor, entry) {
-  const holds = item => item?.type === 'stack' && (item.content || []).some(c => c.componentType === anchor);
-  let found = false;
-  const visit = item => {
-    if (!item || typeof item !== 'object') return item;
-    if (holds(item)) {
-      found = true;
-      return {
-        type: 'column',
-        size: item.size,
-        content: [{ type: 'stack', size: '40%', content: [entry] }, { ...item, size: '60%' }],
-      };
-    }
-    return item.content ? { ...item, content: item.content.map(visit) } : item;
-  };
-  const changed = visit(root);
-  return found ? changed : null;
 }
 
 function decorateWindow(item) {

@@ -7,18 +7,12 @@ import { ResultsPanel } from './components/ResultsPanel.js';
 import { CapturePanel } from './components/CapturePanel.js';
 import { MainCanvas }   from './components/MainCanvas.js';
 import { Transport }    from './components/Transport.js';
-import { VoicePanel }   from './components/VoicePanel.js';
-import { VoiceQueue }   from './components/VoiceQueue.js';
-import { VoiceInstruct } from './components/VoiceInstruct.js';
-import { VoiceKeys }    from './components/VoiceKeys.js';
-import { VoiceTranscript } from './components/VoiceTranscript.js';
-import { TranscriptPane } from './components/TranscriptPane.js';
-import { takeWords }      from './components/takeWords.js';
+import { Voice }        from './components/Voice.js';
+import { takeWords }    from './components/takeWords.js';
 import { Capabilities, adaptHint, markOff } from './components/Capabilities.js';
 import { PanelKeys }    from './components/PanelKeys.js';
 import { setlist }      from './config/setlists.js';
 import { Workspace }    from './layout/workspace.js';
-import { PanelsMenu }   from './layout/PanelsMenu.js';
 
 // Must match MainCanvas.js LABEL_W — used for p5 playhead pixel calculation.
 const LABEL_W = 28;
@@ -32,7 +26,6 @@ const workspace = new Workspace(document.getElementById('dock'), {
   note:   document.getElementById('layout-note'),
 });
 workspace.create();
-new PanelsMenu(document.getElementById('panels-button'), document.getElementById('panels-menu'), workspace).mount();
 
 // ─── p5 sketch ───────────────────────────────────────────────────────────────
 const sketchEl = document.getElementById('sketch');
@@ -48,12 +41,10 @@ const mainCanvas = new MainCanvas(document.getElementById('piano-roll-canvas'));
 const transport  = new Transport(document.getElementById('transport'), mainCanvas);
 transport.mount();
 
-// ─── Results panel ───────────────────────────────────────────────────────────
-const resultsPanel = new ResultsPanel(document.getElementById('results-panel'), mainCanvas,
-                                      workspace.window('results'));
+// ─── The Library: the recordings, and the pipeline's results ─────────────────
+const resultsPanel = new ResultsPanel(document.getElementById('results-panel'), mainCanvas);
 resultsPanel.mount();
 
-// ─── Capture / library panel ─────────────────────────────────────────────────
 const capturePanel = new CapturePanel(
   document.getElementById('capture-panel'),
   mainCanvas,
@@ -61,33 +52,12 @@ const capturePanel = new CapturePanel(
 );
 capturePanel.mount();
 
-// ─── Voice conversation ──────────────────────────────────────────────────────
-const voicePanel = new VoicePanel(document.getElementById('voice-panel'), { window: workspace.window('voice') });
-voicePanel.mount();
-const voiceQueue = new VoiceQueue(document.querySelector('#voice-panel .voice-queue'), voicePanel);
-voiceQueue.mount();
-const voiceInstruct = new VoiceInstruct(
-  document.getElementById('voice-instruct'),
-  document.querySelector('#voice-panel .voice-instruct'),
-  voicePanel,
-);
-voiceInstruct.mount();
-// While qmcp cannot be reached, Instruct by voice says so quietly rather than the page failing loudly.
-document.addEventListener('joe:qmcp', e => {
-  const button = document.getElementById('voice-instruct');
-  button.classList.toggle('is-unreachable', !e.detail.reachable);
-  button.title = e.detail.reachable ? '' : 'qmcp is not reachable: start `qmcp serve`; QMCP_URL moves where the dev server looks';
-});
-const voiceKeys = new VoiceKeys(document.querySelector('#voice-panel .voice-controls'), voicePanel);
-voiceKeys.mount();
-const voiceTranscript = new VoiceTranscript(document.querySelector('#voice-panel .voice-transcript'), voicePanel);
-voiceTranscript.mount();
-// The whole exchange, readable in full in a window beside the piano roll (T).
-const transcriptPane = new TranscriptPane(document.getElementById('transcript-pane'), voicePanel,
-                                          { window: workspace.window('transcript') });
+// ─── Voice ───────────────────────────────────────────────────────────────────
+const voiceWindow = workspace.window('voice');
+const voice = new Voice(document.getElementById('voice-panel'), voiceWindow);
 // A take shown on the visualiser: its recording on the transport and the
 // spectrum, its words on the piano roll's timeline, played from the start.
-transcriptPane.onShow = entry => {
+voice.transcript.onShow = entry => {
   const words = takeWords(entry);
   mainCanvas.clearNotes();
   mainCanvas.setWords(words, words.length ? words[words.length - 1].end : 0);
@@ -95,9 +65,9 @@ transcriptPane.onShow = entry => {
                  { unavailable: 'recording not kept' });
   transport.play();
 };
-transcriptPane.mount();
-document.getElementById('transcript-toggle')
-  .addEventListener('click', () => transcriptPane.toggle());
+voice.mount();
+document.getElementById('voice-toggle')
+  .addEventListener('click', () => voiceWindow.toggle());
 
 // ─── First-run hint ───────────────────────────────────────────────────────────
 {
@@ -285,15 +255,13 @@ document.addEventListener('joe:notesCleared', () => {
 // Group 4 — panel toggles
 document.getElementById('capture-toggle')
   .addEventListener('click', () => capturePanel.toggle());
-document.getElementById('results-toggle')
-  .addEventListener('click', () => resultsPanel.toggle());
-// L the Library, A the Results, Esc closes them and the transcript (T is the pane's own).
-new PanelKeys({ library: capturePanel, results: resultsPanel, transcript: transcriptPane }).mount();
+// L the Library, V the Voice window; Esc closes them.
+new PanelKeys({ library: capturePanel, voice: voiceWindow }).mount();
 
 // ─── What this joe serves ─────────────────────────────────────────────────────
 // Read once from /api/health. A control whose capability is off is greyed, its
-// tooltip naming the setting; Library and Transcript still open, to say so, and
-// the first-run hint keeps the steps that work.
+// tooltip naming the setting; Library and Voice still open, to say so, and the
+// first-run hint keeps the steps that work.
 const capabilities = new Capabilities();
 
 // Live keeps its take in the library; Backend records with joe's microphone.
@@ -305,7 +273,8 @@ function _syncLive() {
 
 capabilities.load().then(() => {
   markOff(document.getElementById('capture-toggle'), capabilities.off('library'));
-  markOff(document.getElementById('transcript-toggle'), capabilities.off('transcripts'));
+  markOff(document.getElementById('voice-toggle'), capabilities.off('transcripts'));
+  voice.limit(capabilities);
   const fetchLatest = document.querySelector('[data-testid="fetch-latest"]');
   markOff(fetchLatest, capabilities.off('library'));
   fetchLatest.disabled = capabilities.off('library').length > 0;
@@ -354,5 +323,5 @@ document.addEventListener('joe:resultsReady', async (e) => {
   await resultsPanel.fetchLatest();
   const name = e.detail?.filename;
   if (name) _activateAudio(name, `/api/audio/${encodeURIComponent(name)}`);
-  resultsPanel.open();
+  capturePanel.open();
 });

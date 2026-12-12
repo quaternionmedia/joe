@@ -53,7 +53,7 @@ Nearest automated check: `tests/test_control.py` and
 2. Expect two rising notes just before the microphone opens and one lower note
    once the take has ended, on the output `JOE_OUTPUT_DEVICE` (or
    `VOX_OUTPUT_DEVICE`) names, else the default.
-3. Play the take back from the transcript pane (**Show**): the rising notes
+3. Play the take back from the Voice window (**Show**): the rising notes
    are not in the recording.
 
 Nearest automated check: `tests/test_control.py` checks when a cue is asked

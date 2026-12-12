@@ -52,7 +52,9 @@ def test_serve_starts_the_api_then_vite_on_the_ports_given(tmp_path, monkeypatch
     assert asked == ["http://127.0.0.1:18431/api/health"]  # Vite waits for the API
     assert web.argv == ["node", str(vite), "--host", "127.0.0.1", "--port", "18430", "--strictPort"]
     assert web.kwargs["env"]["JOE_API_URL"] == "http://127.0.0.1:18431"
+    # The page asks qmcp through Vite here, and through joe at the API's own port.
     assert web.kwargs["env"]["QMCP_URL"] == "http://127.0.0.1:18432"
+    assert api.kwargs["env"]["QMCP_URL"] == "http://127.0.0.1:18432"
     assert (tmp_path / "state").is_dir()
 
 

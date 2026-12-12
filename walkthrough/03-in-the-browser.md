@@ -125,19 +125,16 @@ True
 They are the four notes the fixture plays. The panel counts them, and the
 transport has the recording loaded to play. The piano roll has drawn them in
 white, which is Raw's colour, read off the canvas itself rather than taken on
-trust. The Library and Results are windows docked beside the visualiser, and
-the roll narrowed to make room for them. Both are then closed, and the picture
-waits until the roll fills the dock again rather than for a number of
-milliseconds:
+trust. The Library is a window docked beside the visualiser, and the roll
+narrowed to make room for it. It is then closed, and the picture waits until
+the roll fills the dock again rather than for a number of milliseconds:
 
 ```python
 >>> painted(page, 'a > 150 && r > 200 && g > 200 && b > 200') > 0
 True
 >>> page.locator('#piano-roll-canvas').bounding_box()['width'] < full - 100
 True
->>> page.get_by_test_id('results-toggle').click()
->>> page.get_by_test_id('capture-close').click()
->>> page.get_by_test_id('results-panel').wait_for(state='hidden')
+>>> page.get_by_test_id('capture-toggle').click()
 >>> page.get_by_test_id('capture-panel').wait_for(state='hidden')
 >>> until(page, "() => Math.abs(document.getElementById('piano-roll-canvas')"
 ...             f".getBoundingClientRect().width - {full}) < 1")

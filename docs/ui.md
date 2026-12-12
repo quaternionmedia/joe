@@ -1,7 +1,8 @@
 # joe's page
 
-The page joe serves at `http://localhost:3000/joe/` (`uv run joe dev`): a dock
-of windows, and below it the first-run hint and the transport.
+The page joe serves at `/joe/` on its API's port (`uv run joe backend --allow
+all`), or from the dev server at `http://localhost:3000/joe/` (`uv run joe
+dev`): a dock of windows, and below it the first-run hint and the transport.
 
 ## The window
 
@@ -9,28 +10,24 @@ of windows, and below it the first-run hint and the transport.
 (`src/layout/`). The first-run hint and the transport sit below the dock, not in
 it, so nothing is drawn over the piano roll's last lines.
 
-**The default arrangement** is the visualiser alone. A window opens beside it:
-Library, Results and Transcript as tabs of one stack, in a column to the right
-of the visualiser; Voice in a stack of its own above them, so a conversation and
-its transcript are both on screen.
+**The default arrangement** is the visualiser alone. The other windows open in
+one column to the right of it, as tabs of one stack.
 
-**Opening and closing.** The transport's window buttons -- ♫ **Library**, ▤
-**Results** and ¶ **Transcript**, each named in its tooltip -- or `L`, `A` and
-`T`, each open their window, bring it to the front when another tab is over it,
-and close it when it is in front. `Esc` closes the Library, the Results and the
-Transcript. The **Panels** menu (▦, after those buttons) lists every window,
-marks the closed ones, opens the one chosen, and resets the layout.
+**Opening and closing.** The transport's **Library** and **Voice** buttons, or
+`L` and `V`, each open their window, bring it to the front when another tab is
+over it, and close it when it is in front. `Esc` closes both, which is the
+default arrangement again.
 
-**Windows that come forward.** Results opens when the pipeline finishes
-(**Library → Process**). Voice opens when a conversation starts, unless it is
-open already: a tab put in front of it stays in front. A Voice window the
-conversation opened closes once the exchange is over and nothing in it is
-waiting; one opened from the Panels menu stays.
+**Windows that come forward.** The Library comes forward when the pipeline
+finishes (**Process**), its results in it. Voice opens when a conversation
+starts, and when something new waits on a person in qmcp, unless it is open
+already: a tab put in front of it stays in front. A Voice window opened this
+way closes once the exchange is over and nothing in it is waiting; one opened
+by its button or its key stays.
 
 **Arranging.** A tab dragged to another stack joins it, and dragged to an edge
 splits it; a splitter between windows resizes them; **Maximise** gives a stack
-the dock. A tab's ✕, or `Delete` on a focused tab, closes its window; so do the
-Library's and the Transcript's own × in their headers. With a tab
+the dock. A tab's ✕, or `Delete` on a focused tab, closes its window. With a tab
 focused, `Enter` or `Space` shows it, and the arrow keys, `Home` and `End` move
 along its stack's tabs. The visualiser cannot be closed.
 
@@ -40,12 +37,12 @@ its room.
 
 **The saved arrangement** is kept in this browser's localStorage under
 `joe.layout.v1`, a quarter of a second after a change and as the page goes. It
-is read before the dock is built: one that is not JSON, names a window this
-version does not have, shows a window twice or not under its id, has windows
-popped out, or has no visualiser is dropped for the default, and a note at the
-top of the page says why. **Reset layout** forgets it. A Voice window the
-conversation opened is left out of it, so a reload does not bring it back
-empty; one the person opened from the Panels menu is kept.
+is read before the dock is built: a window this version does not have is left
+out of it, and one that is not JSON, shows a window twice or not under its id,
+has windows popped out, or has no visualiser is dropped for the default, and a
+note at the top of the page says why. A Voice
+window that opened itself is left out of it, so a reload does not bring it back
+empty; one the person opened is kept.
 
 ## Windows
 
@@ -59,30 +56,38 @@ closed, and its canvases take the window's size.
 
 ### Library
 
-Id `library`. The recordings in `Data/Audio/`, each with **Play** and
-**Process**, **Refresh** to read them again, and why a file could not be
-processed. While joe's library is off it says so, with a link to
-[security.md](security.md).
+Id `library`. Two sections, the first scrolling so the second stays in view:
 
-### Results
-
-Id `results`. What the pipeline found: **Fetch Latest** and **Load JSON**, the
-track, its note count, and the legend of the piano roll's colours.
-
-### Transcript
-
-Id `transcript`. The whole spoken exchange, oldest first: each question as it
-was asked and each take as it was heard, its struck words crossed out, with how
-sure the transcriber was and how it was labelled, and **Show** to put a take on
-the visualiser. **What can be said** lists the words the conversation and joe
-listen for.
+- **Recordings**, the files in `Data/Audio/`, newest first, each with **Play**
+  and **Process**; the one loaded on the transport is highlighted. **Refresh**
+  reads them again, and a file that could not be processed says why. While
+  joe's library is off it says so, with a link to [security.md](security.md).
+- **Results**, what the pipeline found: the track, its note count, and the
+  legend of the piano roll's colours. **Fetch Latest** shows the newest there
+  is, and **Load JSON** one from a file.
 
 ### Voice
 
-Id `voice`. The conversation as it goes: whose turn it is, the microphone's
-level, the take being written, the question's options as buttons, **Repeat**
-(`R`), **Stop** (`Shift`+`Esc`) and the held `~` that keeps the turn open,
-qmcp's queue, and what **Instruct by voice** recorded.
+Id `voice`. Talking with whatever asks, and reading back what was said:
+
+- whose turn it is, and the microphone's level;
+- the whole spoken exchange, oldest first: each question as it was asked and
+  each take as it was heard, its struck words crossed out, with how sure the
+  transcriber was and how it was labelled. The words of a take still being
+  written are struck by a click, the last of them by `Backspace`. **Show** puts
+  a take on the visualiser;
+- **What can be said**, the words the conversation and joe listen for;
+- the question's options as buttons, **Repeat** (`R`), **Stop** (`Shift`+`Esc`)
+  and the held `~` that keeps the turn open;
+- what waits on a person in qmcp, with **Answer by voice**;
+- **Instruct by voice**, one spoken instruction into qmcp's inbox, and what came
+  of it.
+
+**On its own.** `/joe/voice/` is this window alone, the size of the browser's,
+for another program on this machine to show in a frame. It has no visualiser,
+so a take has no **Show**. The microphone is the one on the machine joe runs
+on, so a frame needs no permission for one. Its keys work while it has the
+focus.
 
 ## The transport
 
@@ -99,8 +104,10 @@ The bar along the bottom, left to right:
   and **×** to eject it. joe plays one recording at a time: Library → Play, a
   recording stopping, and the pipeline finishing each load theirs, and the
   Library highlights it.
-- ♫ **Library**, ▤ **Results**, ¶ **Transcript** and ▦ **Panels**, the windows.
-- **Instruct by voice**, one spoken instruction into qmcp's inbox.
+- **Library** and **Voice**, the windows.
+
+In a browser window narrower than 1024 px, playback takes a row of its own under
+the rest, and the dock gives up the room.
 
 ## What the window does not have
 

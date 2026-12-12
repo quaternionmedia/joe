@@ -7,7 +7,8 @@ analysis, under `/api/media`, has its own page: [media.md](media.md).
 **Base URL (local dev):** `http://localhost:8000`
 
 The Vite dev server proxies `/api/*` to this address, so the browser can call all endpoints
-directly when both servers are running via `joe dev`.
+directly when both servers are running via `joe dev`. The same server serves the page at
+[`/joe/`](#the-page), where the endpoints need no proxy.
 
 > **joe has no authentication.** Whatever reaches its port can use every route that is
 > on: run it on loopback, on one machine you trust. [security.md](security.md) is the
@@ -16,7 +17,7 @@ directly when both servers are running via `joe dev`.
 ## Capabilities
 
 Every route but the health check, the vocabulary and FastAPI's own `/openapi.json`,
-`/docs` and `/redoc` belongs to a **capability**, named under its heading below. A
+`/docs` and `/redoc`, and the page, belongs to a **capability**, named under its heading below. A
 route whose capability is off answers `403`, with a `detail` naming the setting that
 turns it on, before judging anything it was asked:
 
@@ -27,7 +28,7 @@ turns it on, before judging anything it was asked:
 | Capability | Setting | In a fresh joe | Routes |
 | --- | --- | --- | --- |
 | `media` | `JOE_ALLOW_MEDIA` | on | `/api/media/*` ([media.md](media.md)) |
-| `microphone` | `JOE_ALLOW_MICROPHONE` | off | `/api/capture/*`, `/api/voice/devices`, `listen`, `watch`, `unwatch`, `level`, `answer`, `hold`, `strike`, `control`, and `POST /api/voice/conversation` |
+| `microphone` | `JOE_ALLOW_MICROPHONE` | off | `/api/capture/*`, `/api/voice/devices`, `listen`, `watch`, `unwatch`, `level`, `answer`, `hold`, `strike`, `control`, and `POST /api/voice/conversation`; `/v1/*` ([the page](#the-page)) |
 | `transcripts` | `JOE_ALLOW_TRANSCRIPTS` | off | `GET /api/voice/conversation`, `/conversation/state`, `/history`, `/transcript`, `/takes/{take}/audio` |
 | `library` | `JOE_ALLOW_LIBRARY` | off | `/api/audio/*`, `/api/voice/transcribe`, `/api/run`, `/api/run/{filename}`, `/api/results/latest`, `/api/pieces/*` |
 | `family` | `JOE_ALLOW_FAMILY` | off | `/family/*` ([the performing family](#the-performing-family)) |
@@ -114,7 +115,8 @@ curl http://localhost:8000/api/results/latest
 
 Runs the pipeline, `python main.py`, on recordings in `Data/Audio/` and returns its
 output: the newest, unless `files` names others or `all` asks for every one. Blocks
-until the pipeline completes (can take tens of seconds for large audio files).
+until the pipeline completes, which takes minutes for a long recording, and stops it
+after half an hour.
 
 **Query params**
 
@@ -167,7 +169,7 @@ Run the pipeline on one file in `Data/Audio/`, named to `main.py`.
 | --- | --- |
 | `404` | File not found in `Data/Audio/`, or `filename` is not a bare name (contains a path separator, `..` or a NUL byte, or ends in a dot or space) |
 | `200` + `returncode: 1` | Unsupported format — check `stderr` for details |
-| `200` + `returncode: -1` | Subprocess failed to start or communicate — check `stderr` |
+| `200` + `returncode: -1` | Subprocess failed to start or communicate, or was stopped after half an hour — check `stderr` |
 | `200` + `returncode != 0` | Pipeline crashed — check `stderr` for Python traceback |
 
 Supported pipeline formats: `.wav`, `.webm`, `.mp3`, `.ogg`, `.flac`. WebM decoding requires **ffmpeg** to be installed and on `PATH` (librosa uses it via audioread). WAV, MP3, OGG, and FLAC work without ffmpeg.
@@ -894,6 +896,32 @@ to run it beside alfred.
 
 ---
 
+## The page
+
+`GET /joe/` is [joe's page](ui.md), from the `dist/` that `npm run build` makes; `GET /`
+leads there. Until it is built, `/joe/` answers `503` with the commands that build it, and a
+page built while joe runs is served at once. `GET /joe/voice/` is its Voice window alone, for
+another program to show in a frame. Other pages on this machine may show either in a frame,
+and no other may (`Content-Security-Policy: frame-ancestors`).
+
+### `/v1/*`
+
+Capability: `microphone`
+
+What the page's Voice window asks of qmcp, passed on to the qmcp at `QMCP_URL`
+(`http://127.0.0.1:3141`) with its query alone, and qmcp's answer passed back:
+
+| Route | What it asks |
+| --- | --- |
+| `GET /v1/human/requests` | What is waiting on a person |
+| `POST /v1/human/requests/{request_id}/voice`, `GET /v1/human/voice` | To ask one of them aloud, and how that is going |
+| `POST /v1/instructions/voice`, `GET /v1/instructions/voice` | To take an instruction aloud, and how that is going |
+| `GET /v1/instructions` | The instructions recorded |
+| `GET /v1/voice/vocabulary` | qmcp's own spoken words |
+
+`403` for a caller beyond this machine's loopback; `502` when qmcp does not answer. No other
+route of qmcp's is passed on: an answer or an instruction in text is qmcp's own to take.
+
 ## The performing family
 
 A hub -- ShowRunner, firing a show's cues -- delivers joe its part of a cue's
@@ -1057,8 +1085,8 @@ curl -X POST http://localhost:8000/api/capture/stop
 # 3. Process a specific recording
 curl -X POST http://localhost:8000/api/run/capture_20240101_120000.wav
 
-# 4. View results — "Results" -> "Fetch Latest"
-#    (auto-opens after clicking "Process" in the Library panel)
+# 4. View results — "Library" -> "Fetch Latest"
+#    (shown there by themselves after clicking "Process")
 
 # 5. Drop audio into Data/Audio/ and run the pipeline on every recording there
 curl -X POST "http://localhost:8000/api/run?all=true"

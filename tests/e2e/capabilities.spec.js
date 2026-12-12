@@ -32,14 +32,14 @@ async function pageHasRead(page) {
   await expect(page.getByTestId('capture-toggle')).toHaveAttribute('data-own-title', /.*/);
 }
 
-test('a joe serving the media API alone greys Library, Transcript and Live, each naming its setting', { tag: '@music-page' }, async ({ page }) => {
+test('a joe serving the media API alone greys Library, Voice and Live, each naming its setting', { tag: '@music-page' }, async ({ page }) => {
   await serve(page, FRESH);
   await page.goto('/');
 
   await expect(page.getByTestId('capture-toggle')).toHaveClass(/is-off/);
   await expect(page.getByTestId('capture-toggle'))
     .toHaveAttribute('title', 'Off on this joe: JOE_ALLOW_LIBRARY=1 turns it on');
-  await expect(page.getByTestId('transcript-toggle'))
+  await expect(page.getByTestId('voice-toggle'))
     .toHaveAttribute('title', 'Off on this joe: JOE_ALLOW_TRANSCRIPTS=1 turns it on');
 
   await page.getByTestId('start-button').click();
@@ -59,7 +59,7 @@ test('a joe serving everything greys nothing, and Live opens once audio starts',
   await pageHasRead(page);
   await expect.poll(() => page.evaluate(() => document.querySelectorAll('[data-off]').length)).toBe(0);
 
-  await expect(page.getByTestId('transcript-toggle')).toHaveAttribute('title', 'Transcript: the whole spoken exchange (T)');
+  await expect(page.getByTestId('voice-toggle')).toHaveAttribute('title', 'Voice: talk, and read back what was said (V)');
   await expect(page.getByTestId('capture-toggle')).not.toHaveClass(/is-off/);
   await expect(page.getByTestId('live-toggle')).toBeDisabled();  // until Joe, go!
   await page.getByTestId('start-button').click();
@@ -73,10 +73,10 @@ test('with no backend nothing is greyed: no backend is a normal way to run the p
 
   await expect(page.getByTestId('live-toggle')).toBeEnabled();
   await expect(page.getByTestId('capture-toggle')).not.toHaveClass(/is-off/);
-  await expect(page.getByTestId('transcript-toggle')).not.toHaveClass(/is-off/);
+  await expect(page.getByTestId('voice-toggle')).not.toHaveClass(/is-off/);
 });
 
-test('the Library and the transcript each say what is off, in a sentence with a link', { tag: '@music-page' }, async ({ page }) => {
+test('the Library and the Voice window each say what is off, in a sentence with a link', { tag: '@music-page' }, async ({ page }) => {
   await serve(page, FRESH);
   await page.goto('/');
 
@@ -86,11 +86,15 @@ test('the Library and the transcript each say what is off, in a sentence with a 
     + 'read and add recordings. docs/security.md');
   await expect(library.getByRole('link')).toHaveAttribute('href', SECURITY_URL);
 
-  await page.keyboard.press('t');
+  await page.keyboard.press('v');
   const transcripts = page.getByTestId('off-transcripts');
   await expect(transcripts).toHaveText('The transcripts are off. Turning them on lets anything that reaches '
     + 'this port read every conversation joe has heard. docs/security.md');
   await expect(transcripts.getByRole('link')).toHaveAttribute('href', SECURITY_URL);
+  // An instruction needs the microphone.
+  await expect(page.getByTestId('voice-instruct')).toBeDisabled();
+  await expect(page.getByTestId('voice-instruct'))
+    .toHaveAttribute('title', 'Off on this joe: JOE_ALLOW_MICROPHONE=1 turns it on');
 });
 
 test('Fetch Latest is greyed while the library is off, and a refusal it meets anyway says so', { tag: '@music-page' }, async ({ page }) => {
@@ -104,7 +108,7 @@ test('Fetch Latest is greyed while the library is off, and a refusal it meets an
   await page.unrouteAll();
   await serve(page, null);
   await page.goto('/');
-  await page.getByTestId('results-toggle').click();
+  await page.getByTestId('capture-toggle').click();
   await page.getByTestId('fetch-latest').click();
   await expect(page.getByTestId('load-error')).toBeVisible();
   await expect(page.getByTestId('load-error').getByTestId('off-library')).toContainText('The library is off.');
@@ -119,17 +123,17 @@ test('the first-run hint keeps the steps that work and says what --allow turns o
   await expect(steps).toHaveCount(1);
   await expect(steps).toHaveText('1. Joe, go! — start audio');
   const said = page.getByTestId('hint-off');
-  await expect(said).toHaveText('--allow library turns on recording, the pipeline and results (docs/security.md)');
+  await expect(said).toHaveText('--allow library turns on recording and the pipeline (docs/security.md)');
   await expect(said.getByRole('link')).toHaveAttribute('href', SECURITY_URL);
 });
 
-test('on a joe serving everything the first-run hint keeps all four steps', { tag: '@music-page' }, async ({ page }) => {
+test('on a joe serving everything the first-run hint keeps all three steps', { tag: '@music-page' }, async ({ page }) => {
   await serve(page, ALL);
   await page.goto('/');
   await pageHasRead(page);
   await expect.poll(() => page.evaluate(() => document.querySelectorAll('[data-off]').length)).toBe(0);
 
-  await expect(page.locator('#first-run-hint .hint-step')).toHaveCount(4);
+  await expect(page.locator('#first-run-hint .hint-step')).toHaveCount(3);
   await expect(page.getByTestId('hint-off')).toBeHidden();
 });
 

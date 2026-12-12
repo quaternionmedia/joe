@@ -17,7 +17,7 @@ uv run joe dev
 
 # Or start separately (useful for isolating issues):
 uv run joe frontend                  # Vite only → http://localhost:3000/joe
-uv run joe backend --allow library   # API only  → http://localhost:8000/api/health
+uv run joe backend --allow library   # API, and the page as built → http://127.0.0.1:8000/joe/
 
 # Run the pipeline
 uv run joe run
@@ -27,7 +27,7 @@ uv run joe run
 
 1. Drop audio into `Data/Audio/`
 2. `uv run joe run` → generates `Data/Output/<timestamp>/Process_Data_*.json`
-3. In the browser: open **Results** panel → click **Fetch Latest**
+3. In the browser: open the **Library** → click **Fetch Latest**
 4. If "Fetch Latest" shows an error, check the API server is running and visit
    `http://localhost:8000/api/results/latest` directly to inspect the response.
 
@@ -40,15 +40,14 @@ server -- is a page in [paths/](paths/README.md).
 
 ## UI Control Groups
 
-The bottom transport bar has five groups, left to right:
+The bottom transport bar has four groups, left to right:
 
 | Group | Controls | Purpose |
 | --- | --- | --- |
 | **1. Audio context** | `Joe, go!` | Resumes the Web Audio context (required once per page load). Turns green when active. |
 | **2. Live capture** | `Browser mic\|joe's mic` select + `Live` button + red dot | Sets where Live records from; `Live` starts/stops recording. Disabled until **Joe, go!** is clicked. |
 | **3. Transport** | `LIVE\|RESULTS` badge + `Play` + `Stop` + scrub + time + filename + `×` | Plays back a loaded audio file; badge shows canvas mode. Play/Stop disabled while recording. `×` ejects the current source. |
-| **4. Windows** | `♫` Library + `▤` Results + `¶` Transcript + `▦` Panels | Each opens its window beside the visualiser, or closes it when it is in front; `▦`, the Panels menu, lists every window and resets the layout. [ui.md](ui.md) describes the dock. |
-| **5. Voice** | `Instruct by voice` | One spoken instruction into qmcp's inbox; the outcome shows in the voice panel. |
+| **4. Windows** | `Library` + `Voice` | Each opens its window beside the visualiser, or closes it when it is in front. [ui.md](ui.md) describes the dock and what each window holds. |
 
 **Dependency chain:**
 

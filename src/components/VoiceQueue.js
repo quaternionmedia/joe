@@ -5,7 +5,8 @@
  * first, and offers the oldest request. The button asks qmcp to put that
  * request to the person aloud; qmcp runs the dialog and joe's microphone
  * hears the answer, so the voice panel above shows the whole turn. Nothing is
- * spoken until the person presses the button.
+ * spoken until the person presses the button. A request that begins to wait
+ * opens the Voice window; closed, it stays closed until another does.
  *
  * Whether qmcp answers is told to the page once each time it changes, as a
  * `joe:qmcp` event with `{ reachable }`. While the page is hidden nothing is
@@ -34,6 +35,7 @@ export class VoiceQueue {
     this._note    = el.querySelector('[data-testid="voice-queue-note"]');
     this._button  = el.querySelector('[data-testid="voice-answer"]');
     this.pending  = [];
+    this._seen    = new Set();   // the ids of what was waiting when last read
     this.running  = false;
     this._retryMs = POLL_MS;
     this._timer   = null;
@@ -119,8 +121,10 @@ export class VoiceQueue {
       : '';
     this._button.hidden = !first;
     this._button.disabled = this.running || !first;
-    if (first || this._note.textContent) this._panel.reveal();
-    else this._panel.settle();
+    const arrived = requests.some(request => !this._seen.has(request.id));
+    this._seen = new Set(requests.map(request => request.id));
+    if (arrived) this._panel.reveal();
+    else if (!first && !this._note.textContent) this._panel.settle();
   }
 
   async _poll() {

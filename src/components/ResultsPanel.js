@@ -1,24 +1,24 @@
 import { offNote } from './Capabilities.js';
 
 /**
- * ResultsPanel — the Results window: the pipeline's JSON output.
+ * ResultsPanel — the Library window's Results: the pipeline's JSON output.
  *
  * Parsing and note rendering are delegated to MainCanvas.
- * This panel handles only metadata display and file/fetch controls.
+ * This section handles only metadata display and file/fetch controls.
  */
 export class ResultsPanel {
   /**
    * @param {HTMLElement} el         - #results-panel container
    * @param {MainCanvas}  mainCanvas
    */
-  constructor(el, mainCanvas, window) {
+  constructor(el, mainCanvas) {
     this._el         = el;
     this._mainCanvas = mainCanvas;
-    this._window     = window;
     this._fileInput  = el.querySelector('[data-testid="file-input"]');
     this._errorEl    = el.querySelector('[data-testid="load-error"]');
     this._parseError = this._errorEl?.textContent || '';
     this._metaEl     = el.querySelector('[data-testid="results-meta"]');
+    this._legendEl   = el.querySelector('[data-testid="results-legend"]');
     this._onFileChange = this._onFileChange.bind(this);
   }
 
@@ -27,15 +27,6 @@ export class ResultsPanel {
     const fetchBtn = this._el.querySelector('[data-testid="fetch-latest"]');
     if (fetchBtn) fetchBtn.addEventListener('click', () => this.fetchLatest());
   }
-
-  toggle() { this._window.toggle(); }
-
-  get isOpen() { return this._window.isOpen; }
-
-  /** The Results window, opened or brought to the front. */
-  open() { this._window.show(); }
-
-  close() { this._window.close(); }
 
   async fetchLatest() {
     try {
@@ -119,6 +110,7 @@ export class ResultsPanel {
       line(`Track${tracks.length !== 1 ? 's' : ''}: ${tracks.join(', ') || '—'}`),
       line(`Notes: ${notes.length} events across ${types.join(', ')}`),
     );
+    this._legendEl.hidden = false;
   }
 
   /** Show `said` where results would be: by default, that the file did not parse. */
@@ -126,6 +118,7 @@ export class ResultsPanel {
     this._errorEl.replaceChildren(said);
     this._errorEl.hidden = false;
     this._metaEl.innerHTML = '';
+    this._legendEl.hidden = true;
     this._mainCanvas.clearNotes();
     document.dispatchEvent(new CustomEvent('joe:notesCleared'));
   }

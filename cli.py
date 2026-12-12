@@ -3,8 +3,8 @@ Joe CLI - dev launcher for the Joe Audio Workbench.
 
 Usage (with uv):
     uv run joe frontend   # Vite dev server only  (localhost:3000)
-    uv run joe backend    # FastAPI server only    (127.0.0.1:8000): the media API alone
-    uv run joe dev        # Both servers together, every capability on, on loopback
+    uv run joe backend    # joe: its page and its API (127.0.0.1:8000), the media API alone on
+    uv run joe dev        # Both servers, for working on the page: every capability on, on loopback
     uv run joe run        # Run the pipeline once  (Data/Audio/ -> Data/Output/)
 
 joe has no authentication. `backend` serves the media API and nothing that
@@ -132,11 +132,18 @@ def frontend():
 
 @app.command()
 def backend(allow: Allow = None):
-    """Start the FastAPI backend API server (127.0.0.1:8000).
+    """Start joe, its page and its API (127.0.0.1:8000).
 
-    It serves the media API alone until `--allow` turns more on."""
+    It serves the media API alone until `--allow` turns more on. Where npm's
+    packages are installed, a page that is missing or older than src/ is built
+    first."""
+    from Modules import Page
+
     env = _api_env(allow)
     _disclaim()
+    if Page.standing() != "built" and (ROOT / "node_modules").is_dir():
+        subprocess.run([_npm, "run", "build"], cwd=ROOT, check=False)
+    _echo("The page -> http://127.0.0.1:8000/joe/")
     subprocess.run(
         _UVICORN,
         check=False,
@@ -149,7 +156,7 @@ def dev(allow: Allow = None):
     """Start both frontend and backend dev servers. Ctrl+C stops both.
 
     With no `--allow`, the API serves every capability -- the page's Library
-    and Results need `library`, its joe's mic capture and voice keys
+    needs `library`, its joe's mic capture and voice keys
     `microphone`, and its voice panel and transcript `transcripts` -- on
     loopback alone. A setting already in the environment is kept. With
     `--allow`, it serves what `backend` would: `--allow media` for the media
@@ -237,6 +244,8 @@ def serve(
     # the page's Origin, which the API refuses from any page it was not told of.
     api_env["JOE_ALLOWED_ORIGINS"] = ",".join(
         filter(None, [api_env.get("JOE_ALLOWED_ORIGINS"), f"http://{host}:{port}"]))
+    if qmcp_url:
+        api_env["QMCP_URL"] = qmcp_url
     state.mkdir(parents=True, exist_ok=True)
     api = f"http://{host}:{api_port}"
     _echo("joe has no authentication: whatever can reach the API's port is answered, with this "

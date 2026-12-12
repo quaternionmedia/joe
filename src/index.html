@@ -40,114 +40,42 @@
       </div>
     </div>
 
-    <!-- The Library window: recordings, and the pipeline -->
+    <!-- The Library window: the recordings, and what the pipeline found in one -->
     <div id="capture-panel" data-testid="capture-panel" class="capture-panel">
-      <div class="capture-header">
-        <span class="capture-title">Library</span>
-        <button data-testid="capture-close" type="button">x</button>
-      </div>
-      <div data-testid="capture-file" class="capture-file"></div>
-      <button data-testid="capture-process" type="button" hidden>Process with pipeline</button>
-      <div data-testid="capture-error" class="capture-error" hidden></div>
-      <div class="capture-library">
-        <div class="capture-library-header">
-          <span>Audio Files</span>
+      <section class="capture-library" aria-labelledby="library-recordings">
+        <div class="library-header">
+          <h2 id="library-recordings">Recordings</h2>
           <button data-testid="capture-refresh" type="button">Refresh</button>
         </div>
+        <div data-testid="capture-error" class="capture-error" hidden></div>
         <ul data-testid="capture-file-list"></ul>
-      </div>
+      </section>
+
+      <section id="results-panel" data-testid="results-panel" aria-labelledby="library-results">
+        <div class="library-header">
+          <h2 id="library-results">Results</h2>
+          <div class="library-actions">
+            <button id="fetch-latest" data-testid="fetch-latest" type="button">Fetch Latest</button>
+            <label class="file-label">
+              Load JSON
+              <input type="file" accept=".json" data-testid="file-input" />
+            </label>
+          </div>
+        </div>
+        <div id="load-error" data-testid="load-error" hidden>
+          Could not parse file — check it is a valid Process_Data JSON.
+        </div>
+        <div id="results-meta" data-testid="results-meta"></div>
+        <div class="piano-roll-legend" data-testid="results-legend" hidden>
+          <div class="legend-item"><div class="legend-swatch legend-raw"></div> Raw</div>
+          <div class="legend-item"><div class="legend-swatch legend-harmonic"></div> Harmonic</div>
+          <div class="legend-item"><div class="legend-swatch legend-percussive"></div> Percussive</div>
+        </div>
+      </section>
     </div>
 
-    <!-- The Results window: what the pipeline found -->
-    <div id="results-panel" data-testid="results-panel">
-      <div class="results-header">
-        <h2>Analysis Results</h2>
-        <div class="results-actions">
-          <button id="fetch-latest" data-testid="fetch-latest" type="button">Fetch Latest</button>
-          <label class="file-label">
-            Load JSON
-            <input type="file" accept=".json" data-testid="file-input" />
-          </label>
-        </div>
-      </div>
-      <div id="load-error" data-testid="load-error" hidden>
-        Could not parse file — check it is a valid Process_Data JSON.
-      </div>
-      <div id="results-meta" data-testid="results-meta"></div>
-      <div class="piano-roll-legend">
-        <div class="legend-item"><div class="legend-swatch legend-raw"></div> Raw</div>
-        <div class="legend-item"><div class="legend-swatch legend-harmonic"></div> Harmonic</div>
-        <div class="legend-item"><div class="legend-swatch legend-percussive"></div> Percussive</div>
-      </div>
-    </div>
-
-    <!-- ─── Voice conversation: a spoken exchange, live ────────────────── -->
-    <section id="voice-panel" data-testid="voice-panel" data-state="idle"
-             aria-label="Voice conversation">
-      <div class="voice-status" role="status" aria-live="polite">
-        <span class="voice-orb" aria-hidden="true"></span>
-        <span class="voice-words">
-          <span class="voice-label" data-testid="voice-label">Idle</span>
-          <span class="voice-hint" data-testid="voice-hint"></span>
-        </span>
-      </div>
-      <div class="voice-level" aria-hidden="true">
-        <div class="voice-level-fill"></div>
-        <div class="voice-level-gate"></div>
-      </div>
-      <ol class="voice-track" data-testid="voice-track" aria-hidden="true">
-        <li data-step="speaking">Ask</li>
-        <li data-step="listening">Listen</li>
-        <li data-step="hearing">Hear</li>
-        <li data-step="pausing">Pause</li>
-        <li data-step="transcribing">Read</li>
-        <li data-step="outcome">Answer</li>
-      </ol>
-      <ul class="voice-log" data-testid="voice-log"></ul>
-      <div class="voice-transcript" data-testid="voice-transcript" hidden
-           title="Click a word to strike it; Backspace strikes the last"></div>
-      <div class="voice-controls" data-testid="voice-controls">
-        <div class="voice-options" data-testid="voice-options" hidden></div>
-        <div class="voice-keys">
-          <button type="button" data-testid="voice-repeat" title="Say that again">Repeat <kbd>R</kbd></button>
-          <button type="button" data-testid="voice-stop" title="Stop listening">Stop <kbd>Shift</kbd>+<kbd>Esc</kbd></button>
-          <span class="voice-hold" data-testid="voice-hold">Hold <kbd>~</kbd> to keep talking</span>
-        </div>
-      </div>
-      <div class="voice-queue" data-testid="voice-queue" hidden>
-        <div class="voice-queue-head">
-          <span data-testid="voice-queue-count"></span>
-          <button type="button" data-testid="voice-answer">Answer by voice</button>
-        </div>
-        <div class="voice-queue-prompt" data-testid="voice-queue-prompt"></div>
-        <div class="voice-queue-note" data-testid="voice-queue-note"></div>
-      </div>
-      <div class="voice-instruct" data-testid="voice-instruct-outcome" hidden>
-        <div class="voice-instruct-note" data-testid="voice-instruct-note"></div>
-        <div class="voice-instruct-latest" data-testid="voice-instruct-latest" hidden>
-          <span class="voice-instruct-text" data-testid="voice-instruct-text"></span>
-          <span class="voice-instruct-meta">
-            <span data-testid="voice-instruct-project"></span>
-            <span class="voice-instruct-sep">·</span>
-            <span data-testid="voice-instruct-status"></span>
-          </span>
-        </div>
-      </div>
-    </section>
-
-    <!-- The whole spoken exchange, readable in full; T opens and closes it -->
-    <aside id="transcript-pane" data-testid="transcript-pane" aria-label="Transcript">
-      <header class="tp-head">
-        <span class="tp-title">Transcript</span>
-        <button type="button" data-testid="transcript-say-toggle"
-                title="Everything the conversation and joe listen for">What can be said</button>
-        <button type="button" data-testid="transcript-close" title="Close (T)"
-                aria-label="Close the transcript">×</button>
-      </header>
-      <section class="tp-say" data-testid="transcript-say" hidden></section>
-      <p class="tp-empty" data-testid="transcript-empty" hidden></p>
-      <ol class="tp-entries" data-testid="transcript-entries"></ol>
-    </aside>
+    <!-- The Voice window: a spoken exchange, live and read back (src/components/Voice.js) -->
+    <section id="voice-panel" data-testid="voice-panel" data-state="idle" aria-label="Voice"></section>
 
     </div>
 
@@ -162,9 +90,7 @@
         <span class="hint-sep">·</span>
         <span class="hint-step" data-needs="library" data-what="recording"><b>2.</b> Browser mic or joe's mic + Live — record</span>
         <span class="hint-sep">·</span>
-        <span class="hint-step" data-needs="library" data-what="the pipeline"><b>3.</b> Library → Process — run pipeline</span>
-        <span class="hint-sep">·</span>
-        <span class="hint-step" data-needs="library" data-what="results"><b>4.</b> Results — view piano roll</span>
+        <span class="hint-step" data-needs="library" data-what="the pipeline"><b>3.</b> Library → Process — see its notes</span>
       </span>
       <span class="hint-off" data-testid="hint-off" hidden></span>
       <button id="hint-dismiss" type="button" aria-label="Dismiss">×</button>
@@ -212,27 +138,12 @@
 
       <div class="td"></div>
 
-      <!-- 4. Windows: each panel's, and the Panels menu -->
-      <div class="tg">
-        <button id="capture-toggle" data-testid="capture-toggle" type="button" class="tb-icon"
-                aria-label="Library" title="Library: recordings, and the pipeline (L)">♫</button>
-        <button id="results-toggle" data-testid="results-toggle" type="button" class="tb-icon"
-                aria-label="Results" title="Results: what the pipeline found (A)">▤</button>
-        <button id="transcript-toggle" data-testid="transcript-toggle" type="button" class="tb-icon"
-                aria-label="Transcript" title="Transcript: the whole spoken exchange (T)">¶</button>
-        <span class="panels-menu">
-          <button id="panels-button" data-testid="panels-button" type="button" class="tb-icon"
-                  aria-haspopup="menu" aria-expanded="false" aria-controls="panels-menu" aria-label="Panels"
-                  title="Panels: show a window, bring back a closed one, or reset the layout">▦</button>
-          <ul id="panels-menu" role="menu" aria-label="Windows" hidden></ul>
-        </span>
-      </div>
-
-      <div class="td"></div>
-
-      <!-- 5. Voice: one spoken instruction into qmcp's inbox -->
-      <div class="tg">
-        <button id="voice-instruct" data-testid="voice-instruct" type="button">Instruct by voice</button>
+      <!-- 4. Windows -->
+      <div class="tg tg-windows">
+        <button id="capture-toggle" data-testid="capture-toggle" type="button"
+                title="Library: recordings, and what the pipeline found in them (L)">Library</button>
+        <button id="voice-toggle" data-testid="voice-toggle" type="button"
+                title="Voice: talk, and read back what was said (V)">Voice</button>
       </div>
 
     </div>

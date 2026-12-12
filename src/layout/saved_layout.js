@@ -14,10 +14,11 @@ import { LAYOUT_SETTINGS } from './default_layout.js';
  * A saved arrangement is read before GoldenLayout sees it. GoldenLayout throws
  * on a component type nobody registered, and the workspace loads the layout as
  * the page starts: a layout naming a window this version lacks would leave a
- * page with none. So it is read as plain JSON and loaded only if it is a
- * layout, every window in it is registered and appears once, under its
- * registry id, and the visualiser -- which cannot be closed -- is in it.
- * Anything else is dropped for the default, and the page says why.
+ * page with none. So it is read as plain JSON, a window this version lacks is
+ * left out of it, and it is loaded only if it is a layout, every window in it
+ * appears once, under its registry id, and the visualiser -- which cannot be
+ * closed -- is in it. Anything else is dropped for the default, and the page
+ * says why.
  */
 
 export const LAYOUT_KEY = 'joe.layout.v1';
@@ -51,7 +52,8 @@ export function readSavedLayout(raw, windows = WindowRegistry.all()) {
 
   const known = new Map(windows.map(w => [w.id, w]));
   const seen = [];
-  const problem = check(config.root, known, seen);
+  const gone = [];
+  const problem = check(config.root, known, seen, gone);
   if (problem) return { kind: 'unusable', why: problem };
 
   const twice = seen.filter((id, i) => seen.indexOf(id) !== i);
@@ -65,18 +67,24 @@ export function readSavedLayout(raw, windows = WindowRegistry.all()) {
       // Today's settings over whatever was saved with it: they are the page's,
       // not the person's arrangement.
       ...LAYOUT_SETTINGS,
-      root: config.root,
+      root: withoutWindows(config, gone).root,
       openPopouts: [],
     },
   };
 }
 
-/** Why `item` cannot be loaded, or nothing; collects the window ids it names. */
-function check(item, known, seen) {
+/**
+ * Why `item` cannot be loaded, or nothing; collects the windows it names,
+ * those registered in `seen` and those not in `gone`.
+ */
+function check(item, known, seen, gone) {
   if (!item || typeof item !== 'object' || Array.isArray(item)) return 'it has an item that is not one';
   if (item.type === 'component') {
     const w = known.get(item.componentType);
-    if (!w) return `it names ${JSON.stringify(item.componentType)}, which this version does not have`;
+    if (!w) {
+      gone.push(item.componentType);
+      return null;
+    }
     if (item.id !== w.id) return `its ${w.title} window is not under its id`;
     // The registry's title and closability, not the saved ones.
     item.title = w.title;
@@ -88,7 +96,7 @@ function check(item, known, seen) {
   if (!Array.isArray(item.content) || item.content.length === 0) return `it has an empty ${item.type}`;
   for (const child of item.content) {
     if (item.type === 'stack' && (!child || child.type !== 'component')) return 'it has a stack holding something other than windows';
-    const problem = check(child, known, seen);
+    const problem = check(child, known, seen, gone);
     if (problem) return problem;
   }
   return null;
