@@ -8,7 +8,7 @@ import pytest
 from typer.testing import CliRunner
 
 import cli
-from Modules import Access
+from Modules import Access, Page
 
 runner = CliRunner()
 
@@ -132,3 +132,33 @@ def test_dev_hands_the_api_what_allow_says_and_leaves_vite_alone(started):
         "family": False}
     vite = next(env for args, env in started if "uvicorn" not in args)
     assert vite is None  # Vite inherits this environment as it is
+
+
+# ─── The page ─────────────────────────────────────────────────────────────────
+
+def builds(calls) -> list:
+    return [args for args, env in calls if args[-1] == "build"]
+
+
+@pytest.mark.parametrize("state, built", [("missing", 1), ("stale", 1), ("built", 0)])
+def test_the_backend_builds_a_page_that_is_missing_or_older_than_its_source(
+        state, built, started, tmp_path, monkeypatch):
+    (tmp_path / "node_modules").mkdir()
+    monkeypatch.setattr(cli, "ROOT", tmp_path)
+    monkeypatch.setattr(Page, "standing", lambda: state)
+
+    result = runner.invoke(cli.app, ["backend"])
+
+    assert result.exit_code == 0
+    assert "http://127.0.0.1:8000/joe/" in result.output
+    assert len(builds(started)) == built
+    assert "uvicorn" in started[-1][0]  # the build first, then the server
+
+
+def test_the_backend_builds_nothing_where_npm_s_packages_are_not_installed(
+        started, tmp_path, monkeypatch):
+    monkeypatch.setattr(cli, "ROOT", tmp_path)
+    monkeypatch.setattr(Page, "standing", lambda: "missing")
+
+    assert runner.invoke(cli.app, ["backend"]).exit_code == 0
+    assert builds(started) == []

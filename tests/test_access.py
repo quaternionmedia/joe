@@ -55,6 +55,14 @@ ROUTES = {
     ("GET", "/family/state"): "family",
     ("GET", "/family/events"): "family",
     ("GET", "/family/identity"): "family",
+    ("GET", "/"): None,
+    ("GET", "/v1/human/requests"): "microphone",
+    ("POST", "/v1/human/requests/{request_id}/voice"): "microphone",
+    ("GET", "/v1/human/voice"): "microphone",
+    ("GET", "/v1/instructions"): "microphone",
+    ("GET", "/v1/instructions/voice"): "microphone",
+    ("POST", "/v1/instructions/voice"): "microphone",
+    ("GET", "/v1/voice/vocabulary"): "microphone",
 }
 
 

@@ -68,12 +68,15 @@ uv run joe run       # the newest recording in Data/Audio/ -> Data/Output/
 
 Open `http://localhost:3000/joe`, click **Results → Fetch Latest**.
 
+joe also serves its page itself, with no dev server beside it:
+`uv run joe backend --allow all`, then open `http://127.0.0.1:8000/joe/`.
+
 ### CLI commands
 
 | Command | What it does |
 | --- | --- |
 | `uv run joe frontend` | Vite dev server only (`localhost:3000`) |
-| `uv run joe backend [--allow CAPABILITY]` | FastAPI API server only (`127.0.0.1:8000`); the media API alone unless `--allow` turns on `microphone`, `transcripts`, `library`, `family` or `all` |
+| `uv run joe backend [--allow CAPABILITY]` | joe's page and its API, on one port (`127.0.0.1:8000`), building the page first if it is out of date; the media API alone unless `--allow` turns on `microphone`, `transcripts`, `library`, `family` or `all` |
 | `uv run joe dev [--allow CAPABILITY]` | Both servers (Ctrl+C to stop); the API on loopback with every capability on, or, given `--allow`, as `backend` starts it |
 | `uv run joe run [NAME...] [--all]` | Run the pipeline once: on the newest recording in `Data/Audio/`, those named, or every one |
 | `uv run joe voice setup` | **Start here for voice.** Find your microphone while you talk, save it, and prove it with a transcribed sentence |
@@ -106,7 +109,7 @@ the panel shows the turn as it happens. joe needs the microphone on for qmcp
 to listen through it, and the transcripts for the panel; `joe dev` turns both
 on. Nothing is spoken until the button is pressed. If the conversation cannot
 start, the panel shows qmcp's own reason.
-The dev server reaches qmcp at `http://localhost:3141`; `QMCP_URL` moves it.
+joe and its dev server reach qmcp at port 3141 of this machine; `QMCP_URL` moves it.
 
 **Instructing by voice from the page:** **Instruct by voice** in the bottom bar
 has qmcp ask aloud what should be done and take the answer into its

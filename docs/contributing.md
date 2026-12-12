@@ -17,7 +17,7 @@ uv run joe dev
 
 # Or start separately (useful for isolating issues):
 uv run joe frontend                  # Vite only → http://localhost:3000/joe
-uv run joe backend --allow library   # API only  → http://localhost:8000/api/health
+uv run joe backend --allow library   # API, and the page as built → http://127.0.0.1:8000/joe/
 
 # Run the pipeline
 uv run joe run

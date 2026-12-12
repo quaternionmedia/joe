@@ -29,7 +29,7 @@ API, page, dependencies and CI. `Modules/Access.py` enforces what it describes.
 
 ## The capabilities and their settings
 
-Every route but the health check, the vocabulary and FastAPI's own
+Every route but the health check, the vocabulary, joe's page and FastAPI's own
 `/openapi.json`, `/docs` and `/redoc` belongs to one capability: a setting, `1`
 or `0`, in the API's environment. A route whose capability is off answers `403`
 naming the setting, before judging anything it was asked.
@@ -37,7 +37,7 @@ naming the setting, before judging anything it was asked.
 | Capability | Setting | Fresh joe | What it serves | Turned on, whatever reaches the port... |
 | --- | --- | --- | --- | --- |
 | `media` | `JOE_ALLOW_MEDIA` | **on** | `/api/media`: audio and video uploaded, then transcribed and analysed by an id only the uploader is given -- a video editor's audio engine ([media.md](media.md)) | can upload media for this machine to decode, transcribe and analyse |
-| `microphone` | `JOE_ALLOW_MICROPHONE` | off | Recording from this machine's microphone (`/api/capture/*`, listen, watch, level, devices) and the controls of a take (answer, hold, strike, control, unwatch, and the state a dialog posts) | can record from this machine's microphone, and answer a question being asked as if by key |
+| `microphone` | `JOE_ALLOW_MICROPHONE` | off | Recording from this machine's microphone (`/api/capture/*`, listen, watch, level, devices) and the controls of a take (answer, hold, strike, control, unwatch, and the state a dialog posts), and what the page asks of qmcp (`/v1/*`) | can record from this machine's microphone, and answer a question being asked as if by key |
 | `transcripts` | `JOE_ALLOW_TRANSCRIPTS` | off | What was said and heard: the conversation as it happens, the take being transcribed, every take kept | can read every conversation joe has heard, as it happens and from the start |
 | `library` | `JOE_ALLOW_LIBRARY` | off | `Data/Audio/`: listing, serving and taking recordings, transcribing them and `Data/Voice/`'s by name, and running the pipeline on them | can download every recording in `Data/Audio/`, transcribe any in `Data/Voice/`, add files, and run the pipeline |
 | `family` | `JOE_ALLOW_FAMILY` | off | `/family`: a hub's cue taken -- a take synthesized into `Data/Audio/` and run through the pipeline -- and what the last cue came to | can have this machine synthesize takes into `Data/Audio/` and run the pipeline on them, and read the last cue and what it came to |
@@ -84,6 +84,7 @@ joe: off  microphone   records from this machine's microphone when asked, and ta
 joe: off  transcripts  serves what was said and heard: the conversation as it happens, the take being transcribed, and every take kept (JOE_ALLOW_TRANSCRIPTS=1 turns it on)
 joe: off  library      Data/Audio/: lists, serves and takes recordings, transcribes them and Data/Voice/'s by name, and runs the pipeline on them (JOE_ALLOW_LIBRARY=1 turns it on)
 joe: off  family       /family: takes a hub's cue -- a take synthesized into Data/Audio/ and run through the pipeline -- and says what the last cue came to (JOE_ALLOW_FAMILY=1 turns it on)
+joe: its page is at /joe/ on this port
 ```
 
 and, for each capability on, a line such as
@@ -176,6 +177,7 @@ apart: the binding and the capabilities are its whole access control.
 | --- | --- | --- |
 | `GET /api/health` | always | `{"status": "ok", "allowed": {...}}`: that joe is up, and which capabilities are on |
 | `GET /api/voice/vocabulary` | always | joe's own spoken commands (`Modules/vocabulary.toml`), the same for every joe |
+| `GET /joe/`, and `/` leading to it | always | joe's page as built: the same files for every joe. What it shows, it asks of the routes below |
 | `GET /openapi.json`, `/docs`, `/redoc` | always | FastAPI's description of every route, and its two explorers ([F13](#findings)) |
 | `GET /api/media/capabilities` | `media` | The formats, features, speech model and limits |
 | `POST /api/media` | `media` | Takes up to `JOE_MEDIA_MAX_BYTES` (1 GiB) of audio or video, decodes it with ffmpeg on this machine, keeps its sound an hour after its last use; answers its id |
@@ -192,6 +194,7 @@ apart: the binding and the capabilities are its whole access control.
 | `POST /api/voice/strike` | `microphone` | Strikes or restores a word of the take being transcribed |
 | `GET /api/voice/control` | `microphone` | Whether a key is held, an answer waits, the question is interrupted |
 | `POST /api/voice/conversation` | `microphone` | A dialog's state, shown on the page; a `speaking` state is kept as what was said |
+| `/v1/human/requests`, `/v1/human/requests/{id}/voice`, `/v1/human/voice`, `/v1/instructions`, `/v1/instructions/voice`, `/v1/voice/vocabulary` | `microphone` | What the page asks of qmcp, passed on for this machine alone: what is waiting on a person and the instructions recorded, read; a question asked or an instruction taken aloud. qmcp gives these on loopback alone, so a caller beyond it is refused here too. No answer and no instruction in text is passed on |
 | `GET /api/voice/conversation` | `transcripts` | Every state as it happens, as server-sent events -- each take's words among them |
 | `GET /api/voice/conversation/state` | `transcripts` | The current state and recent events |
 | `GET /api/voice/history` | `transcripts` | Every take and every sentence said, from the start |
@@ -260,8 +263,14 @@ joe refuses every such preflight, even from a page it takes requests from.
 It relies on neither: other browsers do not ask, and a person can click
 *Allow*.
 
-**joe's own page.** The page `joe dev` serves is joe's own origin to the
-API, so what runs on it can use every capability that is on. It shows what
+**joe's page in another's frame.** A page that shows joe's in a frame could
+lay joe's buttons under its own and have a person press them. joe's page names
+who may: joe, and other pages on this machine, such as codecartographer's
+window (`Content-Security-Policy: frame-ancestors`, `Modules/Page.py`). The
+page `joe dev` serves on port 3000 names no one.
+
+**joe's own page.** The page joe serves at `/joe/`, or `joe dev` on port 3000,
+is joe's own origin to the API, so what runs on it can use every capability that is on. It shows what
 the API returns as text, never markup ([F4](#findings)); its two CDN scripts
 are held to the bytes the lockfile installs ([F7](#findings)). Vite, serving
 it on port 3000, refuses Hosts it does not know by itself; its own

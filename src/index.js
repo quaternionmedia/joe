@@ -76,7 +76,7 @@ voiceInstruct.mount();
 document.addEventListener('joe:qmcp', e => {
   const button = document.getElementById('voice-instruct');
   button.classList.toggle('is-unreachable', !e.detail.reachable);
-  button.title = e.detail.reachable ? '' : 'qmcp is not reachable: start `qmcp serve`; QMCP_URL moves where the dev server looks';
+  button.title = e.detail.reachable ? '' : 'qmcp is not reachable: start `qmcp serve`; QMCP_URL moves where joe looks';
 });
 const voiceKeys = new VoiceKeys(document.querySelector('#voice-panel .voice-controls'), voicePanel);
 voiceKeys.mount();
