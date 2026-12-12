@@ -4,6 +4,24 @@ The page joe serves at `/joe/` on its API's port (`uv run joe backend --allow
 all`), or from the dev server at `http://localhost:3000/joe/` (`uv run joe
 dev`): a dock of windows, and below it the first-run hint and the transport.
 
+## Where each job is done
+
+Each job a person does with joe has one place it is done, and a program that
+needs it there shows that place rather than building its own:
+
+| The job | Where it is done | Shown or reached from |
+| --- | --- | --- |
+| Hearing a recording, its spectrum and its notes as it plays; recording live | joe's page: the visualiser and the Library | -- |
+| Answering what qmcp asks, aloud; an instruction spoken; what was heard | joe's Voice window | codecartographer's Voice panel, which shows `/joe/voice/` in a frame |
+| Typing an answer or an instruction to qmcp | codecartographer's Harness panel | -- |
+| Transcribing recordings by hand, and hearing and reading each beside its score | Leo's Scores page, through joe's pieces (`/api/pieces`) | -- |
+| Cutting video with what joe hears | alfred, through joe's media API | -- |
+
+joe's Library and Leo's Scores page are two ways in to one transcriber with
+two stores: the Library's recordings are the files in `Data/Audio/`, and the
+Scores page's pieces are joe's `Data/Pieces/`. A recording in one is not in the
+other.
+
 ## The window
 
 **The dock.** The visualiser and every panel are windows of one GoldenLayout
