@@ -4,7 +4,7 @@ const { test, expect } = require('@playwright/test');
 // routes a key or button reaches are recorded rather than served by joe.
 function sse(events) {
   return events.map((e, i) =>
-    `id: ${i + 1}\ndata: ${JSON.stringify({ seq: i + 1, text: '', ...e })}\n\n`).join('');
+    `id: ${i + 1}\ndata: ${JSON.stringify({ seq: i + 1, text: '', at: 2000 + i, ...e })}\n\n`).join('');
 }
 
 async function script(page, events) {
@@ -87,7 +87,9 @@ test('the options go once the exchange has an outcome, and an answer by key is m
                       { state: 'recorded', text: 'approve' }]);
   await page.goto('/');
 
-  await expect(page.getByTestId('voice-log')).toContainText('“approve” (key)');
+  const heard = page.getByTestId('transcript-entries').locator('.tp-take');
+  await expect(heard.locator('.tp-text')).toHaveText('approve');
+  await expect(heard.locator('.tp-tag')).toHaveText(['by key', 'recorded']);
   await expect(page.getByTestId('voice-options')).toBeHidden();
 });
 

@@ -3,7 +3,7 @@ const { test, expect } = require('@playwright/test');
 // The conversation stream, scripted. The page reads it as it would read joe's.
 function sse(events, levels = []) {
   const lines = events.map((e, i) =>
-    `id: ${i + 1}\ndata: ${JSON.stringify({ seq: i + 1, text: '', ...e })}\n\n`);
+    `id: ${i + 1}\ndata: ${JSON.stringify({ seq: i + 1, text: '', at: 2000 + i, ...e })}\n\n`);
   const levelLines = levels.map(l => `event: level\ndata: ${JSON.stringify(l)}\n\n`);
   return lines.concat(levelLines).join('');
 }
@@ -58,8 +58,8 @@ test('a Voice window opened from the Panels menu stays open while no conversatio
   await expect(page.locator('#paneltab-voice')).toBeVisible();
 });
 
-test('a conversation opens the Voice window above the transcript, so both can be read', { tag: '@voice-loop' }, async ({ page }) => {
-  // The stream held until the transcript is open.
+test('a conversation opens the Voice window in front of the window that was open', { tag: '@voice-loop' }, async ({ page }) => {
+  // The stream held until the Library is open.
   let release;
   const held = new Promise(done => { release = done; });
   await page.route('**/api/voice/conversation', async route => {
@@ -68,20 +68,20 @@ test('a conversation opens the Voice window above the transcript, so both can be
                           body: sse([{ state: 'speaking', text: 'Anything else?' }]) });
   });
   await page.goto('/');
-  await page.getByTestId('transcript-toggle').click();
-  await expect(page.locator('#paneltab-transcript')).toBeVisible();
+  await page.getByTestId('capture-toggle').click();
+  await expect(page.getByTestId('capture-panel')).toBeVisible();
 
   release();
 
   await expect(page.getByTestId('voice-panel')).toBeVisible();
-  await expect(page.getByTestId('transcript-pane')).toBeVisible();
-  const voice = await page.locator('#panelbody-voice').boundingBox();
-  const transcript = await page.locator('#panelbody-transcript').boundingBox();
-  expect(voice.y + voice.height).toBeLessThanOrEqual(transcript.y);
+  await expect(page.locator('#paneltab-voice')).toHaveAttribute('aria-selected', 'true');
+  await expect(page.locator('#paneltab-library')).toBeVisible();
+  // One column beside the visualiser, whatever is open in it.
+  await expect(page.locator('.lm_stack')).toHaveCount(2);
 });
 
 test('a conversation leaves a tab the person put in front of the Voice window where it is', { tag: '@voice-loop' }, async ({ page }) => {
-  // The Voice window a tab behind the transcript's, as a person might have dragged it.
+  // The Voice window a tab behind the Library's, as a person might have left it.
   const window = id => ({ type: 'component', componentType: id, id, title: id });
   await page.addInitScript(layout => {
     if (sessionStorage.getItem('seeded')) return;
@@ -89,14 +89,14 @@ test('a conversation leaves a tab the person put in front of the Voice window wh
     localStorage.setItem('joe.layout.v1', layout);
   }, JSON.stringify({ root: { type: 'row', content: [
     { type: 'stack', content: [window('visualiser')] },
-    { type: 'stack', activeItemIndex: 0, content: [window('transcript'), window('voice')] },
+    { type: 'stack', activeItemIndex: 0, content: [window('library'), window('voice')] },
   ] } }));
   await serve(page, [{ state: 'speaking', text: 'Anything else?' }, { state: 'listening' }]);
   await page.goto('/');
 
   await expect(page.getByTestId('voice-label')).toHaveText('Your turn');
-  await expect(page.locator('#paneltab-transcript')).toHaveAttribute('aria-selected', 'true');
-  await expect(page.getByTestId('transcript-pane')).toBeVisible();
+  await expect(page.locator('#paneltab-library')).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByTestId('capture-panel')).toBeVisible();
 });
 
 test('a whole exchange reads in order, ending on what was recorded', { tag: '@voice-loop' }, async ({ page }) => {
@@ -109,13 +109,11 @@ test('a whole exchange reads in order, ending on what was recorded', { tag: '@vo
   await expect(panel).toBeVisible();
   await expect(panel).toHaveAttribute('data-state', 'recorded');
   await expect(page.getByTestId('voice-label')).toHaveText('Recorded');
+  await expect(page.getByTestId('voice-hint')).toHaveText('approve');
 
-  const log = page.getByTestId('voice-log');
-  await expect(log.locator('li')).toHaveText([
-    'Voice check. Say approve or hold.',
-    '“approve”',
-    'Recorded: approve',
-  ]);
+  const entries = page.getByTestId('transcript-entries').locator('.tp-entry');
+  await expect(entries.locator('.tp-text')).toHaveText(['Voice check. Say approve or hold.', 'approve']);
+  await expect(entries.nth(1).locator('.tp-tag')).toHaveText('recorded');
   // The track ends on the answer, every step before it done.
   await expect(page.locator('.voice-track li.is-current')).toHaveText('Answer');
   await expect(page.locator('.voice-track li.is-done')).toHaveCount(5);

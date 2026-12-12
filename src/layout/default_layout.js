@@ -2,7 +2,8 @@ import { WindowRegistry } from './registry.js';
 
 /**
  * The dock as it first opens, and as Reset layout restores it: the visualiser
- * alone. Every other window opens beside it (REOPEN).
+ * alone. Every other window opens beside it, a tab of one stack
+ * (Workspace._reopen).
  *
  *   +--------------------------------------+
  *   | Visualiser                           |
@@ -54,7 +55,7 @@ export const LAYOUT_SETTINGS = Object.freeze({
     headerHeight: 28,
     // GoldenLayout 2.6.0 adds up the minimum of every tab in a stack when a
     // splitter beside it is dragged, though the tabs lie over one another:
-    // four side windows at 160px would hold their stack 640px wide.
+    // three side windows at 160px would hold their stack 480px wide.
     defaultMinItemWidth: '60px',
     defaultMinItemHeight: '60px',
   },
@@ -70,18 +71,3 @@ export const DEFAULT_LAYOUT = Object.freeze({
 
 /** How wide a column of windows opens beside the visualiser. */
 export const SIDE_SIZE = '32%';
-
-/**
- * Where a closed window goes back to: as a tab beside the first of `tabs`
- * that is open, or else in a stack of its own above the first of `above`
- * that is open, or else in a column of its own beside the visualiser.
- *
- * The voice panel is a stack of its own, so a conversation does not cover the
- * transcript of it.
- */
-export const REOPEN = Object.freeze({
-  library: { tabs: ['results', 'transcript'], above: [] },
-  results: { tabs: ['library', 'transcript'], above: [] },
-  transcript: { tabs: ['library', 'results'], above: [] },
-  voice: { tabs: [], above: ['transcript', 'library', 'results'] },
-});

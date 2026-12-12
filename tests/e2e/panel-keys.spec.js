@@ -1,9 +1,9 @@
 const { test, expect } = require('@playwright/test');
 
-// The windows by key: L the Library, A the Results, Esc closes them; T is the
-// transcript pane's own (transcript-pane.spec.js).
+// The windows by key: L the Library, A the Results, V the Voice window, and Esc
+// closes them.
 
-test('L opens and closes the Library, and A the analysis Results', { tag: '@music-page' }, async ({ page }) => {
+test('L opens and closes the Library, A the analysis Results, and V the Voice window', { tag: '@music-page' }, async ({ page }) => {
   await page.goto('/');
   await page.waitForSelector('canvas');
   const library = page.getByTestId('capture-panel');
@@ -17,19 +17,24 @@ test('L opens and closes the Library, and A the analysis Results', { tag: '@musi
   await expect(page.getByTestId('results-panel')).toBeVisible();
   await page.keyboard.press('a');
   await expect(page.getByTestId('results-panel')).toBeHidden();
+
+  await page.keyboard.press('v');
+  await expect(page.getByTestId('voice-panel')).toBeVisible();
+  await page.keyboard.press('v');
+  await expect(page.getByTestId('voice-panel')).toBeHidden();
 });
 
 test('Esc closes whatever is open, and opens nothing that was closed', { tag: '@music-page' }, async ({ page }) => {
   await page.goto('/');
   await page.waitForSelector('canvas');
   await page.keyboard.press('l');
-  await page.keyboard.press('t');
-  await expect(page.getByTestId('transcript-pane')).toBeVisible();
+  await page.keyboard.press('v');
+  await expect(page.getByTestId('voice-panel')).toBeVisible();
 
   await page.keyboard.press('Escape');
 
   await expect(page.locator('#paneltab-library')).toHaveCount(0);
-  await expect(page.locator('#paneltab-transcript')).toHaveCount(0);
+  await expect(page.locator('#paneltab-voice')).toHaveCount(0);
   // The Results were never open, and closing what was does not open them.
   for (let i = 0; i < 6; i++) {
     await expect(page.locator('#paneltab-results')).toHaveCount(0);
@@ -63,8 +68,9 @@ test('keys typed into a field open nothing', { tag: '@music-page' }, async ({ pa
   });
 
   await page.locator('#typed').fill('');
-  await page.locator('#typed').pressSequentially('la');
+  await page.locator('#typed').pressSequentially('lav');
 
   await expect(page.getByTestId('capture-panel')).toBeHidden();
+  await expect(page.getByTestId('voice-panel')).toBeHidden();
   await expect(page.getByTestId('results-panel')).toBeHidden();
 });

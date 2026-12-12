@@ -8,15 +8,11 @@
  * the words, the project they resolved to or "no project", and whether the
  * row is recorded or unresolved. Nothing is spoken until the button is pressed.
  *
- * The button sits in the bottom bar rather than in the panel: the panel steps
- * aside when nothing is happening, and an instruction is given when nothing
- * is. The panel is where the outcome goes.
- *
  * A qmcp without the inbox answers 404 to the request, and the page says so
  * rather than failing: the queue above keeps working against that qmcp.
  *
  * Usage:
- *   const instruct = new VoiceInstruct(button, panelEl.querySelector('.voice-instruct'), voicePanel);
+ *   const instruct = new VoiceInstruct(button, panelEl.querySelector('.voice-instruct-outcome'), voicePanel);
  *   instruct.mount();
  */
 const FOLLOW_MS = 1000;
@@ -25,8 +21,8 @@ const LINGER_MS = 10000;
 
 export class VoiceInstruct {
   /**
-   * @param {HTMLElement} button - the "Instruct by voice" button, in the bottom bar
-   * @param {HTMLElement} el     - .voice-instruct inside #voice-panel
+   * @param {HTMLElement} button - the "Instruct by voice" button
+   * @param {HTMLElement} el     - .voice-instruct-outcome inside #voice-panel
    * @param {object} panel       - the VoicePanel, kept open while the outcome shows
    * @param {object} [opts]
    * @param {string} [opts.base] - where qmcp's API is reached

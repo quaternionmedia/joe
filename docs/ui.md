@@ -10,28 +10,27 @@ dev`): a dock of windows, and below it the first-run hint and the transport.
 (`src/layout/`). The first-run hint and the transport sit below the dock, not in
 it, so nothing is drawn over the piano roll's last lines.
 
-**The default arrangement** is the visualiser alone. A window opens beside it:
-Library, Results and Transcript as tabs of one stack, in a column to the right
-of the visualiser; Voice in a stack of its own above them, so a conversation and
-its transcript are both on screen.
+**The default arrangement** is the visualiser alone. The other windows open in
+one column to the right of it, as tabs of one stack.
 
 **Opening and closing.** The transport's window buttons -- ♫ **Library**, ▤
-**Results** and ¶ **Transcript**, each named in its tooltip -- or `L`, `A` and
-`T`, each open their window, bring it to the front when another tab is over it,
-and close it when it is in front. `Esc` closes the Library, the Results and the
-Transcript. The **Panels** menu (▦, after those buttons) lists every window,
-marks the closed ones, opens the one chosen, and resets the layout.
+**Results** and **Voice**, each named in its tooltip -- or `L`, `A` and `V`,
+each open their window, bring it to the front when another tab is over it, and
+close it when it is in front. `Esc` closes all three. The **Panels** menu (▦)
+lists every window, marks the closed ones, opens the one chosen, and resets the
+layout.
 
 **Windows that come forward.** Results opens when the pipeline finishes
-(**Library → Process**). Voice opens when a conversation starts, unless it is
-open already: a tab put in front of it stays in front. A Voice window the
-conversation opened closes once the exchange is over and nothing in it is
-waiting; one opened from the Panels menu stays.
+(**Library → Process**). Voice opens when a conversation starts, and when
+something new waits on a person in qmcp, unless it is open already: a tab put
+in front of it stays in front. A Voice window opened this way closes once the
+exchange is over and nothing in it is waiting; one opened by its button, its
+key or the Panels menu stays.
 
 **Arranging.** A tab dragged to another stack joins it, and dragged to an edge
 splits it; a splitter between windows resizes them; **Maximise** gives a stack
-the dock. A tab's ✕, or `Delete` on a focused tab, closes its window; so do the
-Library's and the Transcript's own × in their headers. With a tab
+the dock. A tab's ✕, or `Delete` on a focused tab, closes its window; so does the
+Library's own × in its header. With a tab
 focused, `Enter` or `Space` shows it, and the arrow keys, `Home` and `End` move
 along its stack's tabs. The visualiser cannot be closed.
 
@@ -41,12 +40,12 @@ its room.
 
 **The saved arrangement** is kept in this browser's localStorage under
 `joe.layout.v1`, a quarter of a second after a change and as the page goes. It
-is read before the dock is built: one that is not JSON, names a window this
-version does not have, shows a window twice or not under its id, has windows
-popped out, or has no visualiser is dropped for the default, and a note at the
-top of the page says why. **Reset layout** forgets it. A Voice window the
-conversation opened is left out of it, so a reload does not bring it back
-empty; one the person opened from the Panels menu is kept.
+is read before the dock is built: a window this version does not have is left
+out of it, and one that is not JSON, shows a window twice or not under its id,
+has windows popped out, or has no visualiser is dropped for the default, and a
+note at the top of the page says why. **Reset layout** forgets it. A Voice
+window that opened itself is left out of it, so a reload does not bring it back
+empty; one the person opened is kept.
 
 ## Windows
 
@@ -70,20 +69,28 @@ processed. While joe's library is off it says so, with a link to
 Id `results`. What the pipeline found: **Fetch Latest** and **Load JSON**, the
 track, its note count, and the legend of the piano roll's colours.
 
-### Transcript
-
-Id `transcript`. The whole spoken exchange, oldest first: each question as it
-was asked and each take as it was heard, its struck words crossed out, with how
-sure the transcriber was and how it was labelled, and **Show** to put a take on
-the visualiser. **What can be said** lists the words the conversation and joe
-listen for.
-
 ### Voice
 
-Id `voice`. The conversation as it goes: whose turn it is, the microphone's
-level, the take being written, the question's options as buttons, **Repeat**
-(`R`), **Stop** (`Shift`+`Esc`) and the held `~` that keeps the turn open,
-qmcp's queue, and what **Instruct by voice** recorded.
+Id `voice`. Talking with whatever asks, and reading back what was said:
+
+- whose turn it is, and the microphone's level;
+- the whole spoken exchange, oldest first: each question as it was asked and
+  each take as it was heard, its struck words crossed out, with how sure the
+  transcriber was and how it was labelled. The words of a take still being
+  written are struck by a click, the last of them by `Backspace`. **Show** puts
+  a take on the visualiser;
+- **What can be said**, the words the conversation and joe listen for;
+- the question's options as buttons, **Repeat** (`R`), **Stop** (`Shift`+`Esc`)
+  and the held `~` that keeps the turn open;
+- what waits on a person in qmcp, with **Answer by voice**;
+- **Instruct by voice**, one spoken instruction into qmcp's inbox, and what came
+  of it.
+
+**On its own.** `/joe/voice/` is this window alone, the size of the browser's,
+for another program on this machine to show in a frame. It has no visualiser,
+so a take has no **Show**. The microphone is the one on the machine joe runs
+on, so a frame needs no permission for one. Its keys work while it has the
+focus.
 
 ## The transport
 
@@ -100,8 +107,7 @@ The bar along the bottom, left to right:
   and **×** to eject it. joe plays one recording at a time: Library → Play, a
   recording stopping, and the pipeline finishing each load theirs, and the
   Library highlights it.
-- ♫ **Library**, ▤ **Results**, ¶ **Transcript** and ▦ **Panels**, the windows.
-- **Instruct by voice**, one spoken instruction into qmcp's inbox.
+- ♫ **Library**, ▤ **Results**, ▦ **Panels** and **Voice**, the windows.
 
 ## What the window does not have
 

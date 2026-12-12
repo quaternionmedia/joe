@@ -81,73 +81,8 @@
       </div>
     </div>
 
-    <!-- ─── Voice conversation: a spoken exchange, live ────────────────── -->
-    <section id="voice-panel" data-testid="voice-panel" data-state="idle"
-             aria-label="Voice conversation">
-      <div class="voice-status" role="status" aria-live="polite">
-        <span class="voice-orb" aria-hidden="true"></span>
-        <span class="voice-words">
-          <span class="voice-label" data-testid="voice-label">Idle</span>
-          <span class="voice-hint" data-testid="voice-hint"></span>
-        </span>
-      </div>
-      <div class="voice-level" aria-hidden="true">
-        <div class="voice-level-fill"></div>
-        <div class="voice-level-gate"></div>
-      </div>
-      <ol class="voice-track" data-testid="voice-track" aria-hidden="true">
-        <li data-step="speaking">Ask</li>
-        <li data-step="listening">Listen</li>
-        <li data-step="hearing">Hear</li>
-        <li data-step="pausing">Pause</li>
-        <li data-step="transcribing">Read</li>
-        <li data-step="outcome">Answer</li>
-      </ol>
-      <ul class="voice-log" data-testid="voice-log"></ul>
-      <div class="voice-transcript" data-testid="voice-transcript" hidden
-           title="Click a word to strike it; Backspace strikes the last"></div>
-      <div class="voice-controls" data-testid="voice-controls">
-        <div class="voice-options" data-testid="voice-options" hidden></div>
-        <div class="voice-keys">
-          <button type="button" data-testid="voice-repeat" title="Say that again">Repeat <kbd>R</kbd></button>
-          <button type="button" data-testid="voice-stop" title="Stop listening">Stop <kbd>Shift</kbd>+<kbd>Esc</kbd></button>
-          <span class="voice-hold" data-testid="voice-hold">Hold <kbd>~</kbd> to keep talking</span>
-        </div>
-      </div>
-      <div class="voice-queue" data-testid="voice-queue" hidden>
-        <div class="voice-queue-head">
-          <span data-testid="voice-queue-count"></span>
-          <button type="button" data-testid="voice-answer">Answer by voice</button>
-        </div>
-        <div class="voice-queue-prompt" data-testid="voice-queue-prompt"></div>
-        <div class="voice-queue-note" data-testid="voice-queue-note"></div>
-      </div>
-      <div class="voice-instruct" data-testid="voice-instruct-outcome" hidden>
-        <div class="voice-instruct-note" data-testid="voice-instruct-note"></div>
-        <div class="voice-instruct-latest" data-testid="voice-instruct-latest" hidden>
-          <span class="voice-instruct-text" data-testid="voice-instruct-text"></span>
-          <span class="voice-instruct-meta">
-            <span data-testid="voice-instruct-project"></span>
-            <span class="voice-instruct-sep">·</span>
-            <span data-testid="voice-instruct-status"></span>
-          </span>
-        </div>
-      </div>
-    </section>
-
-    <!-- The whole spoken exchange, readable in full; T opens and closes it -->
-    <aside id="transcript-pane" data-testid="transcript-pane" aria-label="Transcript">
-      <header class="tp-head">
-        <span class="tp-title">Transcript</span>
-        <button type="button" data-testid="transcript-say-toggle"
-                title="Everything the conversation and joe listen for">What can be said</button>
-        <button type="button" data-testid="transcript-close" title="Close (T)"
-                aria-label="Close the transcript">×</button>
-      </header>
-      <section class="tp-say" data-testid="transcript-say" hidden></section>
-      <p class="tp-empty" data-testid="transcript-empty" hidden></p>
-      <ol class="tp-entries" data-testid="transcript-entries"></ol>
-    </aside>
+    <!-- The Voice window: a spoken exchange, live and read back (src/components/Voice.js) -->
+    <section id="voice-panel" data-testid="voice-panel" data-state="idle" aria-label="Voice"></section>
 
     </div>
 
@@ -212,14 +147,12 @@
 
       <div class="td"></div>
 
-      <!-- 4. Windows: each panel's, and the Panels menu -->
+      <!-- 4. Windows: the Library's, the Results', and the Panels menu -->
       <div class="tg">
         <button id="capture-toggle" data-testid="capture-toggle" type="button" class="tb-icon"
                 aria-label="Library" title="Library: recordings, and the pipeline (L)">♫</button>
         <button id="results-toggle" data-testid="results-toggle" type="button" class="tb-icon"
                 aria-label="Results" title="Results: what the pipeline found (A)">▤</button>
-        <button id="transcript-toggle" data-testid="transcript-toggle" type="button" class="tb-icon"
-                aria-label="Transcript" title="Transcript: the whole spoken exchange (T)">¶</button>
         <span class="panels-menu">
           <button id="panels-button" data-testid="panels-button" type="button" class="tb-icon"
                   aria-haspopup="menu" aria-expanded="false" aria-controls="panels-menu" aria-label="Panels"
@@ -230,9 +163,10 @@
 
       <div class="td"></div>
 
-      <!-- 5. Voice: one spoken instruction into qmcp's inbox -->
+      <!-- 5. Voice: its window -->
       <div class="tg">
-        <button id="voice-instruct" data-testid="voice-instruct" type="button">Instruct by voice</button>
+        <button id="voice-toggle" data-testid="voice-toggle" type="button"
+                title="Voice: talk, and read back what was said (V)">Voice</button>
       </div>
 
     </div>

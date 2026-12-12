@@ -51,15 +51,15 @@ npx playwright test --grep @music-page
    - spec: a joe serving everything greys nothing, and Live opens once audio starts
 
 4. A joe started with less shows it. Started as `uv run joe dev --allow media`,
-   which serves the media API alone, the page greys **Library**, **Transcript** and
+   which serves the media API alone, the page greys **Library**, **Voice** and
    **Live**, each tooltip naming the setting that turns it on. The Library and
-   the transcript say what is off in a sentence with a link to
+   the Voice window say what is off in a sentence with a link to
    [security.md](../security.md). The first-run hint keeps the steps that work,
    and says what `--allow` turns on. With no backend at all, nothing is greyed.
 
-   - spec: a joe serving the media API alone greys Library, Transcript and Live, each naming its setting
+   - spec: a joe serving the media API alone greys Library, Voice and Live, each naming its setting
    - spec: with no backend nothing is greyed: no backend is a normal way to run the page
-   - spec: the Library and the transcript each say what is off, in a sentence with a link
+   - spec: the Library and the Voice window each say what is off, in a sentence with a link
    - spec: A library joe does not serve says so, and what turning it on exposes
    - spec: Fetch Latest is greyed while the library is off, and a refusal it meets anyway says so
    - spec: Live names only what its capture mode needs, and nothing once that is on
@@ -158,15 +158,14 @@ npx playwright test --grep @music-page
 
 ## 4. Arrange the windows
 
-1. ♫ **Library**, ▤ **Results** and ¶ **Transcript**, or `L`, `A` and `T`, open a
+1. ♫ **Library**, ▤ **Results** and **Voice**, or `L`, `A` and `V`, open a
    window beside the visualiser, and the piano roll narrows to make room. A
    second joins the first as a tab of its stack. A window's button or key brings
    it to the front when another tab is over it, and closes it when it is in
-   front. `Esc` closes the Library, the Results and the Transcript. Keys typed
-   into a field open nothing.
+   front. `Esc` closes all three. Keys typed into a field open nothing.
 
-   - spec: the window buttons are icons, each named for its window and its key
-   - spec: L opens and closes the Library, and A the analysis Results
+   - spec: each window has a button, named for its window and its key
+   - spec: L opens and closes the Library, A the analysis Results, and V the Voice window
    - spec: a panel opens as a window beside the visualiser, and the piano roll narrows to make room
    - spec: a second panel joins the first one as a tab of its stack, in front
    - spec: a button brings its window to the front when another tab is over it, rather than closing it
@@ -193,12 +192,13 @@ npx playwright test --grep @music-page
    - spec: a click outside the Panels menu closes it
 
 4. The arrangement is kept across a reload. **Panels → Reset layout** puts back
-   the visualiser alone. A kept arrangement this page cannot use is dropped for
-   the default, and a note at the top of the page says why.
+   the visualiser alone. A window this page no longer has is left out of a kept
+   arrangement; one this page cannot use at all is dropped for the default, and a
+   note at the top of the page says why.
 
    - spec: the arrangement is kept across a reload, and Reset layout puts back the visualiser alone
    - spec: a saved arrangement that is not JSON is dropped for the default, and the page says why
-   - spec: a saved arrangement that names a window this version lacks is dropped for the default, and the page says why
+   - spec: a window this version lacks is left out of a saved arrangement, and the rest of it is kept
    - spec: a saved arrangement that has no visualiser is dropped for the default, and the page says why
    - spec: a saved arrangement that shows a window twice is dropped for the default, and the page says why
    - spec: a saved arrangement that GoldenLayout refuses is dropped for the default, and the page says why

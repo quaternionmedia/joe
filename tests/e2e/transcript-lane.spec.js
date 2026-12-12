@@ -57,7 +57,7 @@ const litWord = page => page.getByTestId('piano-roll-canvas').getAttribute('data
 test('Show puts the take on the transport and its standing words on the timeline', { tag: '@voice-loop' }, async ({ page }) => {
   const fetched = await script(page);
   await page.goto('/');
-  await page.keyboard.press('t');
+  await page.keyboard.press('v');
 
   const shows = page.getByTestId('transcript-show');
   await expect(shows).toHaveCount(1);  // a take by key has no recording to show
@@ -74,7 +74,7 @@ test('Show puts the take on the transport and its standing words on the timeline
 test('ejecting the recording takes its words off the timeline', { tag: '@voice-loop' }, async ({ page }) => {
   await script(page);
   await page.goto('/');
-  await page.keyboard.press('t');
+  await page.keyboard.press('v');
   await page.getByTestId('transcript-show').click();
   await expect(page.getByTestId('piano-roll-canvas')).toHaveAttribute('aria-label', /deploy/);
 
@@ -106,7 +106,7 @@ test('words share their segment evenly and a struck one keeps its place', { tag:
 test('the lit word is the one under the playhead, and a struck word is never lit', { tag: '@voice-loop' }, async ({ page }) => {
   await script(page);
   await page.goto('/');
-  await page.keyboard.press('t');
+  await page.keyboard.press('v');
   await page.getByTestId('transcript-show').click();
   await expect(page.getByTestId('transport-duration')).toHaveText('0:02');
   await page.getByTestId('transport-stop').click();
@@ -121,7 +121,7 @@ test('the lit word is the one under the playhead, and a struck word is never lit
 test('while the take plays, the lit word follows it word by word', { tag: '@voice-loop' }, async ({ page }) => {
   await script(page);
   await page.goto('/');
-  await page.keyboard.press('t');
+  await page.keyboard.press('v');
   await page.getByTestId('piano-roll-canvas').evaluate(canvas => {
     window.litWords = [];
     new MutationObserver(() => window.litWords.push(canvas.getAttribute('data-current-word')))
@@ -172,9 +172,9 @@ test('a clipped word is shown whole under the pointer, and a word that fits is n
   await script(page, { history });
   await page.goto('/');
   await page.locator('#hint-dismiss').click();
-  await page.keyboard.press('t');
+  await page.keyboard.press('v');
   await page.getByTestId('transcript-show').click();
-  await page.getByTestId('transcript-close').click();
+  await page.keyboard.press('v');   // closed, and the lane is the window's width
   await expect(page.getByTestId('transport-duration')).toHaveText('0:02');
 
   // The lane runs the width of the canvas past its 28 px of labels, 26 px tall,
@@ -198,7 +198,7 @@ test('a clipped word is shown whole under the pointer, and a word that fits is n
 test('a take whose recording is not kept is laid out, and the transport stays stopped and says so', { tag: '@voice-loop' }, async ({ page }) => {
   const fetched = await script(page, { kept: false });
   await page.goto('/');
-  await page.keyboard.press('t');
+  await page.keyboard.press('v');
   await page.getByTestId('transcript-show').click();
 
   await expect(page.getByTestId('transport-note')).toHaveText('recording not kept');

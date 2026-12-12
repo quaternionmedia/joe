@@ -1,3 +1,7 @@
+import { fileURLToPath } from 'node:url'
+
+const page = path => fileURLToPath(new URL(`./src/${path}`, import.meta.url))
+
 export default {
   root: 'src',
   base: '/joe',
@@ -13,5 +17,9 @@ export default {
   },
   build: {
     outDir: '../dist',
+    rollupOptions: {
+      // joe's page, and its Voice window alone.
+      input: { index: page('index.html'), voice: page('voice/index.html') },
+    },
   },
 }

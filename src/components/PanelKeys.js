@@ -1,28 +1,27 @@
 /**
- * PanelKeys — the windows by key: L the Library, A the analysis Results, and
- * Esc closes whichever of them and the Transcript are open. T, the
- * Transcript, is its own pane's key.
+ * PanelKeys — the windows by key: L the Library, A the analysis Results, V the
+ * Voice window, and Esc closes whichever of them are open.
  *
  * R is not one of them: it asks the voice loop to say its question again
  * (VoiceKeys), and Shift+Esc stops listening. Keys are ignored while typing
  * in a field, and with a modifier held.
  *
  * Usage:
- *   new PanelKeys({ library: capturePanel, results: resultsPanel, transcript: transcriptPane }).mount();
+ *   new PanelKeys({ library: capturePanel, results: resultsPanel, voice: workspace.window('voice') }).mount();
  */
 export class PanelKeys {
   /**
    * @param {object} panels
    * @param {{ isOpen: boolean, toggle(): void, close(): void }} panels.library
    * @param {{ isOpen: boolean, toggle(): void, close(): void }} panels.results
-   * @param {{ isOpen: boolean, toggle(open?: boolean): void }} panels.transcript
+   * @param {{ isOpen: boolean, toggle(): void, close(): void }} panels.voice
    * @param {Document} [doc]
    */
-  constructor({ library, results, transcript }, doc = document) {
-    this._library    = library;
-    this._results    = results;
-    this._transcript = transcript;
-    this._doc        = doc;
+  constructor({ library, results, voice }, doc = document) {
+    this._library = library;
+    this._results = results;
+    this._voice   = voice;
+    this._doc     = doc;
   }
 
   mount() {
@@ -39,11 +38,14 @@ export class PanelKeys {
     } else if (e.code === 'KeyA') {
       e.preventDefault();
       this._results.toggle();
+    } else if (e.code === 'KeyV') {
+      e.preventDefault();
+      this._voice.toggle();
     } else if (e.code === 'Escape') {
       // Only what is open: a closed window is not opened to be closed.
       if (this._library.isOpen) this._library.close();
       if (this._results.isOpen) this._results.close();
-      if (this._transcript.isOpen) this._transcript.toggle(false);
+      if (this._voice.isOpen) this._voice.close();
     }
   }
 }

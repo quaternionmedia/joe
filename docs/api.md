@@ -748,8 +748,9 @@ to run it beside alfred.
 
 `GET /joe/` is [joe's page](ui.md), from the `dist/` that `npm run build` makes; `GET /`
 leads there. Until it is built, `/joe/` answers `503` with the commands that build it, and a
-page built while joe runs is served at once. Other pages on this machine may show it in a
-frame, and no other may (`Content-Security-Policy: frame-ancestors`).
+page built while joe runs is served at once. `GET /joe/voice/` is its Voice window alone, for
+another program to show in a frame. Other pages on this machine may show either in a frame,
+and no other may (`Content-Security-Policy: frame-ancestors`).
 
 ### `/v1/*`
 
