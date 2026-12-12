@@ -447,7 +447,9 @@ curl --data-binary @take.mp3 "http://localhost:8000/api/pieces?title=Clair%20de%
 **Capability:** `library`.
 
 Gives a piece its score, the raw body, in place of any it has; `file` is its file name.
-`409` while the piece is being run, or for one of the evaluation's.
+`409` while the piece is being run, or for one of the evaluation's, asked as the request
+comes and again once the whole score has; `404` for a piece removed meanwhile. `507`
+when joe's disk has less than 2 GiB left.
 
 ### `POST /api/pieces/{name}/run`
 
