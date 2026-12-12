@@ -140,6 +140,24 @@ class Piece:
         read = self._read()
         return Ruled(*([second for second in read[kind] if 0 <= second < seconds] for kind in ("beats", "bars")))
 
+    def themes(self, seconds: float) -> list[float]:
+        """When, in the recording's first `seconds`, a part takes up a theme.
+        The Hauptstimme scores letter each statement of one under the note it
+        begins on; of a score that does not, there are none. Reading a score
+        is slow, so they are read once."""
+        if not self.timing:
+            return []
+        made_of = hashlib.sha256(("themes" + repr(self) + self.timed.read_text(encoding="utf-8")).encode()).hexdigest()
+        kept = self.folder / "themes.json"
+        if not kept.is_file() or (read := json.loads(kept.read_text(encoding="utf-8")))["of"] != made_of:
+            quarters, times = self.clock()
+            lettered = sorted({float(one.getOffsetInHierarchy(part)) for part in self.music().parts
+                               for one in part.recurse().notes if one.lyric})
+            read = {"of": made_of, "themes": [round(float(np.interp(quarter, quarters, times)), 3)
+                                              for quarter in lettered if quarter <= quarters[-1]]}
+            kept.write_text(json.dumps(read), encoding="utf-8")
+        return [second for second in read["themes"] if 0 <= second < seconds]
+
     def _read(self) -> dict:
         """Every note of the score, as [start, end, pitch, section], and every
         beat and bar, by the recording's clock. Reading a score is slow, so

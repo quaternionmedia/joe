@@ -1,10 +1,11 @@
-"""Where joe hears the beats and the bars, the key it hears, and the `.mid` that says so."""
+"""Where joe hears the beats and the bars, the phrases and the passages, the key it hears, and
+the `.mid` that says so."""
 
 import numpy as np
 import pytest
 from music21 import midi
 
-from Modules.Scoring import Played, read_beats, read_midi, score_beats, score_pulse
+from Modules.Scoring import Played, read_beats, read_marks, read_midi, score_beats, score_pulse
 from Modules.Beats import Beats
 from Modules.Key import Key, find_key
 from Modules.MIDI import MIDI
@@ -80,11 +81,12 @@ def test_a_tempo_that_changes_is_followed():
     assert score_beats(beats.tolist(), list(heard.seconds)) > 0.9
 
 
-@pytest.mark.parametrize("parts, lasts, thirds", [(3, 0.6, True), (2, 0.3, False), (4, 0.3, False)])
-def test_whether_a_beat_divides_in_three_is_heard(parts, lasts, thirds):
+@pytest.mark.parametrize("parts, lasts, divides", [(3, 0.6, 3), (2, 0.3, 1), (4, 0.3, 2)])
+def test_how_many_parts_a_beat_divides_in_is_heard(parts, lasts, divides):
     """A bass note every 0.6 s. Thirds of that are too quick to be beats, so
-    it is the beat, and not two of its thirds; its half is the quick pulse,
-    and so the beat, where there are halves."""
+    it is the beat, in three, and not two of its thirds. Its half is the
+    quick pulse, and so the beat, where there are halves: one that nothing
+    falls between, or one in two where there are quarters."""
     notes = []
     for beat in range(32):
         name = "CFGC"[beat // 4 % 4]
@@ -93,7 +95,69 @@ def test_whether_a_beat_divides_in_three_is_heard(parts, lasts, thirds):
                   for part in range(parts)]
     heard = listen(sounded(notes, 20), RATE).beats
     assert np.median(np.diff(heard.seconds)) == pytest.approx(lasts, abs=0.03)
-    assert heard.thirds == thirds
+    assert heard.parts == divides and heard.thirds == (divides == 3)
+
+
+def phrased(lengths: list[int], harmonies: str, lifts: list[int] | None = None, louds: list[float] | None = None,
+            beat: float = 0.5, size: int = 4) -> tuple[np.ndarray, list[float]]:
+    """Phrases of so many bars each, and when each begins. A phrase is a bass
+    note and its chords, bar by bar, and comes to rest in its last bar on
+    one chord that dies away; each is so many semitones higher, and so loud."""
+    notes, begins, at = [], [], 0.0
+    for place, bars in enumerate(lengths):
+        lift = (lifts or [0] * len(lengths))[place]
+        loud = (louds or [1.0] * len(lengths))[place]
+        begins.append(at)
+        for bar in range(bars):
+            chord = [pitch + lift for pitch in CHORDS[harmonies[(place + bar) % len(harmonies)]]]
+            if bar == bars - 1:
+                notes += [(at, at + beat * size * 0.7, pitch, loud) for pitch in [chord[0] - 12, *chord]]
+            else:
+                notes.append((at, at + beat * size * 0.9, chord[0] - 24, 2.0 * loud))
+                notes += [(at + beat * step, at + beat * (step + 0.8), pitch, loud)
+                          for step in range(1, size) for pitch in chord]
+            at += beat * size
+    return sounded(notes, at + 0.5), begins
+
+
+@pytest.mark.parametrize("bars", [3, 4, 5])
+def test_a_phrase_begins_after_the_music_has_come_to_rest(bars):
+    """Of three, four or five bars: it is not how long a phrase most often is that says."""
+    samples, begins = phrased([bars] * 8, "CFGa")
+    heard = listen(samples, RATE).beats
+    phrases = [heard.seconds[place] for place in heard.phrases]
+    assert all(heard.places[place] == 0 for place in heard.phrases)
+    assert score_beats(begins, phrases) > 0.85
+
+
+def test_a_passage_begins_where_the_music_is_unlike_what_went_before():
+    """Twelve phrases alike in their length and their rests: the fifth to the
+    eighth are a fifth higher, in other chords, and louder."""
+    samples, begins = phrased([4] * 12, "CFGa", lifts=[0] * 4 + [7] * 4 + [0] * 4, louds=[1.0] * 4 + [2.0] * 4 + [1.0] * 4)
+    heard = listen(samples, RATE).beats
+    passages = [heard.seconds[place] for place in heard.passages]
+    assert set(heard.passages) <= set(heard.phrases) and heard.passages[0] == heard.phrases[0]
+    assert passages[1:] == pytest.approx([begins[4], begins[8]], abs=0.1)
+
+
+def test_a_phrase_s_mark_is_its_passage_s_letter_and_which_of_its_phrases_it_is():
+    beats = Beats(tuple(0.5 * n for n in range(1, 25)), tuple(n % 4 for n in range(24)), 4,
+                  phrases=(0, 8, 12, 20), passages=(0, 12))
+    assert beats.marks() == [(0, "A"), (8, "A2"), (12, "B"), (20, "B2")]
+    through = beats.through(13.0)  # a beat before them, at the recording's start
+    assert through.marks() == [(1, "A"), (9, "A2"), (13, "B"), (21, "B2")]
+    assert through.scales()["phrases"] == [0.5, 4.5, 6.5, 10.5] and through.scales()["passages"] == [0.5, 6.5]
+    assert Beats(beats.seconds, beats.places, phrases=(0, 8)).marks() == [(0, "A"), (8, "A2")]
+    assert not Beats().marks() and Beats().scales() == {name: [] for name in ("parts", "beats", "bars", "phrases",
+                                                                              "passages")}
+
+
+def test_each_scale_s_own_are_among_those_of_the_scale_before():
+    samples, _ = phrased([4] * 8, "CFGa")
+    scales = listen(samples, RATE).beats.scales()
+    assert list(scales) == ["parts", "beats", "bars", "phrases", "passages"]
+    for quicker, slower in zip(list(scales.values()), list(scales.values())[1:]):
+        assert slower and set(slower) <= set(quicker)
 
 
 @pytest.mark.parametrize("line, key", [
@@ -115,7 +179,7 @@ NOTES = tuple(Heard(0.37 + 0.31 * n, 0.6 + 0.31 * n, 60 + n, 90) for n in range(
 LATE = Beats(tuple(0.8 + 0.5 * n + 0.01 * n * n for n in range(9)), (3, 0, 1, 2, 3, 0, 1, 2, 3))
 
 
-@pytest.mark.parametrize("beats", [Beats(), LATE, Beats(LATE.seconds, LATE.places, thirds=True),
+@pytest.mark.parametrize("beats", [Beats(), LATE, Beats(LATE.seconds, LATE.places, parts=3),
                                    Beats((0.1, 0.9, 1.6, 2.3), (0, 1, 0, 1), 2)])
 def test_the_notes_stay_when_they_were_heard_whatever_the_beats(tmp_path, beats):
     MIDI(str(tmp_path / "take.mid"), Music(NOTES, beats)).write()
@@ -127,7 +191,8 @@ def test_the_notes_stay_when_they_were_heard_whatever_the_beats(tmp_path, beats)
 
 @pytest.mark.parametrize("thirds, signature", [(False, (4, 2)), (True, (12, 3))])
 def test_the_midi_file_s_beats_bars_and_key_are_those_heard(tmp_path, thirds, signature):
-    MIDI(str(tmp_path / "take.mid"), Music(NOTES, Beats(LATE.seconds, LATE.places, 4, thirds), Key(-3, True))).write()
+    MIDI(str(tmp_path / "take.mid"),
+         Music(NOTES, Beats(LATE.seconds, LATE.places, 4, 3 if thirds else 2), Key(-3, True))).write()
     ruled = read_beats(tmp_path / "take.mid")
     beats = [second for second in ruled.beats if 0.79 < second < LATE.seconds[-1] + 0.01]
     bars = [second for second in ruled.bars if 0.79 < second < LATE.seconds[-1] + 0.01]
@@ -141,6 +206,15 @@ def test_the_midi_file_s_beats_bars_and_key_are_those_heard(tmp_path, thirds, si
     said = {event.type: event.data for event in file.tracks[0].events if not event.isDeltaTime()}
     assert tuple(said[midi.MetaEvents.TIME_SIGNATURE][:2]) == signature
     assert said[midi.MetaEvents.KEY_SIGNATURE] == bytes([253, 1])
+
+
+def test_the_midi_file_has_a_marker_where_each_phrase_begins(tmp_path):
+    beats = Beats(LATE.seconds, LATE.places, 4, phrases=(1, 5), passages=(1,))
+    MIDI(str(tmp_path / "take.mid"), Music(NOTES, beats)).write()
+    marks = read_marks(tmp_path / "take.mid")
+    assert [name for _, name in marks] == ["A", "A2"]
+    assert [second for second, _ in marks] == pytest.approx([LATE.seconds[1], LATE.seconds[5]], abs=0.001)
+    assert [note.pitch for note in read_midi(tmp_path / "take.mid")] == [note.pitch for note in NOTES]
 
 
 def test_the_bars_go_on_before_the_first_beat_and_after_the_last():

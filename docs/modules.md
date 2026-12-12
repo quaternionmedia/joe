@@ -9,7 +9,8 @@
   output folder.
 - `Audio` loads audio and orchestrates transform-specific chroma processing.
 - `Transcribe` finds the recording's notes, `Sections` the section of the orchestra that plays
-  each, `Beats` where the beats and bars fall, and `Key` the key.
+  each, `Beats` where the beats fall, and the bars, phrases and passages they make, and `Key`
+  the key.
 - `MIDI` keeps them by pitch and writes the `.mid` file, a track to each section.
 - `Sheet` writes the same as sheet music.
 - `Chroma` draws each transform's spectrogram.
@@ -63,7 +64,7 @@ a velocity, and its section. It is signal processing, with nothing trained:
    loud: a quiet moment speaks for a note, and what is left of a recording would speak
    loudest of all.
 4. **Each note's section** is what `Sections` makes of its tone.
-5. **The beats, bars and key** are what `Beats` and `Key` make of the notes.
+5. **The beats, bars, phrases, passages and key** are what `Beats` and `Key` make of the notes.
 
 `listen` takes a `tell` to call at each of these steps with how far through the recording
 it is and the notes it has. While the pitches are heard, a stretch of the recording at a
@@ -120,8 +121,11 @@ no section for a keyboard: a piano alone, or an organ, is the strings' or the wo
 
 ## Beats
 
-`Beats.find_beats(notes, spectrum)` answers with when each beat falls, its place in its bar,
-how many beats a bar has, and whether a beat divides in two or in three:
+`Beats.find_beats(notes, spectrum)` answers with the music's pulse at every scale, each
+one's own among those of the one before: the parts a beat divides in, when each beat falls,
+its place in its bar and how many beats a bar has, the bars that begin a phrase, and the
+phrases that begin a passage. `Beats.scales()` says when each of them falls, in seconds, and
+`Beats.marks()` names the phrases.
 
 1. **A beat is heard** where new sound begins, notes begin, long ones the more, and the
    harmony changes.
@@ -133,8 +137,20 @@ how many beats a bar has, and whether a beat divides in two or in three:
    of one, and the beats are every second or third of them, chosen as a bar's first beat is.
 3. **Bars begin**, of two, three or four beats, where the harmony changes most, new sound
    and long notes begin, the bass does, and it is louder than about it.
-4. **A beat divides in three** where it is three such parts, or where notes fall nearer
-   thirds of beats than halves and quarters.
+4. **A beat divides** in three where it is three such parts, or where notes begin at its
+   thirds; in two where they begin at its half; and not at all where few begin anywhere
+   but on it, which is also what is said where the notes are found too poorly to tell.
+5. **A phrase begins** at the bar where what is heard for a few seconds after is unlike what
+   was heard for a few seconds before, in its harmony, in where the sound lies from low to
+   high, and in how loud it is, and where the music had come to rest: nothing new begun
+   just before, and the sound died away. Phrases are about eight seconds long, and the
+   better marked a bar is, the further from that a phrase may be.
+6. **A passage begins** at the phrase where the harmony, where the sound lies and the
+   loudness of the long stretch after are well unlike those of the long stretch before. A
+   passage is no shorter than a few phrases, and as long as the music stays alike.
+
+A phrase's mark is its passage's letter and which of its phrases it is, as a conductor's
+score is lettered: `A`, `A2`, `A3`, `B`.
 
 Most music it counts as a listener tapping quickly would: where a score counts slowly it
 hears two beats for each one written, and a bar of its four may be half of the score's.
@@ -143,6 +159,12 @@ quartet, a wind quintet or the opening of a symphony, most begin where the score
 other music about as many begin on the wrong beat as on the right one, or a bar is twice
 as long as the score's or half, which a listener could not say either. In a free tempo, as
 an organ's toccata has, or a slow orchestral movement, it cannot be relied on for either.
+
+Phrases and passages are a first hearing of the music's form, and are to be read as that.
+Of an orchestra's music, joe's phrases begin where a part takes up a theme more often than
+its bars do, which is all that is measured of them: against the themes a few scores letter.
+Its passages are not measured against anything. A phrase can only begin where joe begins a
+bar, so where its bars are wrong its phrases are.
 
 ## Key
 
@@ -156,8 +178,10 @@ long each pitch class sounds. It is one key for the whole recording.
 
 A note is at the moment it was heard, to the millisecond, and the ticks count the beats: the
 tempo changes at each, so the bars and beats of whatever opens the file are the music's. Its
-first track has the tempos, the time signature and the key. A beat is a quarter note, or a
-dotted one where beats divide in three; with no beats to be heard, it is half a second.
+first track has the tempos, the time signature and the key, and a marker where each phrase
+begins, named by its mark, so a sequencer can go to `B` or to `A3`. A beat is a quarter
+note, or a dotted one where beats divide in three; with no beats to be heard, it is half a
+second.
 
 The file holds a track for each section that plays, named for it (`strings`, `woodwinds`,
 `brass`), on a channel and with a General MIDI instrument of its own: strings that stay in
@@ -171,11 +195,12 @@ a violin's range are a violin, and woodwinds in a flute's are a flute.
 
 It is on the bars joe hears, in the key it hears: a stave above middle C and one below for
 each section that plays. Each note is moved to the nearest place its beat divides into, so
-the sheet can be read, where the `.mid` keeps each note's own moment.
+the sheet can be read, where the `.mid` keeps each note's own moment. Over the top stave,
+a passage's first bar has its letter as a rehearsal mark, and a phrase's first bar its mark.
 
 `Sheet.written(score, ...)` is a score the recording is of, as far as the recording goes. Either
 can colour the notes the other does not have. Both say when in the recording each of their
-bars begins.
+bars begins, and joe's which of its bars begin a phrase or a passage.
 
 ## Written
 
@@ -206,7 +231,7 @@ names. `Pieces.run` writes, into it:
 | `recording.mp3`, `joe.mp3` | The recording, and joe's `.mid` of it as `Sound.performed` plays it, as loud as each other |
 | `joe.mid`, `joe.musicxml` | What joe hears, and its sheet music, as any run of the pipeline writes them |
 | `score.musicxml` | The score, as far as what was listened to goes, as the recording plays it |
-| `piece.json` | What the piece is, when each bar begins, and how many of its notes joe has |
+| `piece.json` | What the piece is, when each beat, bar, phrase and passage begins, and how many of its notes joe has |
 
 While it runs it keeps `so-far.json` there too: the step it is at and the notes it has,
 which [the API](api.md#get-apipiecesnameso-far) says to a page that shows them as they

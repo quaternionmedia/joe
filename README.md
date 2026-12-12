@@ -21,9 +21,9 @@
 > model, and says which settings each program using joe needs.
 
 Joe (named after Joseph Fourier) is an audio workbench. It transcribes a recording, from
-one player to an orchestra, into a `.mid` with a track for each section, its beats, bars
-and key, and the same as sheet music, by signal processing alone; and it draws the
-recording's chroma.
+one player to an orchestra, into a `.mid` with a track for each section, its beats, bars,
+phrases, passages and key, and the same as sheet music, by signal processing alone; and it
+draws the recording's chroma.
 
 The repo has three primary parts:
 
