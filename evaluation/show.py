@@ -1,10 +1,11 @@
 """The baseline to listen to and look at: each recording beside joe's `.mid`
 of it, and each score beside joe's notes.
 
-    uv run python -m evaluation.show [a piece's name ...]
+    uv run python -m evaluation.show [--held-out] [a piece's name ...]
 
 Writes the pieces to `Data/Pieces/`, which git ignores, beside those added by
-hand. Leo's Scores page shows them.
+hand. Leo's Scores page shows them. The pieces held out are written only when
+`--held-out` asks, as they are scored only then (`python -m evaluation`).
 """
 
 import argparse
@@ -15,7 +16,7 @@ from pathlib import Path
 import librosa
 import numpy as np
 
-from evaluation.__main__ import SECONDS, transcribe
+from evaluation.__main__ import SECONDS, chosen, transcribe
 from evaluation.piece import Piece
 from evaluation.pieces import PIECES
 from Modules import Pieces, Sound
@@ -42,14 +43,15 @@ def show(piece: Piece, place: int) -> dict:
 def main(names: list[str] | None = None) -> int:
     asked = argparse.ArgumentParser(prog="python -m evaluation.show", description=__doc__.split("\n\n")[0])
     asked.add_argument("names", nargs="*", metavar="piece", help="the pieces to write, or all of them")
-    names = asked.parse_args(names).names
-    if unknown := set(names) - {piece.name for piece in PIECES}:
-        print(f"no such piece: {', '.join(sorted(unknown))}; there are {', '.join(piece.name for piece in PIECES)}",
-              file=sys.stderr)
+    asked.add_argument("--held-out", action="store_true", help="write the pieces held out, and only them")
+    asked = asked.parse_args(names)
+    pieces = chosen(asked.names, asked.held_out)
+    if isinstance(pieces, str):
+        print(f"{pieces}; there are {', '.join(piece.name for piece in PIECES)}" if pieces.startswith("no such")
+              else pieces, file=sys.stderr)
         return 2
-    for place, piece in enumerate(PIECES):
-        if not names or piece.name in names:
-            print(f"{piece.title}: {show(piece, place)['notes']['f1']:.2f}", flush=True)
+    for piece in pieces:
+        print(f"{piece.title}: {show(piece, PIECES.index(piece))['notes']['f1']:.2f}", flush=True)
     return 0
 
 

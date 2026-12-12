@@ -1,6 +1,6 @@
 """What joe's pipeline hears, against what was played.
 
-    uv run python -m evaluation [--keep] [a piece's name ...]
+    uv run python -m evaluation [--held-out] [--keep] [a piece's name ...]
 
 Runs the pipeline on the first minute of each piece in `evaluation/pieces.py`,
 or of the ones named, fetched the first time, and scores the `.mid` it writes
@@ -8,6 +8,11 @@ against the notes that were played, and its phrases against where the score
 says a theme is taken up, if it says. Beside each score is how far it is from
 the one in `evaluation/baseline.json`, and it ends with status 1 when a piece
 has fallen from it. `--keep` makes these scores the baseline.
+
+The pieces `HELD_OUT` names are left out, and `--held-out` scores them and only
+them: joe is never set on them, so how it does on them is how it does on music
+it has not been set on. Look at them when a change is done, not while it is
+being made.
 """
 
 import argparse
@@ -21,7 +26,7 @@ import librosa
 import soundfile
 
 from evaluation.piece import SIZES, Piece
-from evaluation.pieces import PIECES
+from evaluation.pieces import HELD_OUT, PIECES
 from Modules.Audio import Audio
 from Modules.MIDI import MIDI
 from Modules.Scoring import (BEAT_TOLERANCE, PHRASE_TOLERANCE, TOLERANCE, Played, Ruled, read_beats, read_marks,
@@ -77,13 +82,26 @@ def fallen(scores: dict, baseline: dict) -> list[str]:
             if name in baseline and score["notes"] < baseline[name]["notes"] - FALLEN]
 
 
-def main() -> int:
+def chosen(names: list[str], held_out: bool) -> list[Piece] | str:
+    """The pieces asked for, of those held out or of the others, or what is
+    wrong with asking for them."""
+    if unknown := set(names) - {piece.name for piece in PIECES}:
+        return f"no such piece: {', '.join(sorted(unknown))}"
+    if astray := sorted(name for name in names if (name in HELD_OUT) != held_out):
+        return (f"not held out: {', '.join(astray)}" if held_out
+                else f"held out: {', '.join(astray)}; --held-out scores them")
+    return [piece for piece in PIECES if (piece.name in HELD_OUT) == held_out and piece.name in (names or [piece.name])]
+
+
+def main(argv: list[str] | None = None) -> int:
     asked = argparse.ArgumentParser(prog="python -m evaluation", description=__doc__.split("\n")[0])
     asked.add_argument("names", nargs="*", metavar="piece", help="the pieces to score, or all of them")
+    asked.add_argument("--held-out", action="store_true", help="score the pieces held out, and only them")
     asked.add_argument("--keep", action="store_true", help="make these scores the baseline")
-    asked = asked.parse_args()
-    if unknown := set(asked.names) - {piece.name for piece in PIECES}:
-        print(f"no such piece: {', '.join(sorted(unknown))}", file=sys.stderr)
+    asked = asked.parse_args(argv)
+    pieces = chosen(asked.names, asked.held_out)
+    if isinstance(pieces, str):
+        print(pieces, file=sys.stderr)
         return 2
 
     baseline = json.loads(BASELINE.read_text(encoding="utf-8")) if BASELINE.is_file() else {}
@@ -92,14 +110,16 @@ def main() -> int:
           f"A phrase is right when it begins within {PHRASE_TOLERANCE:g} s of where a part takes up a theme, in a\n"
           f"score that letters them: `phrases` is how many of joe's are, and `its bars` how many\n"
           f"of the bars they are among.\n")
+    if asked.held_out:
+        print("Held out: joe has never been set on these, and is not to be.\n")
     print(f"{'':48s}{'F1':>6s}{'change':>7s}{'precision':>11s}{'recall':>8s}{'sounding':>10s}{'beats':>8s}{'bars':>7s}"
           f"{'phrases':>9s}{'its bars':>10s}" + "".join(f"{section:>11s}" for section in SECTIONS))
     scores = {}
     for size in SIZES:
-        pieces = [piece for piece in PIECES if piece.size == size and piece.name in (asked.names or [piece.name])]
-        if pieces:
+        sized = [piece for piece in pieces if piece.size == size]
+        if sized:
             print(size)
-        for piece in pieces:
+        for piece in sized:
             piece.fetch()
             with tempfile.TemporaryDirectory() as folder:
                 written = transcribe(piece, Path(folder)).file_path
