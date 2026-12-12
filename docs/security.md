@@ -205,7 +205,7 @@ apart: the binding and the capabilities are its whole access control.
 | `GET /api/audio/{filename}` | `library` | One recording, whole |
 | `POST /api/audio/upload` | `library` | Writes up to 100 MB into `Data/Audio/` |
 | `POST /api/voice/transcribe?filename=` | `library` | Transcribes a file in `Data/Audio/` or `Data/Voice/` by name |
-| `POST /api/run`, `/api/run/{filename}` | `library` | Runs the pipeline (`main.py`, up to 120 s) on the newest recording, those named, every one, or the one in the path; answers its output |
+| `POST /api/run`, `/api/run/{filename}` | `library` | Runs the pipeline (`main.py`, up to half an hour) on the newest recording, those named, every one, or the one in the path; answers its output |
 | `GET /api/results/latest` | `library` | The latest pipeline output: every note found |
 | `GET /api/pieces`, `/api/pieces/{name}` | `library` | What is in `Data/Pieces/`: each piece's title, its credits, how right joe is, when its bars begin, and whether it is being run |
 | `GET /api/pieces/{name}/so-far` | `library` | The notes joe has of a piece it is listening to, and the step it is at |
@@ -330,9 +330,9 @@ removed. The voice datapoints -- every segment's WAV and a line of
   sent as audio cannot read other files into the answer; stopped after 600
   s. It is the largest parser of untrusted input here: keep the one
   `JOE_FFMPEG` names, or the one on `PATH`, current.
-- **The pipeline** is `python main.py` at a fixed path, given the file as a
-  resolved path in `JOE_AUDIO_FILE`, stopped after 120 s. Nothing limits how
-  many run at once ([F11](#findings)).
+- **The pipeline** is `python main.py` at a fixed path, given the recordings by
+  name, each one checked to be in `Data/Audio/`, and stopped after half an
+  hour. Nothing limits how many run at once ([F11](#findings)).
 - **The CLI** starts npm, uvicorn and, on Windows, `taskkill`, with fixed
   arguments.
 - **A piece** is run by `python -m Modules.Pieces`, given the folder joe
