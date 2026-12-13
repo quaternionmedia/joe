@@ -424,7 +424,7 @@ listens and has nothing to say yet, and `404` for a piece it is not listening to
 
 | Field | Meaning |
 | --- | --- |
-| `step` | What joe is doing: `recording`, `spectrum`, `pitches`, `sections`, `beats`, `score`, `sound` or `sheet`, in that order; `score` only of a piece with one |
+| `step` | What joe is doing: `instruments`, `recording`, `spectrum`, `pitches`, `sections`, `beats`, `score`, `sound` or `sheet`, in that order; `instruments` only while joe fetches the soundfont it plays its notes on, the first time; `score` only of a piece with one |
 | `through`, `of` | The seconds of the recording whose notes it has, and how many it listens to |
 | `notes` | Each as `[start, end, pitch, velocity, section]`, in seconds and as a MIDI pitch; the section is `""` until joe has told who plays |
 | `settled` | `false` while the pitches are heard: the notes are those of what is heard so far, and the rest of the recording may change a few. `true` once they are the notes its `.mid` has |

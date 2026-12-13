@@ -297,6 +297,10 @@ def run(piece: Path) -> None:
     record = read(piece)
     tell = SoFar(piece)
     try:
+        try:  # before anything is listened to, so a run that cannot be played back fails at once
+            Sound.instruments(tell)
+        except Sound.Unfetched as problem:
+            raise Unfit(str(problem)) from problem
         tell("recording")
         recording, = _given(piece, RECORDINGS)
         seconds = record["seconds"] or LONGEST
@@ -508,6 +512,12 @@ class Runner:
 
     def _run_one(self, piece: Path) -> str:
         """Run a piece, and say what went wrong, if anything did."""
+        from Modules import Sound
+
+        try:  # fetched here, so that a slow line's wait is not counted against the run's patience
+            Sound.instruments(SoFar(piece))
+        except Sound.Unfetched as problem:
+            return str(problem)
         try:
             with self._lock:
                 if self._stopped:

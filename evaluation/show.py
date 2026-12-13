@@ -50,6 +50,11 @@ def main(names: list[str] | None = None) -> int:
         print(f"{pieces}; there are {', '.join(piece.name for piece in PIECES)}" if pieces.startswith("no such")
               else pieces, file=sys.stderr)
         return 2
+    try:
+        Sound.instruments(lambda step: print("Downloading the instruments joe plays its notes on…", flush=True))
+    except Sound.Unfetched as problem:
+        print(problem, file=sys.stderr)
+        return 1
     for piece in pieces:
         print(f"{piece.title}: {show(piece, PIECES.index(piece))['notes']['f1']:.2f}", flush=True)
     return 0

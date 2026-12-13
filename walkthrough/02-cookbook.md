@@ -112,6 +112,7 @@ those answers, and runs one take through the real API and the real pipeline;
 | `JOE_MEDIA_MAX_SECONDS` | `Modules/Media.py` | The longest sound taken |
 | `JOE_PIECES_DIR` | `Modules/Pieces.py` | Where pieces are kept, instead of `Data/Pieces/` |
 | `JOE_PIECES_AT_ONCE` | `Modules/Pieces.py` | How many pieces run at once; one unless set |
+| `JOE_INSTRUMENTS` | `Modules/Sound.py` | A soundfont to play a piece's notes on, instead of the FluidR3_GM joe fetches once |
 | `JOE_INPUT_DEVICE` | `Modules/Voice.py` | The microphone, overriding the one `joe voice setup` saved |
 | `JOE_LANGUAGE` | `Modules/Voice.py` | The language a take is decoded as; `en` unless set, `auto` to detect |
 | `JOE_CUES` | `Modules/Cue.py` | `0` silences the turn tones |
