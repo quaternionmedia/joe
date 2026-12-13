@@ -23,6 +23,12 @@
     "beats": 0.448,
     "bars": 0.086
   },
+  "schubert-sonata": {
+    "notes": 0.714,
+    "sounding": 0.604,
+    "beats": 0.716,
+    "bars": 0.23
+  },
   "haydn-quartet": {
     "notes": 0.739,
     "sounding": 0.7,
@@ -40,6 +46,12 @@
     "sounding": 0.517,
     "beats": 0.685,
     "bars": 0.494
+  },
+  "beethoven-sextet": {
+    "notes": 0.74,
+    "sounding": 0.552,
+    "beats": 0.919,
+    "bars": 0.272
   },
   "bach-brandenburg": {
     "notes": 0.653,
@@ -59,6 +71,12 @@
     "sounding": 0.676,
     "beats": 0.897,
     "bars": 0.361
+  },
+  "beethoven-octet-iv": {
+    "notes": 0.675,
+    "sounding": 0.58,
+    "beats": 0.604,
+    "bars": 0.374
   },
   "brahms-4-i": {
     "notes": 0.471,
@@ -87,5 +105,12 @@
     "beats": 0.289,
     "bars": 0.24,
     "phrases": 0.375
+  },
+  "beethoven-1-iv": {
+    "notes": 0.602,
+    "sounding": 0.213,
+    "beats": 0.636,
+    "bars": 0.506,
+    "phrases": 0.25
   }
 }

@@ -3,7 +3,8 @@
     uv run python -m evaluation.align bach-organ
 
 Lines up the pieces named, or every one that has no published timing, and
-keeps what it finds in `evaluation/timings/`.
+keeps what it finds in `evaluation/timings/`. A piece with a published timing
+is not lined up: it is measured against that, which joe had no hand in.
 """
 
 import csv
@@ -26,13 +27,21 @@ def keep(timing: list[tuple[float, float]], path: Path) -> None:
         writer.writerows([f"{quarter:.6g}", f"{second:.3f}"] for quarter, second in timing)
 
 
-if __name__ == "__main__":
+def main(names: list[str]) -> int:
     from evaluation.pieces import PIECES
 
+    if published := [piece.name for piece in PIECES if piece.name in names and piece.timing is not None]:
+        print(f"with a published timing, so not lined up: {', '.join(published)}", file=sys.stderr)
+        return 2
     for piece in PIECES:
-        if piece.name in sys.argv[1:] or (len(sys.argv) == 1 and piece.timing is None):
+        if piece.timing is None and (not names or piece.name in names):
             piece.fetch()
             channels, _ = librosa.load(piece.audio, sr=RATE, mono=False, duration=SECONDS)
             found = line_up(piece.music(), channels)
             keep(list(zip(found.quarters, found.seconds)), TIMINGS / f"{piece.name}.csv")
             print(f"{piece.name}: {found.quarters[-1]:g} quarter notes by {found.seconds[-1]:.1f} s", flush=True)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
