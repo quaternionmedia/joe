@@ -219,7 +219,7 @@ class Piece:
         """Every note of the score, as [start, end, pitch, section], and every
         beat and bar, by the recording's clock. Reading a score is slow, so
         each is read once."""
-        made_of = hashlib.sha256(("by clock, each stroke" + repr(self) + self.timed.read_text(encoding="utf-8")).encode()).hexdigest()
+        made_of = hashlib.sha256(("by clock, each stroke, within the clock" + repr(self) + self.timed.read_text(encoding="utf-8")).encode()).hexdigest()
         kept = self.folder / "played.json"
         if kept.is_file() and (read := json.loads(kept.read_text(encoding="utf-8")))["of"] == made_of:
             return read
@@ -229,7 +229,9 @@ class Piece:
         notes = [astuple(one) for one in Written.by_clock(music, quarters, times, self.section)]
         read = {"of": made_of, "notes": notes}
         for kind, fall in zip(("beats", "bars"), Written.beaten(music.parts[0])):
-            read[kind] = [float(np.interp(quarter, quarters, times)) for quarter in fall if quarter <= quarters[-1]]
+            # Outside the clock, in the rests before a recording's first note or after its last, nothing says when.
+            read[kind] = [float(np.interp(quarter, quarters, times)) for quarter in fall
+                          if quarters[0] <= quarter <= quarters[-1]]
         kept.parent.mkdir(parents=True, exist_ok=True)
         kept.write_text(json.dumps(read), encoding="utf-8")
         return read

@@ -193,6 +193,24 @@ def test_musicnet_s_labels_are_a_clock_of_the_middle_of_each_moment(tmp_path, mo
     assert seconds == pytest.approx([0.52 - 0.025, 1.5 - 0.025, 2.5 - 0.025])
 
 
+def test_the_beats_and_bars_a_score_has_before_its_recording_s_first_note_are_not_counted(tmp_path, monkeypatch):
+    from music21 import meter, note, stream
+
+    monkeypatch.setattr(evaluated, "FOLDER", tmp_path)
+    piece = Piece(name="begun-late", title="", size=SIZES[0], recording=Source("a.ogg", ""), by="", licence="",
+                  page="", imslp="", score=Source("a.mid", ""), timing=Source("a.csv", ""), labels=True)
+    piece.folder.mkdir()
+    part = stream.Part([meter.TimeSignature("4/4"), note.Rest(quarterLength=4),
+                        *(note.Note(60 + i, quarterLength=1) for i in range(4))])
+    stream.Score([part]).write("midi", fp=str(piece.written))
+    labels = ["start_time,end_time,instrument,note,start_beat,end_beat,note_value",
+              *(f"{44100 + 22050 * i},0,1,{60 + i},{4.0 + i},1,x" for i in range(4))]  # from 1 s, two a second
+    piece.timed.write_text("\n".join(labels) + "\n", encoding="utf-8")
+    ruled = piece.ruled(60.0)
+    assert ruled.beats == pytest.approx([1.0, 1.5, 2.0, 2.5])  # and none of the bar of rest, heaped on the first
+    assert ruled.bars == pytest.approx([1.0])
+
+
 def test_a_piece_falls_when_it_is_well_under_its_baseline():
     baseline = {"a": {"notes": 0.5}, "b": {"notes": 0.5}}
     assert fallen({"a": {"notes": 0.49}, "b": {"notes": 0.4}, "new": {"notes": 0.1}}, baseline) == ["b"]

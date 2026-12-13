@@ -14,8 +14,8 @@
   "bach-flute": {
     "notes": 0.874,
     "sounding": 0.69,
-    "beats": 0.731,
-    "bars": 0.569
+    "beats": 0.733,
+    "bars": 0.556
   },
   "bach-organ": {
     "notes": 0.433,
@@ -38,8 +38,8 @@
   "cambini-quintet": {
     "notes": 0.754,
     "sounding": 0.68,
-    "beats": 0.844,
-    "bars": 0.714
+    "beats": 0.856,
+    "bars": 0.691
   },
   "schubert-erlkonig": {
     "notes": 0.295,
@@ -50,8 +50,8 @@
   "beethoven-sextet": {
     "notes": 0.74,
     "sounding": 0.552,
-    "beats": 0.919,
-    "bars": 0.272
+    "beats": 0.924,
+    "bars": 0.258
   },
   "bach-brandenburg": {
     "notes": 0.653,
@@ -63,20 +63,20 @@
   "beethoven-octet": {
     "notes": 0.627,
     "sounding": 0.621,
-    "beats": 0.911,
-    "bars": 0.361
+    "beats": 0.922,
+    "bars": 0.368
   },
   "vivaldi-spring": {
     "notes": 0.74,
     "sounding": 0.676,
-    "beats": 0.897,
-    "bars": 0.361
+    "beats": 0.911,
+    "bars": 0.366
   },
   "beethoven-octet-iv": {
     "notes": 0.675,
     "sounding": 0.58,
-    "beats": 0.604,
-    "bars": 0.374
+    "beats": 0.62,
+    "bars": 0.369
   },
   "brahms-4-i": {
     "notes": 0.471,
