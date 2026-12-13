@@ -152,7 +152,7 @@ Either can check `/api/health`'s `allowed.microphone` first.
 | Containers on this machine | Docker Desktop hands their connections to loopback; on Linux, only when joe listens on docker0's address | The binding |
 | Other machines on the network | Only when joe listens beyond loopback | The binding; a host firewall |
 | The internet | Only when joe listens on every address and a router forwards the port | The binding; the router |
-| Whoever publishes code joe runs or loads | Python and npm packages, the whisper model, CDN scripts, GitHub Actions | Lockfiles with hashes, the model's checksum, integrity attributes, tag pins ([below](#dependencies-and-the-supply-chain)) |
+| Whoever publishes code joe runs or loads | Python and npm packages, the whisper model, the soundfont, CDN scripts, GitHub Actions | Lockfiles with hashes, the model's and the soundfont's checksums, integrity attributes, tag pins ([below](#dependencies-and-the-supply-chain)) |
 | Contributors | Pull requests run CI | Read-only tokens; nothing published from a PR ([below](#the-deploy-workflow)) |
 
 ### Who reaches each binding
@@ -358,6 +358,17 @@ openai-whisper 20250625, torch 2.14.0, librosa 0.11.0. Dependabot does not
 watch them, and this review ran no vulnerability audit of them
 ([F15](#findings)). The server's dependencies include pytest, pytest-sugar
 and nox.
+
+**The instruments** joe plays a piece's notes on, the soundfont FluidR3_GM (MIT), are
+fetched the first time a piece is run: `fluid-soundfont_3.1.orig.tar.gz`, 135 MB, from
+`deb.debian.org` over HTTPS, checked against the SHA-256 in `Modules/Sound.py` before
+anything is read from it, and `FluidR3_GM.sf2` alone kept in `Data/Instruments/`. Only
+that archive's one file is read, by name, and nothing in it runs. With the whisper
+model's below, it is a host a running joe depends on that is not a package index. Were
+Debian to withdraw it, the answer is one line or one setting: `FONT_URL` in
+`Modules/Sound.py` may name any copy of the same archive (`snapshot.debian.org` keeps
+every one), which the sum still checks, or `JOE_INSTRUMENTS` names a soundfont already at
+hand. A joe that has never fetched it listens to no piece until it has one of the two.
 
 **The whisper model** is downloaded on first use from
 `openaipublic.azureedge.net` into `~/.cache/whisper/`, checked by whisper
