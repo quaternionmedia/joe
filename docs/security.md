@@ -363,12 +363,12 @@ and nox.
 fetched the first time a piece is run: `fluid-soundfont_3.1.orig.tar.gz`, 135 MB, from
 `deb.debian.org` over HTTPS, checked against the SHA-256 in `Modules/Sound.py` before
 anything is read from it, and `FluidR3_GM.sf2` alone kept in `Data/Instruments/`. Only
-that archive's one file is read, by name, and nothing in it runs. It is the one
-third-party host a running joe depends on that is not a package index. Were Debian to
-withdraw it, the answer is a setting: `FONT_URL` may name any copy of the same archive
-(`snapshot.debian.org` keeps every one), which the sum still checks, or
-`JOE_INSTRUMENTS` a soundfont already at hand. A joe that has never fetched it cannot
-play notes back until it can reach one of them.
+that archive's one file is read, by name, and nothing in it runs. With the whisper
+model's below, it is a host a running joe depends on that is not a package index. Were
+Debian to withdraw it, the answer is one line or one setting: `FONT_URL` in
+`Modules/Sound.py` may name any copy of the same archive (`snapshot.debian.org` keeps
+every one), which the sum still checks, or `JOE_INSTRUMENTS` names a soundfont already at
+hand. A joe that has never fetched it listens to no piece until it has one of the two.
 
 **The whisper model** is downloaded on first use from
 `openaipublic.azureedge.net` into `~/.cache/whisper/`, checked by whisper

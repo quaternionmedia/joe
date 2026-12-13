@@ -47,6 +47,11 @@ def main(names: list[str] | None = None) -> int:
         print(f"no such piece: {', '.join(sorted(unknown))}; there are {', '.join(piece.name for piece in PIECES)}",
               file=sys.stderr)
         return 2
+    try:
+        Sound.instruments(lambda step: print("Downloading the instruments joe plays its notes on…", flush=True))
+    except Sound.Unfetched as problem:
+        print(problem, file=sys.stderr)
+        return 1
     for place, piece in enumerate(PIECES):
         if not names or piece.name in names:
             print(f"{piece.title}: {show(piece, place)['notes']['f1']:.2f}", flush=True)

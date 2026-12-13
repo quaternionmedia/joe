@@ -482,10 +482,29 @@ def test_a_run_that_cannot_be_played_back_fails_before_joe_listens(a_piece, tmp_
     monkeypatch.setattr(Sound, "FONT_URL", (tmp_path / "gone.tar.gz").as_uri())
     steps = []
     monkeypatch.setattr(Pieces.SoFar, "__call__", lambda self, step, *_, **__: steps.append(step))
-    with pytest.raises(Pieces.Unfit, match="^joe could not fetch the instruments it plays its notes on"):
+    with pytest.raises(Pieces.Unfit, match="^joe could not download the instruments it plays its notes on"):
         Pieces.run(a_piece)
     assert steps == ["instruments"]
     assert not {*Pieces.SERVED} & {one.name for one in a_piece.iterdir()}
+
+
+def test_a_piece_whose_instruments_cannot_be_fetched_says_so_and_no_run_is_begun(folder, tmp_path, monkeypatch):
+    """The runner fetches them itself, so however long that takes is not a run that took too long."""
+    monkeypatch.delenv("JOE_INSTRUMENTS")
+    monkeypatch.setattr(Sound, "KEPT", tmp_path / "Instruments" / "FluidR3_GM.sf2")
+    monkeypatch.setattr(Sound, "FONT_URL", (tmp_path / "gone.tar.gz").as_uri())
+    begun = []
+    monkeypatch.setattr(Pieces.subprocess, "Popen", lambda *_, **__: begun.append(1))
+    played(tmp_path / "tune.wav")
+    piece = folder / Pieces.add("A tune", tmp_path / "tune.wav")
+    runner = Pieces.Runner()
+    runner.ask(piece)
+    for thread in threading.enumerate():
+        if thread.name == "joe-pieces":
+            thread.join(120)
+    assert runner.state(piece) == "" and not begun
+    assert Pieces.read(piece)["problem"].startswith("joe could not download the instruments it plays its notes on")
+    assert Pieces.so_far(piece) is None
 
 
 def test_a_run_is_a_process_that_says_what_went_wrong(folder, tmp_path):

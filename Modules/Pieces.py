@@ -512,6 +512,12 @@ class Runner:
 
     def _run_one(self, piece: Path) -> str:
         """Run a piece, and say what went wrong, if anything did."""
+        from Modules import Sound
+
+        try:  # fetched here, so that a slow line's wait is not counted against the run's patience
+            Sound.instruments(SoFar(piece))
+        except Sound.Unfetched as problem:
+            return str(problem)
         try:
             with self._lock:
                 if self._stopped:
