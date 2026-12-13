@@ -96,10 +96,10 @@ worst in slow, quiet music. It finds no pitch under C1: a piano's lowest keys, o
 contrabassoon's, it hears an octave up, or not at all.
 
 How it scores on each piece of the evaluation is in `evaluation/baseline.json`. Those
-scores flatter it: most pieces are measured against joe's own line-up of score and
+scores flatter it: half the pieces are measured against joe's own line-up of score and
 recording, which leans towards what joe hears, and only some of its settings were held out
-of the pieces it is scored on. The four pieces held out do not: joe has never been set on
-them, and each is measured against a timing it had no hand in.
+of the pieces it is scored on. The four pieces held out do not: no setting of joe's was
+chosen by how it does on them, and each is measured against a timing it had no hand in.
 [docs/contributing.md](contributing.md#how-far-the-scores-can-be-trusted) says how far to
 trust each.
 

@@ -3,6 +3,7 @@
 import json
 from collections import Counter
 
+import numpy as np
 import pytest
 from music21 import midi
 
@@ -108,16 +109,58 @@ def test_a_piece_held_out_is_scored_only_when_asked(monkeypatch):
     monkeypatch.setattr(evaluation, "HELD_OUT", {"bach-flute"})
     assert "bach-flute" not in [piece.name for piece in chosen([], held_out=False)]
     assert [piece.name for piece in chosen([], held_out=True)] == ["bach-flute"]
-    assert chosen(["bach-flute"], held_out=False) == "held out: bach-flute; --held-out scores them"
-    assert chosen(["bach-organ", "bach-flute"], held_out=True) == "not held out: bach-organ"
-    assert chosen(["bach-flutee"], held_out=True) == "no such piece: bach-flutee"
+    for names, held_out, wrong in (
+            (["bach-flute", "bach-flute"], False, "held out, so taken only with --held-out: bach-flute"),
+            (["bach-organ", "bach-flute"], True, "not held out, so not taken with --held-out: bach-organ"),
+            (["bach-flutee"], True, "no such piece: bach-flutee; there are bach-violin, ")):
+        with pytest.raises(ValueError, match=f"^{wrong}"):
+            chosen(names, held_out)
 
 
 def test_asking_for_a_piece_held_out_without_saying_so_fetches_nothing(capsys, monkeypatch):
     monkeypatch.setattr(evaluation, "HELD_OUT", {"bach-flute"})
     monkeypatch.setattr(evaluation.Piece, "fetch", lambda piece: pytest.fail("fetched"))
     assert evaluation.main(["bach-flute"]) == 2
-    assert capsys.readouterr().err == "held out: bach-flute; --held-out scores them\n"
+    assert capsys.readouterr().err == "held out, so taken only with --held-out: bach-flute\n"
+
+
+def test_a_piece_held_out_is_written_for_leo_only_when_asked_and_listed_after_the_rest(capsys, monkeypatch, tmp_path):
+    from evaluation import show
+    from Modules import Pieces
+
+    monkeypatch.setattr(evaluation, "HELD_OUT", {"bach-flute"})
+    monkeypatch.setattr(Pieces, "FOLDER", tmp_path)
+    monkeypatch.setattr(evaluation.Piece, "fetch", lambda piece: pytest.fail("fetched"))
+    assert show.main(["bach-flute"]) == 2
+    assert capsys.readouterr().err == "held out, so taken only with --held-out: bach-flute\n"
+    assert list(tmp_path.iterdir()) == []
+    rest = [piece for piece in PIECES if piece.name != "bach-flute"]
+    assert [evaluation.place(piece) for piece in rest] == list(range(len(rest)))  # as if it were not among them
+    assert evaluation.place(next(piece for piece in PIECES if piece.name == "bach-flute")) == len(rest)
+
+
+def test_a_piece_with_a_published_timing_is_not_lined_up_by_joe(capsys, monkeypatch):
+    from evaluation import align
+
+    monkeypatch.setattr(evaluation.Piece, "fetch", lambda piece: pytest.fail("fetched"))
+    assert align.main(["bach-organ", "beethoven-sextet", "brahms-4-i"]) == 2
+    assert capsys.readouterr().err == "with a published timing, so not lined up: beethoven-sextet, brahms-4-i\n"
+
+
+def test_how_much_later_a_copy_of_a_recording_begins_is_found_from_its_sound(tmp_path):
+    import soundfile
+
+    from evaluation import delay
+
+    sound = np.random.default_rng(1).standard_normal(27 * delay.RATE) * 0.1
+    for name, written in (("ours.wav", sound), ("theirs.wav", np.r_[np.zeros(1105), sound]),
+                          ("another.wav", np.random.default_rng(2).standard_normal(27 * delay.RATE) * 0.1)):
+        soundfile.write(tmp_path / name, written, delay.RATE)
+    said = []
+    assert delay.delay(tmp_path / "ours.wav", tmp_path / "theirs.wav", said.append) == pytest.approx(-1105 / delay.RATE)
+    assert said[0].startswith("from 2 s: +25.06 ms later in the other copy, alike 0.99") and len(said) == 3
+    assert delay.delay(tmp_path / "theirs.wav", tmp_path / "ours.wav") == pytest.approx(1105 / delay.RATE)
+    assert delay.delay(tmp_path / "ours.wav", tmp_path / "another.wav") is None  # not one recording
 
 
 def test_a_beat_of_musicnet_s_is_counted_in_its_time_signature_s_lower_number():

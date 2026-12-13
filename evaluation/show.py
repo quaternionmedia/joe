@@ -16,9 +16,8 @@ from pathlib import Path
 import librosa
 import numpy as np
 
-from evaluation.__main__ import SECONDS, chosen, transcribe
+from evaluation.__main__ import SECONDS, chosen, place, transcribe
 from evaluation.piece import Piece
-from evaluation.pieces import PIECES
 from Modules import Pieces, Sound
 
 
@@ -45,10 +44,10 @@ def main(names: list[str] | None = None) -> int:
     asked.add_argument("names", nargs="*", metavar="piece", help="the pieces to write, or all of them")
     asked.add_argument("--held-out", action="store_true", help="write the pieces held out, and only them")
     asked = asked.parse_args(names)
-    pieces = chosen(asked.names, asked.held_out)
-    if isinstance(pieces, str):
-        print(f"{pieces}; there are {', '.join(piece.name for piece in PIECES)}" if pieces.startswith("no such")
-              else pieces, file=sys.stderr)
+    try:
+        pieces = chosen(asked.names, asked.held_out)
+    except ValueError as problem:
+        print(problem, file=sys.stderr)
         return 2
     try:
         Sound.instruments(lambda step: print("Downloading the instruments joe plays its notes on…", flush=True))
@@ -56,7 +55,7 @@ def main(names: list[str] | None = None) -> int:
         print(problem, file=sys.stderr)
         return 1
     for piece in pieces:
-        print(f"{piece.title}: {show(piece, PIECES.index(piece))['notes']['f1']:.2f}", flush=True)
+        print(f"{piece.title}: {show(piece, place(piece))['notes']['f1']:.2f}", flush=True)
     return 0
 
 

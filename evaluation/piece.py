@@ -5,7 +5,6 @@ import csv
 import hashlib
 import io
 import json
-import math
 import tarfile
 import urllib.request
 import zipfile
@@ -62,15 +61,19 @@ class Source:
 
 
 def _quarter(beat: float, signatures: list[tuple[float, int]]) -> float:
-    """The quarter note a beat falls on, counting from the beginning in each
-    time signature's beats: its lower number's, from the quarter it begins at."""
-    quarter, counted = signatures[0][0], 0.0
-    for (begins, lower), (ends, _) in zip(signatures, signatures[1:] + [(math.inf, 0)]):
+    """The quarter note a beat of MusicNet's falls on. It counts from the
+    score's beginning in each time signature's own beats, its lower number's:
+    its labels of a prelude in 12/16, 2194, count sixteenths. `signatures` are
+    the quarter each begins at and its lower number, the first at 0."""
+    counted = 0.0
+    for (begins, lower), (ends, _) in zip(signatures, signatures[1:]):
         within = (ends - begins) * lower / 4  # the beats until the next signature
         if beat < counted + within:
-            return begins + (beat - counted) * 4 / lower
-        quarter, counted = ends, counted + within
-    return quarter
+            break
+        counted += within
+    else:
+        begins, lower = signatures[-1]
+    return begins + (beat - counted) * 4 / lower
 
 
 def _in_order(seconds: list[float]) -> list[int]:
@@ -101,7 +104,7 @@ class Piece:
     timing: Source | None = None  # a published one, or None for one of joe's own
     column: str = ""  # a published timing's, for this recording
     labels: bool = False  # whether the published timing is MusicNet's labels of each note, not a column of moments
-    delay: float = 0.0  # seconds a published timing is moved by, where it was taken of another copy of the recording
+    delay: float = 0.0  # seconds its timing is moved by: a published one's, taken of another copy (`evaluation.delay`)
     parts: tuple[tuple[str, str], ...] = ()  # each part's name and section, where the score's names will not do
     order: tuple[tuple[float, float], ...] = ()  # the score's quarter notes in the order played, with any repeats
     rests: float = 0  # the quarter notes of rest its first bar begins with, which a score that is a `.mid` leaves out

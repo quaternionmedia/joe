@@ -6,8 +6,9 @@ committed, nor any score: they are fetched into `Data/Evaluation/`, which git
 ignores, and checked against the sums here.
 
 When each note of a score falls in its recording is either published, by the
-Hauptstimme dataset, or worked out by `evaluation/align.py` and kept in
-`evaluation/timings/`.
+Hauptstimme dataset or in MusicNet's labels, or worked out by
+`evaluation/align.py` and kept in `evaluation/timings/`. The pieces `HELD_OUT`
+names are scored only when asked for, so that joe is never set on them.
 """
 
 from urllib.parse import quote
@@ -47,7 +48,7 @@ def _musicnet(member: str) -> Source:
     return Source(MUSICNET, MUSICNET_SUM, f"musicnet_midis/{member}")
 
 
-def _labelled(path: str, sum: str) -> dict:
+def _musicnet_labels(path: str, sum: str) -> dict:
     """A published timing that is MusicNet's labels of a recording, by their sum."""
     return {"timing": Source(MUSICNET_LABELS + path, sum), "labels": True}
 
@@ -94,7 +95,7 @@ ALONE = [
           **_musopen("Schubert_SonataInCMinorD.958/FranzSchubert-SonataInCMinorD.958-03-MenuettoAllegro.mp3",
                      "04eaa281f71c120ff7e67c1282bf632fb6dd43cf9e0f2fb14e2b04dc833ee909"),
           score=_musicnet("Schubert/1759_d958-3.mid"),
-          **_labelled("test/1759.csv", "8f99b8edf90cfb2e6f78d7cdbfd1e83113c49d29649c4b7b48d4c45484bdbea2"),
+          **_musicnet_labels("test/1759.csv", "8f99b8edf90cfb2e6f78d7cdbfd1e83113c49d29649c4b7b48d4c45484bdbea2"),
           delay=-0.025, imslp="Piano Sonata in C minor, D.958 (Schubert, Franz)",
           parts=(("Right hand", ""), ("Left hand", "")), players="piano"),
 ]
@@ -127,7 +128,7 @@ UNDER_EIGHT = [
           **_commons("2/24", "Ludwig_van_Beethoven_-_wind_sextet_in_e_flat,_op._71_-_iii._menuetto_-_quasi_allegretto.ogg",
                      "a747a1a4e6bfddded039eb352efa94f7323c19bfd1465e6cb89c6fadcdea065b", "public domain"),
           score=_musicnet("Beethoven/2416_lvbsext3.mid"),
-          **_labelled("test/2416.csv", "f41c8b93c5a1312b9d841f2504f0b595e5af45142010c1253bf43ae5f42d5a90"),
+          **_musicnet_labels("test/2416.csv", "f41c8b93c5a1312b9d841f2504f0b595e5af45142010c1253bf43ae5f42d5a90"),
           imslp="Wind Sextet in E-flat major, Op.71 (Beethoven, Ludwig van)",
           parts=(("1st clarinet", WOODWINDS), ("2nd clarinet", WOODWINDS), ("1st bassoon", WOODWINDS),
                  ("2nd bassoon", WOODWINDS), ("1st horn", BRASS), ("2nd horn", BRASS))),
@@ -162,7 +163,7 @@ EIGHT_TO_THIRTY_TWO = [
           **_commons("9/97", "Ludwig_van_Beethoven_-_Octet_-_4._Presto.ogg",
                      "f9372edc62993bfde651a48f99520924df00f7a2b3423a5418488c54186e78ba", "CC BY-SA 2.0"),
           score=_musicnet("Beethoven/2507_op103-4.mid"),
-          **_labelled("train/2507.csv", "8fb73231992b42cd251c6865a45da91c8cf3fe00f73f792c549f14ee6536cd65"),
+          **_musicnet_labels("train/2507.csv", "8fb73231992b42cd251c6865a45da91c8cf3fe00f73f792c549f14ee6536cd65"),
           delay=-0.024, imslp="Wind Octet in E-flat major, Op.103 (Beethoven, Ludwig van)"),
 ]
 

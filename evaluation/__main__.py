@@ -82,15 +82,21 @@ def fallen(scores: dict, baseline: dict) -> list[str]:
             if name in baseline and score["notes"] < baseline[name]["notes"] - FALLEN]
 
 
-def chosen(names: list[str], held_out: bool) -> list[Piece] | str:
-    """The pieces asked for, of those held out or of the others, or what is
-    wrong with asking for them."""
-    if unknown := set(names) - {piece.name for piece in PIECES}:
-        return f"no such piece: {', '.join(sorted(unknown))}"
-    if astray := sorted(name for name in names if (name in HELD_OUT) != held_out):
-        return (f"not held out: {', '.join(astray)}" if held_out
-                else f"held out: {', '.join(astray)}; --held-out scores them")
-    return [piece for piece in PIECES if (piece.name in HELD_OUT) == held_out and piece.name in (names or [piece.name])]
+def chosen(names: list[str], held_out: bool) -> list[Piece]:
+    """The pieces asked for, of those held out or of the others: every one of
+    them when none is named. ValueError says what is wrong with the asking."""
+    if unknown := sorted(set(names) - {piece.name for piece in PIECES}):
+        raise ValueError(f"no such piece: {', '.join(unknown)}; there are {', '.join(piece.name for piece in PIECES)}")
+    if astray := sorted({name for name in names if (name in HELD_OUT) != held_out}):
+        raise ValueError(f"not held out, so not taken with --held-out: {', '.join(astray)}" if held_out
+                         else f"held out, so taken only with --held-out: {', '.join(astray)}")
+    return [piece for piece in PIECES if (piece.name in HELD_OUT) == held_out and (not names or piece.name in names)]
+
+
+def place(piece: Piece) -> int:
+    """Where a piece comes when they are listed: those held out after the
+    rest, so that adding one moves no other."""
+    return sorted(PIECES, key=lambda one: one.name in HELD_OUT).index(piece)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -99,9 +105,10 @@ def main(argv: list[str] | None = None) -> int:
     asked.add_argument("--held-out", action="store_true", help="score the pieces held out, and only them")
     asked.add_argument("--keep", action="store_true", help="make these scores the baseline")
     asked = asked.parse_args(argv)
-    pieces = chosen(asked.names, asked.held_out)
-    if isinstance(pieces, str):
-        print(pieces, file=sys.stderr)
+    try:
+        pieces = chosen(asked.names, asked.held_out)
+    except ValueError as problem:
+        print(problem, file=sys.stderr)
         return 2
 
     baseline = json.loads(BASELINE.read_text(encoding="utf-8")) if BASELINE.is_file() else {}

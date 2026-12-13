@@ -197,44 +197,52 @@ the pieces `evaluation/pieces.py` calls `SET_ON`; how far that holds the others 
 below.
 
 Four pieces are held out, one of each size: those `HELD_OUT` names in
-`evaluation/pieces.py`. The command leaves them out, and `--held-out` scores them and only
-them, as `python -m evaluation.show --held-out` alone writes them for Leo. joe has never
-been set on them, so they say how it does on music it was not set on. Score them when a
-change is done, not while it is being made, and keep what they come to as the others':
+`evaluation/pieces.py`. No setting of joe's was chosen by how it does on them, so they say
+how it does on music it has not met. The command leaves them out, and `--held-out` scores
+them and only them, as `python -m evaluation.show --held-out` alone writes them for Leo;
+`evaluation.align` lines none of them up. Score them when a change is done, not while it
+is being made, and keep what they come to as the others':
 
 ```powershell
 uv run python -m evaluation --held-out --keep
 ```
 
 The first run fetches the recordings and their scores, some 80 MB, into
-`Data/Evaluation/`, which git ignores, and the held-out pieces some 20 MB more; the
+`Data/Evaluation/`, which git ignores, and the held-out pieces some 25 MB more; the
 recordings may all be copied and shared, and each says under what licence. A run of all
 of them takes several minutes.
 
 When each note of a score falls in its recording is published for the orchestral
 movements and the Brandenburg, by Hauptstimme, and for the held-out sonata, sextet and
 octet finale, by MusicNet, whose labels musicians checked; for the others it is joe's own
-line-up of the two, kept in `evaluation/timings/`. Where a published timing was taken of
-another copy of a recording, `delay` moves it: MusicNet's copies of the sonata and the
-octet finale begin 25 and 24 ms later than those fetched here, which lining up the two
-copies' sound found once. Hauptstimme's copy of the symphony was not to be had. Measured
-against the onsets of the one fetched here, its timing leans 32 ms late, as those of the
-Hauptstimme pieces whose very recordings it lined up lean 20 to 38 ms, so it is not moved.
+line-up of the two, kept in `evaluation/timings/`.
+
+A published timing was taken of its makers' copy of the recording, which need not begin
+where the one fetched here does. The piece's `delay` moves the timing by that much, and
+this says what it is, by lining up the sound of the two copies:
+
+```powershell
+uv run python -m evaluation.delay <name> <their copy of the recording>
+```
+
+MusicNet's copies of the sonata and the octet finale begin 25 and 24 ms later than those
+fetched here, and the sextet's where ours does. Hauptstimme's copy of the symphony was not
+to be had, so its timing is as published.
 
 ### How far the scores can be trusted
 
-- **The held-out pieces are the ones to quote.** joe has never been set on them, and each
-  is measured against a timing joe had no hand in. One is a compromise: the octet's finale
-  is of a work, and by players, joe has been scored on, as `beethoven-octet` is its
-  minuet. No new piece for eight to thirty-two players was found with a recording that may
-  be shared, a score and a published timing of that recording.
-- **Most pieces are measured against joe's own line-up, which leans towards joe.** Where
-  no timing is published, `evaluation/align.py` lines the score up with the recording, and
-  `Modules/Lineup.py` then moves each moment towards where the spectrum rises at its
-  pitches: the same evidence the transcriber begins a note by. When the line-up began to
-  do this, those pieces' note scores rose and the published ones did not move. The four
-  orchestral movements and the Brandenburg are the ones measured against a timing joe had
-  no hand in.
+- **The held-out pieces are the ones to quote.** No setting of joe's was chosen by how
+  it does on them, and each is measured against a timing joe had no hand in. One is a
+  compromise: the octet's finale is of a work, and by players, joe has been scored on, as
+  `beethoven-octet` is its minuet. No new piece for eight to thirty-two players was found
+  with a recording that may be shared, a score and a published timing of that recording.
+- **Half the pieces are measured against joe's own line-up, which leans towards joe.**
+  Where no timing is published, `evaluation/align.py` lines the score up with the
+  recording, and `Modules/Lineup.py` then moves each moment towards where the spectrum
+  rises at its pitches: the same evidence the transcriber begins a note by. When the
+  line-up began to do this, those pieces' note scores rose and the published ones did not
+  move. The orchestral movements, the Brandenburg and the held-out pieces are the ones
+  measured against a timing joe had no hand in.
 - **`beats` has a floor of about a half.** It is the best of several readings of joe's
   beats against the score's -- every beat, every second or third, at each phase, twice or
   three times as fast -- so a steady pulse at a tempo and phase chosen at random scores
@@ -253,7 +261,8 @@ A new piece wants a recording that may be shared and a score of it:
 1. Add a `Piece` to `evaluation/pieces.py`: where its recording and score are fetched
    from, with their sha256 sums, its size of ensemble, who plays it, and its licence.
 2. Give it a published timing, Hauptstimme's (`timing` and `column`) or MusicNet's labels
-   (`timing` and `labels`), or line it up, which writes joe's own:
+   (`timing` and `labels`), with the `delay` that `evaluation.delay` says where it was
+   taken of another copy of the recording; or line it up, which writes joe's own:
    `uv run python -m evaluation.align <name>`.
 3. Score it, and keep its score in the baseline: `uv run python -m evaluation --keep <name>`.
 
