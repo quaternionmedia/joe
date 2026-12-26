@@ -235,6 +235,24 @@ test("the Library lists joe's pieces, and Play puts one on the transport", { tag
   expect(errors).toHaveLength(0);
 });
 
+test("a piece joe has written out has its sheet music and its chords as PDFs", { tag: '@music-page' }, async ({ page }) => {
+  await mockApi(page);
+  const joe = { pdf: 'a-tune/joe.pdf', chords: 'a-tune/chords.pdf' };
+  await mockPieces(page, () => [
+    { name: 'a-tune', title: 'A tune', size: 'added', place: 1, state: '', lasts: 60, recording: 'a-tune/recording.mp3', joe },
+    // Listened to before joe wrote PDFs.
+    { name: 'older', title: 'Older', size: 'added', place: 0, state: '', lasts: 60, recording: 'older/recording.mp3', joe: {} },
+  ]);
+  await page.goto('/');
+  await page.waitForSelector('canvas');
+  await page.getByTestId('capture-toggle').click();
+
+  const links = page.getByTestId('pieces-list').getByRole('link');
+  await expect(links).toHaveText(['Sheet', 'Chords']);
+  await expect(links.nth(0)).toHaveAttribute('href', '/api/pieces/a-tune/joe.pdf');
+  await expect(links.nth(1)).toHaveAttribute('href', '/api/pieces/a-tune/chords.pdf');
+});
+
 test('a piece added while the Library was closed is listed when it opens', { tag: '@music-page' }, async ({ page }) => {
   await mockApi(page);
   let listed = [];

@@ -62,6 +62,8 @@ SERVED = {
     "joe.mid": "audio/midi",
     "joe.musicxml": "application/vnd.recordare.musicxml+xml",
     "score.musicxml": "application/vnd.recordare.musicxml+xml",
+    "joe.pdf": "application/pdf",
+    "chords.pdf": "application/pdf",
 }
 
 
@@ -330,7 +332,7 @@ def run(piece: Path) -> None:
             due = Written.played(Written.by_clock(lined.music, lined.quarters, lined.seconds), seconds)
             score = Score(lined.music, lined.quarters, lined.seconds, due, lined.alike)
         recorded = librosa.resample(channels, orig_sr=rate, target_sr=Sound.RATE)
-        found = present(piece, recorded.T, seconds, music, score, tell)
+        found = present(piece, recorded.T, seconds, music, score, tell, record["title"])
         write(piece, {key: record[key] for key in SAID} | found)
     finally:
         tell.over()
@@ -350,11 +352,11 @@ def _sound(recording: Path, seconds: float) -> tuple:
 
 
 def present(piece: Path, recorded, seconds: float, music, score: Score | None = None,
-            tell: Callable[[str], None] = lambda step: None) -> dict:
+            tell: Callable[[str], None] = lambda step: None, title: str = "") -> dict:
     """Write a piece's sound and sheet music, the recording's and joe's, and
     say what they are and, when there is a score, how right joe is. `tell` is
     told each step as it begins: "sound", then "sheet"."""
-    from Modules import Sheet, Sound
+    from Modules import Paper, Sheet, Sound
     from Modules.MIDI import MIDI
     from Modules.Scoring import Played, matches, score_notes, score_sounding
 
@@ -380,10 +382,13 @@ def present(piece: Path, recorded, seconds: float, music, score: Score | None = 
                 "bars": _told(sheet.bars, score.due, found, pairs)}
     sheet = Sheet.heard(music, right=right)
     sheet.write(piece / "joe.musicxml")
+    Paper.sheet(sheet, title or piece.name, piece / "joe.pdf")
+    Paper.chart(music, title or piece.name, piece / "chords.pdf")
     phrases = [{"name": one.name, "bar": one.bar, "second": one.second} for one in sheet.marks]
     return {"recording": f"{piece.name}/recording.mp3", "lasts": round(seconds, 3),
             "joe": {"audio": f"{piece.name}/joe.mp3", "midi": f"{piece.name}/joe.mid",
                     "score": f"{piece.name}/joe.musicxml",
+                    "pdf": f"{piece.name}/joe.pdf", "chords": f"{piece.name}/chords.pdf",
                     "bars": [{"number": one.number, "second": one.second} for one in sheet.bars],
                     "phrases": phrases,
                     "passages": [phrase for phrase, one in zip(phrases, sheet.marks) if one.passage],

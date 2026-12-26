@@ -357,7 +357,8 @@ that takes that.
       "players": "piano", "seconds": 60, "state": "", "lasts": 60.0,
       "recording": "clair-de-lune-1/recording.mp3", "score": "clair-de-lune-1/score.musicxml",
       "joe": { "audio": "clair-de-lune-1/joe.mp3", "midi": "clair-de-lune-1/joe.mid",
-               "score": "clair-de-lune-1/joe.musicxml" },
+               "score": "clair-de-lune-1/joe.musicxml",
+               "pdf": "clair-de-lune-1/joe.pdf", "chords": "clair-de-lune-1/chords.pdf" },
       "alike": true, "notes": { "f1": 0.79, "precision": 0.86, "recall": 0.73 }, "sounding": 0.81
     }
   ]
@@ -370,6 +371,7 @@ that takes that.
 | `asked` | When it was asked to run, while it waits or runs, in nanoseconds since 1970 |
 | `problem` | Why the last run came to nothing; absent when it did not |
 | `joe`, `recording`, `lasts` | What came of a run, as paths under `/api/pieces/`, and the seconds listened to; absent until there is one |
+| `joe.pdf`, `joe.chords` | joe's sheet music and chord chart as PDFs; absent from a piece run before joe wrote them |
 | `score`, `notes`, `sounding` | Of a piece with a score alone: how many of its notes joe has |
 | `alike` | `false` when the score does not look to be of the recording |
 | `size` | `"added"`, or the size of ensemble of one of the evaluation's, which these routes neither run nor remove |
@@ -475,8 +477,8 @@ Removes a piece that was added, with its recording and its score: `204`.
 
 **Capability:** `library`.
 
-What came of a piece: `recording.mp3`, `joe.mp3`, `joe.mid`, `joe.musicxml` or
-`score.musicxml`.
+What came of a piece: `recording.mp3`, `joe.mp3`, `joe.mid`, `joe.musicxml`,
+`score.musicxml`, `joe.pdf`, joe's sheet music, or `chords.pdf`, its chord chart.
 
 ---
 

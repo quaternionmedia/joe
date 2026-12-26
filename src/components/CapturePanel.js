@@ -282,7 +282,8 @@ export class CapturePanel {
       const play  = heard && p.state !== 'running'
         ? `<span class="lib-size">${minutes(p.lasts)}</span>
         <button data-action="play-piece" data-name="${key}" data-piece="${escapeHtml(p.name)}"
-                data-file="${escapeHtml(heard)}" data-title="${title}" type="button">Play</button>`
+                data-file="${escapeHtml(heard)}" data-title="${title}" type="button">Play</button>
+        ${this._paper(p)}`
         : `<span class="lib-size">${PIECE_STATES[p.state] || PIECE_STATES['']}</span>`;
       return `<li data-name="${key}">
         <span class="lib-name" title="${title}">${title}</span>
@@ -302,6 +303,17 @@ export class CapturePanel {
         },
       }));
     };
+  }
+
+  /** What joe wrote of a piece to read from: its sheet music and its chords, as PDFs. */
+  _paper(piece) {
+    const papers = [[piece.joe?.pdf, 'Sheet', 'sheet music'], [piece.joe?.chords, 'Chords', 'chord chart']];
+    return papers.filter(([path]) => typeof path === 'string').map(([path, name, what]) => {
+      const file = path.split('/').pop();
+      const url  = `/api/pieces/${encodeURIComponent(piece.name)}/${encodeURIComponent(file)}`;
+      return `<a class="lib-paper" href="${escapeHtml(url)}" target="_blank" rel="noopener"
+           title="joe's ${what}, as a PDF">${name}</a>`;
+    }).join('');
   }
 
   /**

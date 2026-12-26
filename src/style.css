@@ -434,6 +434,12 @@ button:hover { border-color: rgba(255, 255, 255, 0.7); }
   flex-shrink: 0;
 }
 
+.lib-paper {
+  flex-shrink: 0;
+  color: inherit;
+  font-size: 0.75rem;
+}
+
 .capture-panel button,
 .capture-panel .file-label {
   font-size: 0.62rem;

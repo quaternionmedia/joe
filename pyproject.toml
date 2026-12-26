@@ -26,6 +26,8 @@ dependencies = [
     # Pieces, played back as joe hears them.
     "pretty-midi>=0.2.11",
     "tinysoundfont>=0.3.7",
+    "verovio>=6.5.0",
+    "typst>=0.15.2",
 ]
 requires-python = "==3.11.*"
 readme = "README.md"

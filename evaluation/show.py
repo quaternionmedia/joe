@@ -31,7 +31,7 @@ def show(piece: Piece, place: int) -> dict:
     recorded, _ = librosa.load(piece.audio, sr=Sound.RATE, mono=False, duration=SECONDS)
     score = Pieces.Score(piece.music(), *piece.clock(), piece.played(SECONDS))
     folder = Pieces.FOLDER / piece.name
-    found = Pieces.present(folder, np.atleast_2d(recorded).T, SECONDS, music, score)
+    found = Pieces.present(folder, np.atleast_2d(recorded).T, SECONDS, music, score, title=piece.title)
     record = {"name": piece.name, "title": piece.title, "size": piece.size, "place": place, "by": piece.by,
               "licence": piece.licence, "page": piece.page, "imslp": piece.imslp, "players": piece.players,
               "seconds": int(SECONDS)} | found

@@ -204,6 +204,32 @@ a passage's first bar has its letter as a rehearsal mark, and a phrase's first b
 can colour the notes the other does not have. Both say when in the recording each of their
 bars begins, and joe's which of its bars begin a phrase or a passage.
 
+## Chords
+
+`Chords.find_chords(notes, seconds, places)` is the chords a recording goes through, each on
+the beat it begins: major and minor, with their sevenths, and diminished. It reads joe's notes
+and not the sound: how much of each beat each pitch class sounds, and which is in the bass. A
+change of chord costs something, and less on the first beat of a bar, so a passing note
+seldom makes one.
+
+Measured against the chords people wrote for scores of the When in Rome corpus, the scores
+performed by `Sound` on a piano and heard by joe, it has the root and the triad on some six
+beats in ten: seven in ten on the seven pieces its settings were set on, and under six on
+seven others. Of the scores' own notes it has little more, so most of what is wrong is the
+chord finder's and not the ear's. No recording of players has been measured. The chart is a
+first draft for a person to correct.
+
+## Paper
+
+`Paper.sheet` writes a `Sheet` as a PDF, engraved by Verovio, and `Paper.chart` writes the
+chords joe hears as another: four bars to a line, a chord on the beat it begins and a stroke
+for each beat it goes on through, and said again where a line begins. The two number their bars
+and letter their passages alike, so either finds its place in the other.
+
+They are for reading where there is no joe: a sheet music reader such as
+[Sheetopia](https://github.com/juho05/sheetopia), which opens PDFs alone. Typst sets the
+pages, given what they say as data, so a title's own characters are never taken for markup.
+
 ## Written
 
 `Written.read(path)` reads a score, MusicXML or a `.mid`, at the pitch it sounds, and
@@ -232,6 +258,7 @@ names. `Pieces.run` writes, into it:
 | --- | --- |
 | `recording.mp3`, `joe.mp3` | The recording, and joe's `.mid` of it as `Sound.performed` plays it, as loud as each other |
 | `joe.mid`, `joe.musicxml` | What joe hears, and its sheet music, as any run of the pipeline writes them |
+| `joe.pdf`, `chords.pdf` | That sheet music, and joe's chord chart, [on paper](#paper) |
 | `score.musicxml` | The score, as far as what was listened to goes, as the recording plays it |
 | `piece.json` | What the piece is, when each beat, bar, phrase and passage begins, and how many of its notes joe has |
 
@@ -320,7 +347,8 @@ The other voice modules, each documented through the routes that use it in
 
 Each run of `main.py` writes, under `Data/Output/<timestamp>/`:
 - `MIDI/<name>_r.mid` and `MIDI/<name>_r.musicxml`, what joe heard in each recording, as
-  a `.mid` and as sheet music
+  a `.mid` and as sheet music, `MIDI/<name>_r.pdf`, that sheet music to read from, and
+  `MIDI/<name>_chords.pdf`, its chord chart
 - `Chroma/`, each transform's spectrogram
 - `Process_Data_<timestamp>.json`, from `utilities.save_json()`: the run's metadata and
   each note, which the page's Results window loads

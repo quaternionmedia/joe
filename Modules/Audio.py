@@ -3,7 +3,7 @@ import numpy as np
 import matplotlib
 import matplotlib.pyplot as plt 
 from Modules.Chroma import Chroma, draw_spectrogram
-from Modules import Sheet
+from Modules import Paper, Sheet
 from Modules.MIDI import MIDI
 from Modules.Transcribe import Music, listen
 
@@ -55,7 +55,10 @@ class Audio():
         midi_file_path = f'{self.midi_dir}{self.name}_r.mid'
         heard = MIDI(midi_file_path, listen(channels, self.sr, self.min_duration))
         heard.write()
-        Sheet.heard(heard.music, self.name).write(f'{self.midi_dir}{self.name}_r.musicxml')
+        sheet = Sheet.heard(heard.music, self.name)
+        sheet.write(f'{self.midi_dir}{self.name}_r.musicxml')
+        Paper.sheet(sheet, self.name, f'{self.midi_dir}{self.name}_r.pdf')
+        Paper.chart(heard.music, self.name, f'{self.midi_dir}{self.name}_chords.pdf')
         for transform_type, stft in transforms.items():
             # create chroma class 
             first_letter = transform_type[0].lower()

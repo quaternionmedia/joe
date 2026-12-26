@@ -113,8 +113,12 @@ npx playwright test --grep @music-page
    so a piece added on Leo's page meanwhile is there. Leo's **Add** page makes
    a piece of a recording here (**From joe's Library**): the two are kept
    apart, `Data/Audio/` and `Data/Pieces/`, and each is reached from the other.
+   **Sheet** and **Chords** beside a piece open its sheet music and its chord
+   chart as PDFs, to save or share to a sheet music reader. A piece listened to
+   before joe wrote them has neither until joe listens again.
 
    - spec: the Library lists joe's pieces, and Play puts one on the transport
+   - spec: a piece joe has written out has its sheet music and its chords as PDFs
    - spec: a piece added while the Library was closed is listed when it opens
    - spec: a joe serving no library lists no pieces, and says why once
 

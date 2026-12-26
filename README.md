@@ -49,7 +49,8 @@ uv run pytest tests walkthrough --doctest-glob=*.md
 ## Transcribe recordings
 
 - **A recording or two:** put them in `Data/Audio/` and `uv run joe run`, as below. Each
-  run writes `<name>_r.mid` and `<name>_r.musicxml` under `Data/Output/<timestamp>/MIDI/`.
+  run writes `<name>_r.mid` and `<name>_r.musicxml` under `Data/Output/<timestamp>/MIDI/`,
+  and for a music stand `<name>_r.pdf`, the sheet music, and `<name>_chords.pdf`, its chords.
 - **A dozen, heard and read beside their scores:** [Leo](https://github.com/quaternionmedia/leo)'s
   Scores page does it by hand, with joe running beside it; its README's
   [Transcribe your own recordings](https://github.com/quaternionmedia/leo#transcribe-your-own-recordings)
@@ -253,7 +254,8 @@ uv run python main.py
 Expected artifacts are created under `Data/Output/<timestamp>/`:
 
 - `Data/Output/<timestamp>/Chroma/*.png`
-- `Data/Output/<timestamp>/MIDI/*.mid`, and the same as sheet music, `*.musicxml`
+- `Data/Output/<timestamp>/MIDI/*.mid`, and the same as sheet music, `*_r.musicxml` and `*_r.pdf`
+- `Data/Output/<timestamp>/MIDI/*_chords.pdf`, the chord chart that goes with it
 - `Data/Output/<timestamp>/Process_Data_<timestamp>.json`
 
 Input audio is read from `Data/Audio/`.
