@@ -41,7 +41,8 @@ shows, so a long recording is drawn as fast as a short one. The image is written
 
 `Transcribe.listen(audio, rate)` answers with what is heard in a recording: its notes, and
 its beats and key. Of each note it says when it begins and ends in seconds, its MIDI pitch,
-a velocity, and its section. It is signal processing, with nothing trained:
+a velocity, and its section. It is signal processing, with nothing trained,
+unless [another ear](#ears) is asked for:
 
 1. **The spectrum** has three bins to a semitone, at the pitch the players are tuned to,
    which is worked out first. The channels are summed in power, so what is out of phase
@@ -100,6 +101,36 @@ scores flatter it: most pieces are measured against joe's own line-up of score a
 recording, which leans towards what joe hears, and only some of its settings were held out
 of the pieces it is scored on. [docs/contributing.md](contributing.md#how-far-the-scores-can-be-trusted)
 says how far to trust each.
+
+## Ears
+
+`listen(..., ear="basic-pitch")` takes its notes from
+[Basic Pitch](https://github.com/spotify/basic-pitch), Spotify's trained model, in place of
+steps 2 and 3. The sections, beats, bars, phrases, passages and key are joe's either way, and
+so is everything written from them. The model comes with its package and runs on this machine
+with ONNX Runtime: nothing is downloaded, and nothing is sent. It says no notes until it has
+heard the whole recording.
+
+joe's own ear is the usual one. `joe run --ear`, `ear` of
+[a piece's run](api.md#post-apipiecesnamerun) and `python -m evaluation --ear` name the other
+for once, and `JOE_EAR=basic-pitch` for always.
+
+Of the first minute of each, by the evaluation's measure of notes, where 1 is every note and no
+other:
+
+| Piece | joe | Basic Pitch |
+| --- | --- | --- |
+| Bach, solo violin | 0.74 | 0.79 |
+| Haydn, string quartet | 0.74 | 0.69 |
+| Brahms, Symphony 4, first movement | 0.47 | 0.41 |
+| Brahms, Symphony 4, third movement | 0.55 | 0.37 |
+| Brahms, Symphony 2, finale | 0.50 | 0.37 |
+| Beethoven, Symphony 3, funeral march | 0.29 | 0.30 |
+
+joe's settings were chosen with these pieces in view, and
+[the measure leans towards it](contributing.md#how-far-the-scores-can-be-trusted) on the first
+two. The evaluation's other eight, a singer, a piano, a flute and an organ among them, are yet
+to be scored by Basic Pitch.
 
 ## Sections
 

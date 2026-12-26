@@ -1,5 +1,5 @@
 """Which pitches a recording sounds, when, and how loud: signal processing, with
-nothing trained.
+nothing trained, unless Basic Pitch is asked to listen in its place.
 
 1. The recording's spectrum, three bins to a semitone, in the players' own
    tuning, its channels summed in power (`spectrum`).
@@ -13,7 +13,9 @@ nothing trained.
 5. The notes say where the beats and the bars fall, and the key
    (`Modules.Beats`, `Modules.Key`).
 
-`listen` does all five, and is all a caller needs.
+`listen` does all five, and is all a caller needs. By the ear named
+"basic-pitch", the notes are Basic Pitch's (`Modules.BasicPitch`) in place of
+the second and third, and the rest is joe's as ever.
 """
 
 from collections.abc import Callable
@@ -24,6 +26,7 @@ import numpy as np
 from scipy.ndimage import gaussian_filter1d, maximum_filter1d, uniform_filter1d
 
 from Modules.Beats import Beats, find_beats
+from Modules.Ears import BASIC_PITCH, EARS, usual
 from Modules.Key import Key, find_key
 from Modules.Sections import STRINGS, sections
 from Modules.Spectrum import (BINS, FRAMES_PER_SECOND, HOP, RATE, bin_hz, bin_of, decibels, spectrum, tuning,
@@ -99,7 +102,7 @@ class Music:
 
 
 def listen(audio: np.ndarray, rate: float, shortest: float = 0.1,
-           tell: Callable[..., None] | None = None) -> Music:
+           tell: Callable[..., None] | None = None, ear: str | None = None) -> Music:
     """What is heard in `audio`, samples or channels of them, its notes lasting
     at least `shortest` seconds, or less at the top of the keyboard, where
     none lasts.
@@ -108,7 +111,13 @@ def listen(audio: np.ndarray, rate: float, shortest: float = 0.1,
     step it begins, of "spectrum", "pitches", "sections" and "beats"; the
     seconds of the recording whose notes it has; and those notes. While it
     hears the pitches they are the notes as far as it has heard, which the
-    whole recording may yet change; after, they are the notes."""
+    whole recording may yet change; after, they are the notes. Basic Pitch
+    says none before it has them all.
+
+    `ear` is one of `Ears.EARS`, whose notes they are: the usual one when not said."""
+    ear = ear or usual()
+    if ear not in EARS:
+        raise ValueError(f"{ear!r} is not one of {', '.join(EARS)}")
     tell = tell or (lambda step, **what: None)
     channels = np.atleast_2d(audio).astype(np.float32)
     if rate != RATE:
@@ -116,16 +125,21 @@ def listen(audio: np.ndarray, rate: float, shortest: float = 0.1,
     if channels.shape[1] < HOP:
         return Music()
     lasts = channels.shape[1] / RATE
-    channels = np.pad(channels, ((0, 0), (BEFORE * HOP, 0)))
+    sounded, channels = channels, np.pad(channels, ((0, 0), (BEFORE * HOP, 0)))
     tell("spectrum")
     shown = spectrum(channels)
     if shown.max() < SILENCE:
         return Music()
     shown = spectrum(channels, tuning(shown))
     tell("pitches")
-    levels, series = pitch_levels(shown, _SoFar(shown, shortest, lambda through, notes: tell(
-        "pitches", through=min(through, lasts), notes=notes)))
-    notes = _from_the_start(find_notes(levels, series, shown, shortest))
+    if ear == BASIC_PITCH:
+        from Modules import BasicPitch  # here, as it loads a model's runtime
+
+        notes = [Heard(*note) for note in BasicPitch.notes(sounded, RATE, shortest)]
+    else:
+        levels, series = pitch_levels(shown, _SoFar(shown, shortest, lambda through, notes: tell(
+            "pitches", through=min(through, lasts), notes=notes)))
+        notes = _from_the_start(find_notes(levels, series, shown, shortest))
     tell("sections", through=lasts, notes=notes)
     shown = shown[:, BEFORE:]
     notes = tuple(replace(note, section=section) for note, section in zip(notes, sections(notes, shown)))

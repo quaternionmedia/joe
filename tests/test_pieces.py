@@ -163,10 +163,11 @@ def test_pieces_run_one_at_a_time_in_the_order_asked(client, runner):
 
 def test_a_run_is_as_it_was_asked(client, runner):
     name = added(client)
-    assert client.post(f"/api/pieces/{name}/run", params={"players": "piano", "seconds": 180}).status_code == 202
+    assert client.post(f"/api/pieces/{name}/run", params={"players": "piano", "seconds": 180, "ear": "basic-pitch"}).status_code == 202
     finished(runner)
+    assert told(client, name)["ear"] == "basic-pitch"
     assert (told(client, name)["players"], told(client, name)["seconds"]) == ("piano", 180)
-    for asked in ({"players": "kazoo"}, {"seconds": 17}):
+    for asked in ({"players": "kazoo"}, {"seconds": 17}, {"ear": "tin"}):
         assert client.post(f"/api/pieces/{name}/run", params=asked).status_code == 422
     assert client.post("/api/pieces/no-such-1/run").status_code == 404
 

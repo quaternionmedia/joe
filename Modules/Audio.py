@@ -14,6 +14,7 @@ class Audio():
     """ Audio class to store the audio properties. \n
         Properties: \n
             chroma_dir: str, chroma folder. \n
+            ear: str, whose ear the notes are heard by, one of Ears.EARS. \n
             chromas: dict, dictionary of chroma classes. \n
             data_dir: str, audio data folder. \n
             file_path: str, path of audio file. \n
@@ -24,13 +25,14 @@ class Audio():
             y: np.ndarray, audio data. \n
     """
     def __init__(self, name:str, file_path:str, data_dir:str, chroma_dir:str, midi_dir:str,
-                 min_duration:float):
+                 min_duration:float, ear:str|None=None):
         self.name: str = name
         self.file_path: str = file_path
         self.data_dir:str = data_dir  
         self.midi_dir: str = midi_dir  
         self.chroma_dir: str = chroma_dir  
         self.min_duration: float = min_duration
+        self.ear: str | None = ear
         self.full_chroma_name: str = f'{self.chroma_dir}{self.name}'
         self.full_chroma_path: str = f'{self.full_chroma_name}_all.png'
         self.chromas: dict[str, Chroma] = {}
@@ -53,7 +55,7 @@ class Audio():
         chroma_file_name = f'{self.chroma_dir}{self.name}'
         # the notes are the recording's, so they are the raw transform's alone
         midi_file_path = f'{self.midi_dir}{self.name}_r.mid'
-        heard = MIDI(midi_file_path, listen(channels, self.sr, self.min_duration))
+        heard = MIDI(midi_file_path, listen(channels, self.sr, self.min_duration, ear=self.ear))
         heard.write()
         sheet = Sheet.heard(heard.music, self.name)
         sheet.write(f'{self.midi_dir}{self.name}_r.musicxml')

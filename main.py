@@ -2,6 +2,7 @@ import argparse
 import os
 import sys
 from Modules.Audio import Audio
+from Modules.Ears import EARS
 from Modules.utilities import audio_files, save_json, make_directories
  
 n_chroma                        = 12    # number of chroma bins
@@ -28,8 +29,10 @@ chroma_dir: str = directories["chroma_dir"]
 midi_dir: str = directories["midi_dir"]
 
 class AudioToMidi():
-    def __init__(self, audio_files: list[str]):
-        """ Analyse `audio_files`, paths of recordings, into one iteration of Data/Output/. \n """
+    def __init__(self, audio_files: list[str], ear: str | None = None):
+        """ Analyse `audio_files`, paths of recordings, into one iteration of Data/Output/,
+            by an ear of Ears.EARS, or the usual one. \n """
+        self.ear: str | None = ear
         self.audio: list[Audio] = []
         self.audio_files: list[str] = list(audio_files)
         self.chroma_threshold: float = chroma_threshold
@@ -52,16 +55,18 @@ class AudioToMidi():
         for audio_file_path in self.audio_files:  
             name = os.path.splitext(os.path.basename(audio_file_path))[0]
             self.audio.append(Audio(name, audio_file_path, data_dir, chroma_dir, midi_dir,
-                                    self.min_duration))
+                                    self.min_duration, self.ear))
         
-def chosen_files(argv: list[str] | None = None) -> list[str]:
+def chosen(argv: list[str] | None = None) -> tuple[list[str], str | None]:
     """The recordings this run analyses, from its command line: those named,
-    every one with --all, or else the newest in Data/Audio/."""
+    every one with --all, or else the newest in Data/Audio/; and the ear it
+    listens by, if that is said."""
     parser = argparse.ArgumentParser(
         prog="main.py",
         description="Analyse recordings in Data/Audio/: the newest, those named, or --all.")
     parser.add_argument("names", nargs="*", help="recordings in Data/Audio/, by file name")
     parser.add_argument("--all", action="store_true", help="every recording in Data/Audio/")
+    parser.add_argument("--ear", choices=EARS, help="whose notes they are: JOE_EAR, or joe's own, when not said")
     args = parser.parse_args(argv)
     if args.all and args.names:
         parser.error("name recordings or ask for --all, not both")
@@ -72,8 +77,8 @@ def chosen_files(argv: list[str] | None = None) -> list[str]:
     if not files:
         print("No audio files found, check directory.")
         sys.exit(0)
-    return files
+    return files, args.ear
 
 
 if __name__ == "__main__":
-    AudioToMidi(chosen_files())
+    AudioToMidi(*chosen())

@@ -22,7 +22,8 @@
 
 Joe (named after Joseph Fourier) is an audio workbench. It transcribes a recording, from
 one player to an orchestra, into a `.mid` with a track for each section, its beats, bars,
-phrases, passages and key, and the same as sheet music, by signal processing alone; and it
+phrases, passages and key, and the same as sheet music, by signal processing alone, or
+by Basic Pitch's trained model when asked; and it
 draws the recording's chroma.
 
 The repo has three primary parts:
@@ -55,6 +56,9 @@ uv run pytest tests walkthrough --doctest-glob=*.md
   Scores page does it by hand, with joe running beside it; its README's
   [Transcribe your own recordings](https://github.com/quaternionmedia/leo#transcribe-your-own-recordings)
   has the steps.
+- **By another ear:** `uv run joe run --ear basic-pitch` has Spotify's
+  [Basic Pitch](https://github.com/spotify/basic-pitch) find the notes, and joe the rest;
+  `JOE_EAR=basic-pitch` makes it the usual one. [Which hears what better](docs/modules.md#ears).
 - **What the transcription does, and where it is weak:** [docs/modules.md](docs/modules.md#transcribe).
 - **Changing it, and measuring the change:** [docs/contributing.md](docs/contributing.md#scoring-the-transcription).
 
@@ -94,7 +98,7 @@ joe also serves its page itself, with no dev server beside it:
 | `uv run joe frontend` | Vite dev server only (`localhost:3000`) |
 | `uv run joe backend [--allow CAPABILITY]` | joe's page and its API, on one port (`127.0.0.1:8000`), building the page first if it is out of date; the media API alone unless `--allow` turns on `microphone`, `transcripts`, `library`, `family` or `all` |
 | `uv run joe dev [--allow CAPABILITY]` | Both servers (Ctrl+C to stop); the API on loopback with every capability on, or, given `--allow`, as `backend` starts it |
-| `uv run joe run [NAME...] [--all]` | Run the pipeline once: on the newest recording in `Data/Audio/`, those named, or every one |
+| `uv run joe run [NAME...] [--all] [--ear EAR]` | Run the pipeline once: on the newest recording in `Data/Audio/`, those named, or every one, by joe's own ear or `basic-pitch` |
 | `uv run joe voice setup` | **Start here for voice.** Find your microphone while you talk, save it, and prove it with a transcribed sentence |
 | `uv run joe voice listen [--device N] [--fixed]` | Record until you stop talking, then transcribe (`--fixed` records the whole `--duration`) |
 | `uv run joe voice transcribe <path>` | Transcribe an audio file to text |

@@ -118,6 +118,7 @@ those answers, and runs one take through the real API and the real pipeline;
 | `JOE_OUTPUT_DEVICE` | `Modules/Cue.py` | The output the tones play on, by a fragment of its name |
 | `VOX_OUTPUT_DEVICE` | `Modules/Cue.py` | The same, when `JOE_OUTPUT_DEVICE` is unset: the output qmcp's voice is heard on |
 | `JOE_DATAPOINTS` | `Modules/Transcript.py` | `0` writes no segment datapoints |
+| `JOE_EAR` | `Modules/Ears.py` | The ear joe listens by when a run names none: `joe` unless set, or `basic-pitch` |
 | `JOE_BARGE_IN` | `Modules/Watch.py` | `0` leaves only the keys to interrupt a question |
 | `JOE_BARGE_FACTOR` | `Modules/Watch.py` | How much louder than the question's echo speech must be to interrupt it |
 | `JOE_WALKTHROUGH_PORTS` | `walkthrough/support.py` | A `lo-hi` range the browser page, and the family's end-to-end test, take their ports from; the system picks unless set |

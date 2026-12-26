@@ -351,6 +351,7 @@ that takes that.
   "lengths": [60, 180, 0],
   "recordings": [".wav", ".mp3", ".ogg", ".oga", ".flac"],
   "scores": [".mxl", ".musicxml", ".xml", ".mid", ".midi"],
+  "ears": ["joe", "basic-pitch"],
   "pieces": [
     {
       "name": "clair-de-lune-1", "title": "Clair de lune", "size": "added", "place": 14,
@@ -462,7 +463,8 @@ when joe's disk has less than 2 GiB left.
 Has joe listen to a piece, once those asked for before it are done: `202` with its
 `state`. `seconds` is how much of it (one of `lengths`; `0` is all, up to half an hour)
 and `players` who is said to play it (one of `players`; `""` leaves joe to judge each
-note's section). `GET /api/pieces` says when it is done, and
+note's section). `ear` is whose notes they are, one of `ears`: `joe` or `basic-pitch`, or
+`JOE_EAR`'s for `""`. `GET /api/pieces` says when it is done, and
 [`so-far`](#get-apipiecesnameso-far) what joe has meanwhile. As many run at once as
 `JOE_PIECES_AT_ONCE` says, one by default, and those asked for and not run when joe
 stops are run when it starts again.

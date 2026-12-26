@@ -51,7 +51,7 @@ LARGEST = 2**30  # bytes a recording or a score may be
 ROOM = 2 * 2**30  # bytes left free on the disk, which no piece is added into
 FRESH = 1.0  # seconds the folder is taken to be as it was when last looked at
 # What a piece is said to be, which a run leaves as it is.
-SAID = ("name", "title", "size", "place", "by", "licence", "page", "imslp", "players", "seconds")
+SAID = ("name", "title", "size", "place", "by", "licence", "page", "imslp", "players", "seconds", "ear")
 # What is said of a piece that only the piece itself needs: each bar's, phrase's and beat's, by the second.
 ITS_OWN = ("bars", "phrases", "passages", "beats", "parts")
 
@@ -251,7 +251,7 @@ def add(title: str, recording: Path) -> str:
             shutil.move(recording, piece / f"given{recording.suffix.lower()}")
             place = max((one["place"] for one in listed()), default=0) + 1
             write(piece, {"name": piece.name, "title": title, "size": ADDED, "place": place,
-                          "by": "", "licence": "", "page": "", "imslp": "", "players": "", "seconds": LENGTHS[0]})
+                          "by": "", "licence": "", "page": "", "imslp": "", "players": "", "seconds": LENGTHS[0], "ear": ""})
         except BaseException:
             # A folder with no record is listed by no one and removed by no one.
             shutil.rmtree(piece, ignore_errors=True)
@@ -310,7 +310,7 @@ def run(piece: Path) -> None:
 
         # The notes first, for whoever watches: a score is slow to read, and joe does not hear by it.
         tell("recording", of=round(seconds, 3))
-        music = listen(channels, rate, tell=tell)
+        music = listen(channels, rate, tell=tell, ear=record.get("ear") or None)
         if record["players"]:
             music = music.played_by(record["players"])
         given = _given(piece, SCORES)
@@ -333,7 +333,7 @@ def run(piece: Path) -> None:
             score = Score(lined.music, lined.quarters, lined.seconds, due, lined.alike)
         recorded = librosa.resample(channels, orig_sr=rate, target_sr=Sound.RATE)
         found = present(piece, recorded.T, seconds, music, score, tell, record["title"])
-        write(piece, {key: record[key] for key in SAID} | found)
+        write(piece, {key: record.get(key, "") for key in SAID} | found)
     finally:
         tell.over()
 

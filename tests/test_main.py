@@ -50,6 +50,7 @@ def test_audio_to_midi_initialization_uses_discovered_paths():
         fake_dirs["chroma_dir"],
         fake_dirs["midi_dir"],
         audio_to_midi.min_duration,
+        None,
     )
     audio_mock.assert_any_call(
         "test_audio_file2",
@@ -58,6 +59,7 @@ def test_audio_to_midi_initialization_uses_discovered_paths():
         fake_dirs["chroma_dir"],
         fake_dirs["midi_dir"],
         audio_to_midi.min_duration,
+        None,
     )
     save_json_mock.assert_called_once()
 
@@ -107,14 +109,25 @@ def recordings(tmp_path):
 @pytest.mark.parametrize("argv, chosen", [([], ["a.wav"]), (["--all"], ["a.wav", "b.wav"]), (["b.wav"], ["b.wav"])])
 def test_main_py_analyses_the_newest_those_named_or_all(recordings, argv, chosen):
     main = _main_over(recordings)
-    assert [os.path.basename(f) for f in main.chosen_files(argv)] == chosen
+    assert [os.path.basename(f) for f in main.chosen(argv)[0]] == chosen
 
 
 @pytest.mark.parametrize("argv", [["--all", "a.wav"], ["absent.wav"]])
 def test_main_py_refuses_names_with_all_and_a_name_that_is_no_recording(recordings, argv):
     main = _main_over(recordings)
     with pytest.raises(SystemExit) as stopped:
-        main.chosen_files(argv)
+        main.chosen(argv)
+    assert stopped.value.code == 2
+
+
+@pytest.mark.parametrize("argv, ear", [([], None), (["--ear", "basic-pitch", "b.wav"], "basic-pitch")])
+def test_main_py_listens_by_the_ear_it_is_told(recordings, argv, ear):
+    assert _main_over(recordings).chosen(argv)[1] == ear
+
+
+def test_main_py_refuses_an_ear_joe_has_not(recordings):
+    with pytest.raises(SystemExit) as stopped:
+        _main_over(recordings).chosen(["--ear", "tin"])
     assert stopped.value.code == 2
 
 
@@ -123,7 +136,7 @@ def test_main_py_with_nothing_to_analyse_says_so_and_stops(tmp_path, capsys):
     main = _main_over(tmp_path / "Audio")
     try:
         with pytest.raises(SystemExit) as stopped:
-            main.chosen_files([])
+            main.chosen([])
     finally:
         sys.modules.pop("main", None)
     assert stopped.value.code == 0

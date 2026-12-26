@@ -78,7 +78,7 @@ from starlette.requests import ClientDisconnect
 
 from capture import AudioCapture
 
-from Modules import Access, Analysis, Bench, Cue, Family, Media, Page, Pieces
+from Modules import Access, Analysis, Bench, Cue, Ears, Family, Media, Page, Pieces
 from Modules.Control import Control
 from Modules.Transcript import Datapoints, LiveTranscript
 from Modules.Conversation import POSTED, Conversation
@@ -94,7 +94,7 @@ async def _lifespan(_app):
 
     While it runs, uploaded media is swept as it expires -- even when nothing
     is being asked of it (`_sweep_media`)."""
-    problems = Access.problems() + Pieces.problems()
+    problems = Access.problems() + Pieces.problems() + Ears.problems()
     for problem in problems:
         print(f"joe: {problem}", file=sys.stderr, flush=True)
     if problems:
@@ -950,7 +950,7 @@ def pieces_list(request: Request):
     if _pieces_told.get("of") != said_of:
         body = json.dumps({
             "players": Pieces.PLAYERS, "lengths": Pieces.LENGTHS,
-            "recordings": Pieces.RECORDINGS, "scores": Pieces.SCORES,
+            "recordings": Pieces.RECORDINGS, "scores": Pieces.SCORES, "ears": Ears.EARS,
             "pieces": [Pieces.brief(one) | {"state": states.get(one["name"], "")} for one in listed],
         }, ensure_ascii=False).encode()
         _pieces_told.update({"of": said_of, "body": body, "gzipped": gzip.compress(body, 6),
@@ -1026,14 +1026,16 @@ async def piece_score(request: Request, name: str, file: str = Query(max_length=
 
 
 @app.post("/api/pieces/{name}/run", status_code=202, dependencies=LIBRARY)
-def piece_run(name: str, players: str = "", seconds: int = Pieces.LENGTHS[0]):
+def piece_run(name: str, players: str = "", seconds: int = Pieces.LENGTHS[0], ear: str = ""):
     """Has joe listen to a piece, once those asked for before it are done:
     `seconds` of it, or all of it for 0, said to be played by `players`, or
-    not said."""
+    not said, by the `ear` of one of `Ears.EARS`, or the usual one."""
     piece = _own_piece(name)
     if players not in Pieces.PLAYERS or seconds not in Pieces.LENGTHS:
         raise HTTPException(status_code=422, detail=f"players is one of {Pieces.PLAYERS}, and seconds of {Pieces.LENGTHS}")
-    record = Pieces.read(piece) | {"players": players, "seconds": seconds}
+    if ear not in ("", *Ears.EARS):
+        raise HTTPException(status_code=422, detail=f"ear is one of {Ears.EARS}")
+    record = Pieces.read(piece) | {"players": players, "seconds": seconds, "ear": ear}
     record.pop("problem", None)
     Pieces.write(piece, record)
     pieces_runner.ask(piece)

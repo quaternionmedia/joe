@@ -1,13 +1,14 @@
 """What joe's pipeline hears, against what was played.
 
-    uv run python -m evaluation [--keep] [a piece's name ...]
+    uv run python -m evaluation [--keep | --ear basic-pitch] [a piece's name ...]
 
 Runs the pipeline on the first minute of each piece in `evaluation/pieces.py`,
 or of the ones named, fetched the first time, and scores the `.mid` it writes
 against the notes that were played, and its phrases against where the score
 says a theme is taken up, if it says. Beside each score is how far it is from
 the one in `evaluation/baseline.json`, and it ends with status 1 when a piece
-has fallen from it. `--keep` makes these scores the baseline.
+has fallen from it. `--keep` makes these scores the baseline. By another ear
+than joe's own, the change is from joe's, and is neither kept nor a fall.
 """
 
 import argparse
@@ -23,6 +24,7 @@ import soundfile
 from evaluation.piece import SIZES, Piece
 from evaluation.pieces import PIECES
 from Modules.Audio import Audio
+from Modules.Ears import EARS, JOE
 from Modules.MIDI import MIDI
 from Modules.Scoring import (BEAT_TOLERANCE, PHRASE_TOLERANCE, TOLERANCE, Played, Ruled, read_beats, read_marks,
                              read_midi, score_beats, score_notes, score_phrases, score_pulse, score_sounding)
@@ -33,13 +35,13 @@ BASELINE = Path(__file__).resolve().parent / "baseline.json"
 FALLEN = 0.02  # how far under the baseline a piece may be and still be said to keep to it
 
 
-def transcribe(piece: Piece, folder: Path) -> MIDI:
+def transcribe(piece: Piece, folder: Path, ear: str = JOE) -> MIDI:
     """What the pipeline hears in the piece's first minute, its files in a folder."""
     excerpt = folder / "excerpt.wav"
     samples, rate = librosa.load(piece.audio, sr=None, mono=False, duration=SECONDS)
     soundfile.write(excerpt, samples.T, int(rate))
     there = str(folder) + os.sep
-    audio = Audio(excerpt.stem, str(excerpt), there, there, there, 0.1)
+    audio = Audio(excerpt.stem, str(excerpt), there, there, there, 0.1, ear)
     return audio.chromas["Raw"].midi
 
 
@@ -81,7 +83,11 @@ def main() -> int:
     asked = argparse.ArgumentParser(prog="python -m evaluation", description=__doc__.split("\n")[0])
     asked.add_argument("names", nargs="*", metavar="piece", help="the pieces to score, or all of them")
     asked.add_argument("--keep", action="store_true", help="make these scores the baseline")
+    asked.add_argument("--ear", choices=EARS, default=JOE, help="whose notes to score")
     asked = asked.parse_args()
+    if asked.keep and asked.ear != JOE:
+        print("The baseline is of joe's own ear: --keep takes no other.", file=sys.stderr)
+        return 2
     if unknown := set(asked.names) - {piece.name for piece in PIECES}:
         print(f"no such piece: {', '.join(sorted(unknown))}", file=sys.stderr)
         return 2
@@ -102,7 +108,7 @@ def main() -> int:
         for piece in pieces:
             piece.fetch()
             with tempfile.TemporaryDirectory() as folder:
-                written = transcribe(piece, Path(folder)).file_path
+                written = transcribe(piece, Path(folder), asked.ear).file_path
                 found, heard = read_midi(written), read_beats(written)
                 phrases = [second for second, _ in read_marks(written)]
             scores[piece.name] = evaluate(piece, found, heard, phrases, baseline)
@@ -112,7 +118,7 @@ def main() -> int:
         kept = {piece.name: baseline[piece.name] for piece in PIECES if piece.name in baseline}
         BASELINE.write_text(json.dumps(kept, indent=2) + "\n", encoding="utf-8")
         return 0
-    if under := fallen(scores, baseline):
+    if asked.ear == JOE and (under := fallen(scores, baseline)):
         print(f"\nUnder the baseline: {', '.join(under)}")
         return 1
     return 0
